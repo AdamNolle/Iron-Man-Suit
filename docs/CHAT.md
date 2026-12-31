@@ -31,3 +31,7 @@ Created and checked a seven-tab workbook with 134 measurement fields, instructio
 **Assistant summary**
 
 Confirmed the private GitHub destination. Prepared the initial project files, build scripts, [handoff](HANDOFF.md) and this log for the main branch. Git history records the exact revisions. Future project sessions should update the handoff and append useful decisions here.
+
+## 4. Workstation setup and build dashboard
+
+**December 31, 2026.** Adam asked to bring the CAD tools up to date, check MCP connectivity, and build a localhost and GitHub Pages dashboard using his `design-ui` skill. Created the workbench with an activity log, searchable file catalog, next fitting step, and timestamped tool checks. Verified Fusion, OpenSCAD, Blender, PrusaSlicer, and KiCad on the workstation and registered the Mark 46 MCP server. Blender's update was blocked, and Computer Use's browser host was unavailable during testing. Adam chose to keep the dashboard private after GitHub rejected Pages for the current plan. The workflow prepares a Pages artifact in the private repository. The next build action remains collecting the first fitting and helmet measurements.

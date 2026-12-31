@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "id": "c441aa30-6f76-4f35-b949-7be9c74af3bd",
+  "author": "Mark 46 Suit Workbench",
+  "description": {"": "Create and export a synthetic 60 mm calibration coupon."},
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows"
+}

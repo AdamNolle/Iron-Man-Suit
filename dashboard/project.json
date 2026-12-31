@@ -1,0 +1,153 @@
+{
+  "updated": "2026-12-31",
+  "next": {
+    "title": "Get the first fitting back.",
+    "detail": "Complete the first fitting and helmet tabs before sizing the helmet or printing wearable parts."
+  },
+  "workstreams": [
+    {
+      "name": "Measurements & fitting",
+      "state": "waiting",
+      "detail": "Three blank templates are ready. First fitting and helmet measurements are pending."
+    },
+    {
+      "name": "Helmet & faceplate",
+      "state": "planned",
+      "detail": "Start with eye openings, a split fit band, and an unpowered hinge mockup."
+    },
+    {
+      "name": "Body armor & print layout",
+      "state": "planned",
+      "detail": "Check joint alignment and plan seams for the Prusa i3 MK3S+."
+    },
+    {
+      "name": "Lighting & Jarvis",
+      "state": "planned",
+      "detail": "Define chest lighting, audio hardware, and the local voice interface."
+    }
+  ],
+  "activity": [
+    {
+      "date": "2026-12-31",
+      "name": "Created the build dashboard and CAD verification coupon"
+    },
+    {
+      "date": "2026-12-30",
+      "name": "Completed the seven-section fitting templates"
+    }
+  ],
+  "files": [
+    {
+      "name": "Blank fitting workbook",
+      "category": "Fitting",
+      "format": "Excel",
+      "path": "outputs/mark46-fitting/Mark 46 Suit Measurements.xlsx"
+    },
+    {
+      "name": "Offline measurement form",
+      "category": "Fitting",
+      "format": "HTML",
+      "path": "fit/measurements.html"
+    },
+    {
+      "name": "Printable fitting sheets",
+      "category": "Fitting",
+      "format": "PDF",
+      "path": "output/pdf/mark46-measurements.pdf"
+    },
+    {
+      "name": "Calibration coupon",
+      "category": "CAD checks",
+      "format": "OpenSCAD",
+      "path": "tools/smoke/coupon.scad"
+    },
+    {
+      "name": "Coupon scene generator",
+      "category": "CAD checks",
+      "format": "Blender Python",
+      "path": "tools/smoke/blender_coupon.py"
+    },
+    {
+      "name": "Current project handoff",
+      "category": "Docs",
+      "format": "Markdown",
+      "path": "docs/HANDOFF.md"
+    },
+    {
+      "name": "Project conversation log",
+      "category": "Docs",
+      "format": "Markdown",
+      "path": "docs/CHAT.md"
+    }
+  ],
+  "cad": {
+    "checkedAt": "2026-12-31T15:54:51+00:00",
+    "rows": [
+      {
+        "id": "fusion",
+        "state": "verified",
+        "version": "2707.1.38",
+        "detail": "In-app solid and STL export passed."
+      },
+      {
+        "id": "openscad",
+        "state": "verified",
+        "version": "2021.01",
+        "detail": "Rendered the 60 mm coupon to STL."
+      },
+      {
+        "id": "blender",
+        "state": "verified",
+        "version": "5.1.2",
+        "detail": "Modeled the millimeter coupon and saved a Blender scene."
+      },
+      {
+        "id": "prusa",
+        "state": "verified",
+        "version": "2.9.8",
+        "detail": "Sliced the coupon in the MK3S+ build envelope."
+      },
+      {
+        "id": "kicad",
+        "state": "verified",
+        "version": "10.0.9",
+        "detail": "KiCad CLI responded."
+      }
+    ]
+  },
+  "mcp": {
+    "checkedAt": "2026-12-31T15:51:15+00:00",
+    "rows": [
+      {
+        "id": "codex_app",
+        "state": "disabled",
+        "detail": "Disabled in Codex configuration."
+      },
+      {
+        "id": "cua_repl",
+        "state": "limited",
+        "detail": "Native app access passed. Browser access host unavailable."
+      },
+      {
+        "id": "headroom",
+        "state": "connected",
+        "detail": "Initialized and listed 3 tools."
+      },
+      {
+        "id": "kinectic",
+        "state": "connected",
+        "detail": "Initialized and listed 7 tools."
+      },
+      {
+        "id": "mark46",
+        "state": "connected",
+        "detail": "Project and CAD status calls passed."
+      },
+      {
+        "id": "node_repl",
+        "state": "connected",
+        "detail": "Ran the native Fusion smoke check in the Node session."
+      }
+    ]
+  }
+}

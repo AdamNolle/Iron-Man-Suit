@@ -6,6 +6,10 @@ A custom-fit Iron Man costume for the Original Prusa i3 MK3S+. This repository s
 
 Read the [current handoff](docs/HANDOFF.md) for progress, decisions, open questions and the next prototype. The [conversation log](docs/CHAT.md) records the requests and outcomes so a new session can pick up the work.
 
+## Build Workbench
+
+Open the [localhost dashboard](http://localhost:48046/) for build progress, activity, project files, and CAD and MCP reports. Start it from the repository root with `python tools/workbench.py serve`. The [workbench setup](docs/WORKBENCH.md) covers tool checks, CAD paths, and the private GitHub Pages workflow.
+
 ## Start with one sheet
 
 Send the [Excel workbook](outputs/mark46-fitting/Mark%2046%20Suit%20Measurements.xlsx) to the wearer. In Excel, fill the yellow measurement cells in millimeters, using the wearer’s own left and right. Start with **01 First fitting** and **02 Helmet**. Leave the glasses rows blank if they do not apply. Save a separate copy to return. The workbook counts entries on each tab.

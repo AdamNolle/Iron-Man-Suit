@@ -1,8 +1,17 @@
 # Current handoff
 
-Updated December 30, 2026
+Updated December 31, 2026
 
 **Next step** — Adam plans to send the blank Excel template to his brother. No completed measurements have been received. Start by reviewing the returned first fitting and helmet tabs. The seven sheets, instructions and 134 entry fields are ready. No CAD models, print files, circuit boards, firmware or server integrations exist yet.
+
+## Workbench and verification
+
+- The [local workbench](http://localhost:48046/) tracks the build, project files, CAD checks, and MCP health. See [setup and replay instructions](WORKBENCH.md) for a fresh checkout. Use `dashboard/project.json` to record new milestones and catalog files for the Pages snapshot.
+- Fusion 2707.1.38 modeled and exported a 60 × 26 × 6 mm solid. OpenSCAD 2021.01 exported a drilled coupon. Blender 5.1.2 modeled the coupon and saved a scene. PrusaSlicer 2.9.8 produced G-code within the MK3S+ build envelope. KiCad 10.0.9 passed a CLI check. There is no circuit board or physical print yet.
+- WinGet installed OpenSCAD and KiCad and upgraded PrusaSlicer. Fusion is current in WinGet. Blender 5.3.1 is offered by WinGet, but the installer URL returned HTTP 403 and the direct mirror installation command was blocked by execution policy. Blender 5.1.2 passed the project checks.
+- The Mark 46, Headroom, and Kinectic MCP servers initialized and listed tools. Mark 46 also returned project and CAD data. Node REPL ran the native Fusion check. Computer Use listed native windows, and its browser host was unavailable. Codex app tools are disabled in local configuration. Jarvis integration is still open.
+- GitHub rejected Pages for this private repository on the current plan. Adam chose to keep the dashboard private. GitHub Actions packages only `dashboard/` and deploys only when explicitly enabled on a supported plan.
+- Desktop and phone browser checks covered navigation and layout, file search and category filters, the blank workbook download, report refresh and the static Pages layout under a repository subpath.
 
 ## Continue on a different computer
 

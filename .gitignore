@@ -3,6 +3,8 @@
 mark46-fit*.json
 /build/
 node_modules/
+__pycache__/
+.venv/
 .env
 .env.*
 ~$*.xlsx

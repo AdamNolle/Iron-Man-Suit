@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Mark 46 suit build progress, project files, and workstation checks."
+    />
+    <title>Mark 46 · Build Workbench</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="brand" href="./"
+          ><span class="brand-mark" aria-hidden="true">46</span> Suit
+          Workbench</a
+        >
+        <nav aria-label="Dashboard sections">
+          <a href="#build">Build</a><a href="#files">Files</a
+          ><a href="#tools">Tools &amp; MCP</a>
+        </nav>
+        <a class="source" href="https://github.com/AdamNolle/Iron-Man-Suit"
+          >Repository <span aria-hidden="true">↗</span></a
+        >
+      </div>
+    </header>
+    <main id="main" class="shell">
+      <section class="hero" aria-labelledby="title">
+        <div class="hero-copy">
+          <p class="eyebrow">Wearable suit project</p>
+          <h1 id="title">Mark 46<br /><em>Build Workbench</em></h1>
+          <p class="intro">
+            Track the suit from first fitting to final assembly.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="#build"
+              >View build progress <span aria-hidden="true">↓</span></a
+            >
+            <a class="button secondary" href="#files">Browse project files</a>
+          </div>
+        </div>
+        <figure class="hero-figure">
+          <img
+            src="assets/coupon.webp"
+            width="1040"
+            height="630"
+            alt="Copper-colored render of a rectangular calibration coupon with three bores."
+          />
+          <figcaption>
+            <span>CAD verification coupon</span><span>60 × 26 × 6 mm</span>
+          </figcaption>
+        </figure>
+      </section>
+      <p id="load-error" class="notice" role="status" hidden></p>
+      <section class="section" id="build" aria-labelledby="build-title">
+        <div class="section-title">
+          <h2 id="build-title">Build progress</h2>
+          <p id="updated"></p>
+        </div>
+        <div class="progress-grid">
+          <aside class="next-step" aria-labelledby="next-title">
+            <p class="eyebrow">Next action</p>
+            <h3 id="next-title"></h3>
+            <p id="next-detail"></p>
+            <a id="next-link" class="text-link" href="#files"
+              >Open the fitting files <span aria-hidden="true">↗</span></a
+            >
+          </aside>
+          <ul class="rows" id="workstreams"></ul>
+        </div>
+        <details class="activity">
+          <summary>Build activity</summary>
+          <ul class="rows" id="activity"></ul>
+        </details>
+      </section>
+      <section class="section" id="files" aria-labelledby="files-title">
+        <div class="section-title">
+          <h2 id="files-title">Project files</h2>
+          <p id="file-count" aria-live="polite"></p>
+        </div>
+        <div class="filters">
+          <label for="search"
+            >Search files
+            <input type="search" id="search" placeholder="Name or type"
+          /></label>
+          <label for="category"
+            >Category
+            <select id="category">
+              <option value="">All files</option>
+            </select></label
+          >
+        </div>
+        <ul class="rows files" id="file-list"></ul>
+      </section>
+      <section class="section" id="tools" aria-labelledby="tools-title">
+        <div class="section-title tool-title">
+          <div>
+            <h2 id="tools-title">Tools &amp; MCP</h2>
+            <p id="report-mode" role="status">Loading status…</p>
+          </div>
+          <button type="button" class="button secondary" id="refresh" hidden>
+            Refresh report
+          </button>
+        </div>
+        <div class="tool-grid">
+          <div>
+            <h3>CAD &amp; printing</h3>
+            <p class="check-date" id="cad-date"></p>
+            <ul class="rows" id="cad-list"></ul>
+          </div>
+          <div>
+            <h3>MCP servers</h3>
+            <p class="check-date" id="mcp-date"></p>
+            <ul class="rows" id="mcp-list"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="shell footer">
+      <span>Mark 46 · Suit Workbench</span
+      ><a
+        href="https://github.com/AdamNolle/Iron-Man-Suit/blob/main/docs/HANDOFF.md"
+        >Project handoff <span aria-hidden="true">↗</span></a
+      >
+    </footer>
+  </body>
+</html>
