@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Mark 46 • Suit measurements</title>
+<style>
+* {box-sizing:border-box}
+:root {--red:#a02e1f;--ink:#262520;--light:#d6d2c8;--muted:#605d56;--paper:#f8f6ef}
+body {margin:0 auto;padding:28px 5vw 60px;max-width:1120px;background:var(--paper);color:var(--ink);font:16px/1.44 Archivo,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header,nav,footer,.head,.pair,.actions,.row {display:flex;align-items:center;gap:12px}
+header,nav,footer,.head,.row {justify-content:space-between}
+header {padding-bottom:16px;border-bottom:2px solid}
+.brand,.tag,.pair label,.folio {font-size:12px;font-weight:650;letter-spacing:.1em;text-transform:uppercase}
+.brand {font-size:14px}
+.brand b,.tag,.pair label,.folio {color:var(--red)}
+button,input,select,textarea {font:inherit;color:inherit;background:transparent;border:1px solid #969189;border-radius:4px;padding:9px 13px;min-height:44px}
+button,select {cursor:pointer;font-weight:550}
+button:hover,select:hover {background:#ece8dd}
+.primary {color:white;background:var(--red);border-color:var(--red)}
+.primary:hover {background:#802012}
+:focus-visible {outline:3px solid #2166a0;outline-offset:3px}
+p {margin:0}
+#notice {color:var(--muted);font-size:14px;margin:10px 0 25px}
+nav {margin:20px 0}
+select {max-width:100%}
+progress {width:135px;height:7px;accent-color:var(--red);margin-left:10px;vertical-align:middle}
+h1 {font:400 clamp(46px,6vw,76px)/1.08 "Instrument Serif",Georgia,serif;letter-spacing:-.025em;margin:8px 0 14px}
+.head {align-items:baseline}
+.folio {white-space:nowrap}
+.intro {max-width:780px;margin-bottom:18px}
+.ruler {height:13px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px, transparent 1px 80px),repeating-linear-gradient(90deg,#928f87 0 1px,transparent 1px 8px) bottom / auto 6px no-repeat;border-bottom:1px solid}
+.row {border-bottom:1px solid var(--light);padding:12px 0;break-inside:avoid}
+.name {font-weight:650}
+.hint {color:var(--muted);font-size:15px;display:block}
+.pair {flex:none}
+.pair label {display:flex;align-items:center;gap:6px}
+input {width:92px;text-align:right;background:#fffef9;font-size:18px;font-weight:500;letter-spacing:0}
+input:invalid {border-color:var(--red);background:#ffe2db}
+textarea {margin-top:7px;width:100%;min-height:94px;resize:vertical;background:#fffef9}
+.notes {margin-top:20px;break-inside:avoid}
+footer {margin-top:20px}
+.print {display:none}
+[hidden] {display:none!important}
+@media screen and (max-width:720px) {
+ body {padding:18px 16px 32px}
+ header,nav {align-items:stretch;flex-direction:column}
+ .actions {gap:6px}
+ button {padding:8px;font-size:15px;flex:1}
+ nav {gap:8px}
+ progress {width:110px}
+ .row {flex-wrap:wrap;gap:8px}
+ .row>div:first-child {width:100%}
+ .pair {margin-left:auto}
+ .head {flex-direction:column-reverse;gap:0}
+ .pair label {font-size:11px}
+ input {width:84px}
+}
+@page {size:letter;margin:0.52in 0.62in}
+@media print {
+ body {margin:0;padding:0;background:white;color:#161512;font:10pt/1.23 Arial,sans-serif}
+ header,nav,footer,#notice,textarea {display:none}
+ .print,section[hidden] {display:block!important}
+ section+section {break-before:page}
+ h1 {font-size:34pt;margin:5pt 0 7pt}
+ .intro {margin:0 0 10pt;font-size:10pt;line-height:1.33}
+ .tag,.folio,.pair label {font-size:8pt}
+ .row {padding:5pt 0;min-height:34pt}
+ .hint {font-size:9pt;color:#444;margin-top:2pt}
+ .pair {gap:10pt}
+ input {appearance:none;border:0;border-bottom:1px solid #777;border-radius:0;background:none;width:51pt;height:22pt;min-height:0;padding:0;font-size:12pt}
+ input::-webkit-inner-spin-button {display:none}
+ .ruler {height:0}
+ .notes {margin-top:10pt}
+ .written {white-space:pre-wrap;overflow-wrap:anywhere;min-height:38pt;border-bottom:1px solid #aaa;padding:4pt 0}
+}
+</style>
+<header>
+ <div class="brand"><b>MK 46</b> &nbsp; / &nbsp; Suit measurements</div>
+ <div class="actions">
+  <button id="load">Load file</button><input id="file" type="file" accept=".json" hidden>
+  <button id="print">Print all</button>
+  <button id="save" class="primary">Save JSON</button>
+ </div>
+</header>
+<p id="notice" role="status">Works offline. Save a file before closing to keep your entries. Load it to resume.</p>
+<nav>
+ <select id="jump" aria-label="Choose a measurement sheet"></select>
+ <div><span id="count"></span><progress aria-label="Current sheet"></progress></div>
+</nav>
+<main></main>
+<footer><button id="prev">← Previous</button><button id="next" class="primary">Next sheet →</button></footer>
+<script>
+// The first column is the stable key exported for CAD. A fourth value marks paired measurements.
+const sheets = [
+ {name:"First fitting", id:"start",
+ intro:"Wear the planned base layer and hairstyle. Have a helper measure twice in millimeters. Stand relaxed, eyes level. Keep a soft tape snug without squeezing. For straight spans, measure the gap between two parallel books. Leave padding and movement room for CAD. Skip uncertain values.",
+ notes:"Date, base layer, hair, glasses and any expected growth",
+ rows:[
+ ["stature","Barefoot height","Stand against a wall. Measure from the floor to a level book on the crown."],
+ ["head_loop","Head circumference","Wrap above the eyebrows and ears, passing over the fullest part of the back of the head."],
+ ["ear_span","Width over ears","Measure straight across both outer ears, leaving them in their natural position."],
+ ["nose_depth","Back of head to nose tip","Touch the back of the head to a wall. Measure straight out to a vertical card at the nose tip."],
+ ["head_height","Crown to chin","Take the vertical difference between the top of the head and the bottom of the relaxed chin."],
+ ["eye_drop","Crown to eye line","Measure the vertical drop from the same crown level to the centers of the pupils. Mark heights on a wall beside him."],
+ ["pupil_distance","Pupil spacing","Use distance PD from his glasses record, or have a helper estimate center to center as he looks far ahead. Keep tools away from eyes."],
+ ["shoulder_span","Shoulder point to point","Find the bony tips at the top outside of both shoulders. Measure straight across between them, arms down."],
+ ["chest_loop","Chest circumference","Wrap horizontally under the arms around the fullest chest and shoulder blades at normal breathing."],
+ ["waist_loop","Natural waist circumference","Tie a soft ribbon at the crease formed by bending sideways. Stand upright and measure around the level ribbon."],
+ ["hip_loop","Hip circumference","Feet together. Wrap horizontally around the fullest part of the seat."],
+ ["inseam","Barefoot inseam","He can hold a thin book comfortably between his legs at the top of the inseam. Measure from the book’s top edge to the floor."]
+ ]},
+ {name:"Helmet & faceplate",id:"helmet",
+ intro:"Use the same hairstyle and head covering as sheet 01. Keep the head level. Measure straight spans and differences in height, never arcs over the face. Use wall marks or sight from the side with a helper. Skip eyewear rows if unused.",
+ notes:"Glasses, hearing devices, mic or speaker preferences and pressure-sensitive spots",
+ rows:[
+ ["head_width","Skull width","Find the widest straight span above the ears, including hair."],
+ ["head_depth","Forehead to back of head","Measure between parallel vertical books at the brow and the furthest point behind the head. Exclude the nose."],
+ ["cheek_span","Cheekbone width","Measure the widest straight span across the cheekbones below the eyes."],
+ ["jaw_span","Jaw width","Measure straight between the corners of the relaxed lower jaw below the ears."],
+ ["chin_depth","Back of head to chin front","Use the same wall as the nose measurement. Measure horizontally to the front of the relaxed chin."],
+ ["talk_height","Crown to chin while talking","Repeat the vertical chin measurement with the mouth comfortably open as if saying “ah.”"],
+ ["ear_drop","Crown to ear center","Measure down to the level of the ear opening on each side. Use the wearer’s own left and right throughout.",true],
+ ["ear_set","Back of head to ear center","From the rear wall, measure horizontally forward to the ear opening on each side.",true],
+ ["frame_span","Glasses width","With glasses on, measure the widest outside span, including the hinges."],
+ ["frame_depth","Back of head to glasses","Measure horizontally from the rear wall to the front of the lenses or frame, whichever projects further."],
+ ["neck_loop","Base of neck circumference","Loop the tape loosely at the base of the neck, just above the collarbones. Avoid pressure."],
+ ["chin_clearance","Chin to collarbone notch","With eyes level, record the vertical drop from under the chin to the hollow between the collarbones."]
+ ]},
+ {name:"Chest, back & waist",id:"torso",
+ intro:"Keep the waist ribbon in place. Use the hollow between the collarbones as the front notch. For the back, mark the prominent bump at the base of the neck. Use the same chest and hip levels as sheet 01. Spans and depths are straight distances.",
+ notes:"Harness or pack, chest light location, seated fit and reach requirements",
+ rows:[
+ ["outer_shoulders","Outside shoulder width","Measure the full straight width across both rounded shoulder muscles, arms relaxed."],
+ ["chest_full","Chest on full inhale","Repeat the chest loop during a comfortable full breath in."],
+ ["chest_width","Chest width","Measure side to side across the rib cage, excluding the arms."],
+ ["chest_depth","Chest depth","Measure from back to front at chest level with a comfortable full breath."],
+ ["front_waist","Front torso length","Run the tape down the body from the front notch to the ribbon at center front."],
+ ["back_waist","Back torso length","Follow the spine from the marked bump to the ribbon at center back."],
+ ["side_waist","Underarm to waist","With the arm slightly raised, measure down the side from the armpit crease to the ribbon.",true],
+ ["waist_width","Waist width","Measure straight across the sides at the ribbon."],
+ ["waist_depth","Waist depth","Measure back to front at the ribbon, abdomen relaxed."],
+ ["waist_seated","Seated waist circumference","Sit upright with feet flat. Measure around the same ribbon level."],
+ ["waist_hip","Waist to hip level","Standing, record the vertical drop from the ribbon to the full hip loop at the side."],
+ ["hip_width","Hip width","Measure straight across the sides at the full hip loop."],
+ ["hip_depth","Hip depth","Measure from the back of the seat to the front at full hip level."]
+ ]},
+ {name:"Arms & gauntlets",id:"arms",
+ intro:"Use the wearer’s own left and right. Mark each shoulder tip from sheet 01, the outside bony elbow bump at the bend axis and the wrist bump on the little-finger side. Use straight distances between marks. For loops, wrap square to the limb.",
+ notes:"Dominant hand, arm movement goals and any braces or sleeves",
+ rows:[
+ ["upper_arm","Shoulder to elbow","Arm hanging down. Measure shoulder tip to the outside elbow mark.",true],
+ ["forearm","Elbow to wrist","Elbow bent 90°, thumb up. Measure from elbow mark to wrist mark.",true],
+ ["inner_forearm","Inside forearm space","With the same bend, measure from the inner elbow crease to the wrist crease.",true],
+ ["arm_relaxed","Relaxed upper arm circumference","Wrap the largest part of the upper arm with the arm down.",true],
+ ["arm_flexed","Flexed upper arm circumference","Bend the arm and flex. Wrap around the fullest part of the biceps and triceps.",true],
+ ["elbow_loop","Bent elbow circumference","Bend 90°. Pass the tape over the elbow tip and through the inner crease.",true],
+ ["elbow_width","Elbow width","With arm relaxed, measure across the two bony bumps on either side of the elbow.",true],
+ ["forearm_loop","Forearm circumference","Make a gentle fist. Wrap the thickest part of the forearm.",true],
+ ["forearm_peak","Elbow to fullest forearm","Measure along the outside from the elbow mark to the level of the previous loop.",true],
+ ["wrist_loop","Wrist circumference","Wrap around the wrist bones at the marked level.",true],
+ ["wrist_width","Wrist width","Palm down. Measure straight across the wrist bones.",true],
+ ["wrist_depth","Wrist thickness","Measure between the palm side and back of the wrist at the same level.",true]
+ ]},
+ {name:"Gloves & fingers",id:"hands",
+ intro:"Wear the intended thin gloves. Measure both hands. For finger plates, a full-size outline on paper is helpful. Mark the wrist crease, knuckle centers and each finger bend on the tracing. Include a measured 100 mm line for scale.",
+ notes:"Glove type, palm light preference and tasks he needs to do with gloved hands",
+ rows:[
+ ["hand_length","Hand length","Open hand, fingers straight. Measure from the center of the palm-side wrist crease to the middle fingertip.",true],
+ ["palm_length","Back of hand length","Measure along the back from the wrist joint line to the center of the middle knuckle.",true],
+ ["palm_width","Palm width","With fingers together, measure across the four main knuckles, excluding the thumb.",true],
+ ["hand_depth","Hand thickness","Measure from palm to back at the knuckle line with the hand open.",true],
+ ["palm_loop","Palm circumference","Wrap around the four main knuckles with fingers together. Exclude the thumb.",true],
+ ["hand_entry","Hand entry circumference","Tuck the thumb against the palm as if sliding through a cuff. Wrap the widest part including the thumb.",true],
+ ["fist_loop","Fist circumference","Wrap the broadest part of a comfortably closed fist, including the thumb.",true],
+ ...["Thumb","Index","Middle","Ring","Little"].map(digit=>[digit.toLowerCase()+"_length",digit+" length",
+ digit==="Thumb"?"Measure on the back from the large knuckle where the thumb leaves the palm to its tip.":"Measure on the back from the center of the main knuckle to the fingertip.",true])
+ ]},
+ {name:"Hips, thighs & shins",id:"legs",
+ intro:"Stand barefoot in the base layer unless seated. Use the wearer’s left and right. Mark the bony point on the outside of the upper thigh that moves when the leg turns, the outside knee joint line at the bend, and the center of the outer ankle bone.",
+ notes:"Seated fit, stairs, kneeling and areas where plates might pinch",
+ rows:[
+ ["waist_joint","Waist to hip joint mark","Measure vertically from the waist ribbon to the upper thigh mark.",true],
+ ["thigh_length","Hip to knee","Measure straight between the upper thigh mark and the knee mark.",true],
+ ["shin_length","Knee to ankle","Measure straight between knee and ankle marks.",true],
+ ["knee_height","Knee height","Measure vertically from the floor to the knee mark as a cross-check.",true],
+ ["thigh_loop","Upper thigh circumference","Wrap level around the fullest part of the upper thigh just below the seat.",true],
+ ["seated_thigh","Seated thigh circumference","Sit with knees at 90°. Repeat the upper thigh loop at the same level.",true],
+ ["lower_thigh","Lower thigh circumference","Wrap around the thigh 100 mm above the knee mark.",true],
+ ["knee_width","Knee width","Standing relaxed, measure straight across the knee at the joint line.",true],
+ ["knee_loop","Straight knee circumference","Wrap through the center of the kneecap with knee relaxed.",true],
+ ["knee_bent","Bent knee circumference","Sit with knees at 90°. Wrap over the kneecap and through the back crease.",true],
+ ["calf_loop","Calf circumference","Standing, wrap the fullest part of the calf.",true],
+ ["calf_peak","Knee to fullest calf","Measure the vertical drop from the knee mark to the fullest calf loop.",true],
+ ["ankle_loop","Ankle circumference","Wrap just above the ankle bones at the narrowest part of the lower leg.",true]
+ ]},
+ {name:"Boot covers",id:"boots",
+ intro:"Wear the actual shoes with the intended socks and laces tied. Measure the outside of each shoe while standing with weight evenly distributed. Trace each sole on paper with a vertical pencil. Mark the widest points, heel center and natural toe bend.",
+ notes:"Shoe make, model, size and anything that sticks out beyond the sole",
+ rows:[
+ ["shoe_length","Overall shoe length","Measure horizontally from the furthest point of the heel to the furthest tip of the toe.",true],
+ ["shoe_width","Overall shoe width","Measure straight across the widest part, including any flared sole or upper.",true],
+ ["heel_width","Heel width","Measure across the widest part of the heel, including the sole.",true],
+ ["toe_height","Toe box height","Measure from floor to the highest part over the toes, ahead of the bend.",true],
+ ["instep_height","Instep height","Measure from floor to the highest point over the midfoot, including laces.",true],
+ ["instep_set","Heel to instep","Measure horizontally from the back of the heel to the level of the previous height measurement.",true],
+ ["bend_set","Heel to toe bend","Locate the crease when he rises onto his toes. Stand flat again and measure forward from heel to crease.",true],
+ ["ankle_height","Ankle height in shoes","Measure from the floor to the outer ankle mark from sheet 06.",true],
+ ["ankle_width","Ankle width in shoes","Measure straight across both ankle bones, including the shoe if it covers them.",true],
+ ["collar_height","Shoe collar height","Measure from floor to the top edge of the shoe at the back of the heel.",true]
+ ]}
+];
+const get = id=>document.getElementById(id);
+const main = document.querySelector("main");
+const number = n=>String(n).padStart(2,"0");
+const jump = get("jump");
+const fields = new Map();
+function element(tag,parent,cls,text){
+ const el=document.createElement(tag);
+ el.className=cls;
+ el.textContent=text;
+ parent.append(el);
+ return el;
+}
+sheets.forEach(({name,id,intro,notes,rows},i)=>{
+ const index=number(i+1);
+ jump.add(new Option(index+"   /   "+name,i));
+ const page=element("section",main,"","");
+ const head=element("div",page,"head","");
+ element("div",head,"tag","Mark 46   /   "+(i?"Detailed fit":"Start here"));
+ element("div",head,"folio",index+" of "+number(sheets.length)+"   ·   mm");
+ element("h1",page,"",name);
+ element("p",page,"intro",intro);
+ element("div",page,"ruler","");
+ for(const [key,title,tip,paired] of rows){
+  const row=element("div",page,"row","");
+  const desc=element("div",row,"","");
+  element("div",desc,"name",title);
+  element("span",desc,"hint",tip).id=key+"-hint";
+  const group=element("div",row,"pair","");
+  for(const side of paired?["left","right"]:[""]){
+   const label=element("label",group,"",side||"mm");
+   const input=element("input",label,"","");
+   input.type="number";
+   input.min="0.1";
+   input.step="0.1";
+   input.inputMode="decimal";
+   input.name=key+(side?"_"+side:"");
+   input.setAttribute("aria-label",[title,side,"millimeters"].filter(Boolean).join(" "));
+   input.setAttribute("aria-describedby",desc.lastChild.id);
+   fields.set(input.name,input);
+  }
+ }
+ const box=element("div",page,"notes","");
+ const note=element("label",box,"name",notes);
+ const area=element("textarea",note,"","");
+ area.name=id+"_notes";
+ fields.set(area.name,area);
+ element("div",box,"print written","");
+});
+const pages=Array.from(main.children);
+let current=0, dirty=false;
+function refresh(){
+ const entries=Array.from(pages[current].querySelectorAll("input"));
+ const filled=entries.filter(e=>e.value && e.validity.valid).length;
+ get("count").textContent=filled+" of "+entries.length+" recorded";
+ const progress=document.querySelector("progress");
+ progress.max=entries.length;
+ progress.value=filled;
+}
+function show(index){
+ current=index;
+ pages.forEach((page,i)=>page.hidden=i!==index);
+ jump.value=index;
+ get("prev").hidden=index===0;
+ get("next").textContent=index===pages.length-1?"Back to start ↑":"Next sheet →";
+ refresh();
+ window.scrollTo(0,0);
+}
+jump.onchange=()=>show(Number(jump.value));
+get("prev").onclick=()=>show(current-1);
+get("next").onclick=()=>show((current+1)%pages.length);
+const message=text=>get("notice").textContent=text;
+main.oninput=()=>{
+ dirty=true;
+ message("Unsaved changes. Save JSON before closing. Use positive millimeters with at most one decimal place.");
+ refresh();
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
+window.onbeforeprint=()=>{
+ for(const page of pages) page.querySelector(".written").textContent=page.querySelector("textarea").value;
+};
+get("print").onclick=()=>window.print();
+get("save").onclick=()=>{
+ const data={format:"mark46-fit-v1",unit:"mm",measurements:{},notes:{}};
+ for(const [key,field] of fields){
+  if(!field.validity.valid){
+   show(pages.indexOf(field.closest("section")));
+   field.reportValidity();
+   return;
+  }
+  if(!field.value) continue;
+  if(field.type==="number") data.measurements[key]=field.valueAsNumber;
+  else data.notes[key]=field.value;
+ }
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+ link.download="mark46-fit.json";
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+ dirty=false;
+ message("Download requested. Check for mark46-fit.json before closing. Keep this file private.");
+};
+get("load").onclick=()=>get("file").click();
+get("file").onchange=async e=>{
+ const file=e.target.files[0];
+ if(!file) return;
+ e.target.value="";
+ try{
+  const data=JSON.parse(await file.text());
+  if(data.format!=="mark46-fit-v1" || data.unit!=="mm") throw Error();
+  const values=new Map();
+  for(const group of ["measurements","notes"]){
+   const items=data[group];
+   if(!items || typeof items!=="object" || Array.isArray(items)) throw Error();
+   for(const [key,value] of Object.entries(items)){
+    const field=fields.get(key);
+    if(!field || (field.type==="number")!==(group==="measurements")) throw Error();
+    if(group==="measurements"){
+     if(typeof value!=="number" || value<=0 || !Number.isSafeInteger(value*10)) throw Error();
+    }else if(typeof value!=="string") throw Error();
+    values.set(key,value);
+   }
+  }
+  if(dirty && !confirm("Replace your unsaved entries with this file?")) return;
+  for(const [key,field] of fields) field.value=values.get(key)??"";
+  dirty=false;
+  show(0);
+  message("Loaded "+file.name+". Choose a sheet to continue.");
+ }catch{
+  message("Could not load this file. Choose a Mark 46 JSON export in millimeters. Your entries are unchanged.");
+ }
+};
+show(0);
+</script>
+</html>

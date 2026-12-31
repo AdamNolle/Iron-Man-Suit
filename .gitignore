@@ -1,0 +1,8 @@
+.DS_Store
+/private/
+mark46-fit*.json
+/build/
+node_modules/
+.env
+.env.*
+~$*.xlsx
