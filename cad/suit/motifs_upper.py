@@ -211,32 +211,44 @@ def forearm(pen):
 
 
 def hand(pen):
-    code = pen.code
-    lo_x, low, hi_x, high = pen.shape.bounds
-    if code == "D01":
-        pen.line([(-34,-34),(-29,-26),(-19,-19),(-9,-17)], 1.6, .36, "Glove wrist facet")
-        pen.line([(-33,-42),(-30,-57),(-24,low+20),(-19,low+16)], 1.65, .36, "Glove metacarpal side seam")
-        pen.slots(-25,-51,8,2,pitch=3.9,angle=75,width=1.45)
-        pen.line([(3,low+13),(11,low+12),(18,low+15),(24,low+19)], 1.45, .33, "Knuckle seat seam")
-    elif code == "D02":
-        pen.line([(-11,-29),(-9,-42),(-1,-54),(10,-65),(17,low+9)], 1.9, .42, "Glove gearbox seam")
-        pen.cell([(1,-29),(10,-29),(22,-40),(23,-47),(17,-50),(12,-44),(5,-40)], .35, "Glove service inset")
-        pen.slots(22,-61,11,3,pitch=4.1,angle=126,width=1.6)
-        pen.line([(28,-45),(33,-53),(34,-66),(29,low+8)], 1.4, .35, "Glove keel return")
-        pen.line([(4,-58),(13,-68),(20,-71)], 1.45, .34, "Glove bevel return")
-    elif code in {"D31", "D32", "D33", "D34"}:
-        x = (lo_x + hi_x) * .5
-        y = (low + high) * .5
-        pen.line([(x-3,y+1),(x-1,y-1),(x+2,y-1),(x+3,y)], 1.4,.30,"Knuckle cap facet")
-    elif code in {"D21", "D23"}:
-        pen.line([(26,high-10),(33,high-12),(38,high-21),(42,high-24)], 1.38, .33, "Palm wing edge")
-    elif code in {"D41", "D51", "D61", "D71", "D81"}:
-        height = high - low
-        y = high - height * .37
-        pen.line([(-4,y),(-2,y-3),(2,y-3),(4,y)], 1.4, .30, "Finger hinge cap seam")
-    elif code in {"D42", "D53", "D63", "D73", "D83"}:
-        y = high - (high-low) * .66
-        pen.line([(-3,y+1),(-1.4,y-1.3),(1.4,y-1.3),(3,y+1)], 1.4,.31,"Dorsal tip facet")
+    code=pen.code
+    lo_x,low,hi_x,high=pen.shape.bounds
+    if code=="D01":
+        pen.line([(-35,-34),(-30,-26),(-21,-20),(-12,-17)],1.6,.37,"Wrist saddle rim")
+        pen.line([(-34,-42),(-30,-54),(-25,low+23),(-20,low+18)],1.65,.38,"Metacarpal return")
+        pen.line([(4,low+13),(11,low+11),(19,low+16),(25,low+19)],1.5,.33,"Knuckle setback")
+        pen.slots(-26,-47,8,2,pitch=4.3,angle=70,width=1.48)
+    elif code=="D02":
+        if pen.mark=="43":
+            pen.line([(-13,-29),(-11,-40),(-6,-49),(14,-58),(22,low+12)],1.9,.40,"Dorsal tendon return")
+            pen.cell([(-4,-30),(8,-29),(19,-37),(22,-45),(14,-46),(6,-41),(-1,-41)],.32,"Wrist side inset")
+            pen.line([(27,-43),(31,-51),(33,-59),(30,low+10)],1.47,.35,"Dorsal outer lip")
+            pen.slots(23,-58,9,3,pitch=4.45,angle=124,width=1.53)
+        else:
+            pen.line([(-11,-31),(-8,-45),(5,-53),(13,-60),(16,low+9)],1.84,.40,"Shield center seam")
+            pen.line([(11,-33),(19,-38),(27,-49),(31,-59),(29,low+7)],1.55,.35,"Shield diagonal lip")
+            pen.cell([(-10,-46),(-3,-46),(4,-49),(6,-55),(0,-57),(-7,-53)],.32,"Metacarpal inset")
+            pen.slots(22,-58,8,2,pitch=4.6,angle=130,width=1.54)
+    elif code in {"D31","D32","D33","D34"}:
+        x,y=(lo_x+hi_x)*.5,(low+high)*.5
+        pen.line([(x-2.5,y+.6),(x-1.3,y-.9),(x+.9,y-1.0),(x+2.7,y+.4)],1.35,.29,"Knuckle shoulder")
+    elif code in {"D21","D23"}:
+        pen.line([(26,high-10),(33,high-12),(38,high-21),(42,high-24)],1.47,.35,"Palm return")
+        pen.line([(44,high-19),(49,high-25),(47,high-33)],1.37,.33,"Palm return corner")
+    elif code in {"D22","D24"}:
+        pen.line([(43,high-8),(48,high-11),(49,high-19),(46,low+5)],1.36,.31,"Palm flank inset")
+    elif code=="D25":
+        y=(low+high)*.5
+        pen.line([(-13,y),(-7,y-1.4),(5,y-1.1),(14,y+.6)],1.39,.29,"Heel saddle rim")
+    elif code in {"D41","D51","D61","D71","D81"}:
+        y=high-(high-low)*.37
+        pen.line([(-4.05,y),(-2.3,y-2.15),(1.85,y-2.32),(4.05,y-.15)],1.48,.32,"Proximal pocket")
+    elif code in {"D52","D62","D72","D82"}:
+        y=high-(high-low)*.43
+        pen.line([(-3.1,y+.7),(-1.65,y-1.1),(1.7,y-1.1),(3.15,y+.85)],1.32,.28,"Intermediate facet")
+    elif code in {"D42","D53","D63","D73","D83"}:
+        y=high-(high-low)*.62
+        pen.line([(-3.05,y+.9),(-1.55,y-1.0),(1.55,y-1.0),(3.1,y+.9)],1.35,.29,"Tip saddle edge")
 
 
 def layout(piece, pen):

@@ -144,7 +144,14 @@ def main():
             raise ValueError(f"Rebalance reference meshes before check-in: {file.name}")
         files.append(file.name)
     from belt_access import stills
-    data=dict(parts=items,meshFiles=files,belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
+    # Local render inputs from the synthetic form only. Do not copy the
+    # fitted thread chart into the Pages payload or the sample scene.
+    from stitches import survey as tie_routes
+    _,routes=tie_routes(reg)
+    preview=ROOT/"build"/"studio"/"demo"/"swatch.json"
+    preview.parent.mkdir(parents=True,exist_ok=True)
+    preview.write_text(json.dumps(routes,ensure_ascii=False,separators=(",",":")),encoding="utf8")
+    data=dict(parts=items,meshFiles=files,shapeId=routes["shapeId"],belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
     (DEST/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     print(len(items),"mannequin items")
 

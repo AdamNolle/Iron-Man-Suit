@@ -13,7 +13,7 @@ import manifold3d as md
 import numpy as np
 import trimesh
 
-from assembly import assembly, movement
+from assembly import assembly, movement, shape_id
 from controls import cord_mesh
 from check_assembly import solid
 from fitting import OUT, PRIVATE, SIDES, save_json, smoothstep
@@ -235,7 +235,7 @@ def report(reg,quick=False):
     smallest={k:min(v["gap"][k] for v in results) for k in MARKS}
     clear=min(skin,*smallest.values(),*band_skin.values())>=2. and all(a["passed"] for a in arms)
     print("clearance",smallest,"bib",round(skin,2),"passed",clear,flush=True)
-    return dict(revision="C1",opening=f.a["rear_open_degrees"],start=START,frames=positions(reg),
+    return dict(revision="C1",shapeId=shape_id(reg),opening=f.a["rear_open_degrees"],start=START,frames=positions(reg),
                 regions=(*SHELLS,"Power","Abdomen"),objects=len(parts),
                 onShirt=(*WORN,*preworn_band(reg)),shirtPads=SHIRT_PADS,arms=arms,lightToSkin=round(skin,3),
                 bandToSkin=band_skin,bandToShell={k:min(v["band"][k] for v in results) for k in MARKS},

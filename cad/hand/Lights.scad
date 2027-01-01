@@ -175,7 +175,14 @@ module palm_guard(){
         hole(0,0,26.8,2.1);
         for(s=[-1,1],y=[-6,6])hole(s*15.9,y,3.8,3.1);
         palm_slots();
+        // A continuous narrow inner race and four shallow machining channels
+        // stay above the lens pocket, elastic slots and the anti-turn seats.
+        difference(){
+            hole(0,0,24.72,1.5,4.20);
+            hole(0,0,23.44,1.6,4.15);
+        }
         for(a=[0:45:315])rotate([0,0,a])arc(12.7,14,-6,6,3.8,3);
+        for(a=[45:90:315])rotate([0,0,a])arc(14.23,15.15,-8.2,8.2,4.25,1.5);
     }
 }
 if(part==1)bridge();

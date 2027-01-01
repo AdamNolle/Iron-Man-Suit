@@ -1,3 +1,4 @@
+import { setupPhotography,closeups } from "./photography.js";
 import { loadScene } from "./scene.js";
 import { setupPrinting, projectDetail, printChecks } from "./production.js";
 
@@ -14,14 +15,14 @@ const regions=["Helmet","Chest","Reactor","Back","Entry","Shoulders","Upper arms
 const stateLabels={pending:"To make",made:"Made / sourced",checked:"Fit checked",installed:"Installed"};
 const finishLabels={raw:"Unfinished",smoothed:"Smoothed",primed:"Primed",color:"Color applied",cured:"Cured",skip:"Leave bare"};
 const books=[
-  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach"}],
-  ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
+  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Belt.pdf":"Belt removal"}],
+  ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Chest-cutoff.pdf":"Power cutoff","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
   ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Parts.zip":"All STLs"}],
   ["Design files",{"Workshop.blend":"Blender assembly","SuitAssembly.f3d":"Fusion assembly"}]
 ];
 const s={mark:"46",selected:"46-H10",view:"suit",body:true,isolated:false,emphasize:false,
-  step:0,hidden:new Set(),pose:{wing:false,visor:false,access:false},pads:false};
-let production,model,registry,parts,progress={},scene,saving=0,loadProblem="";
+  rake:false,step:0,hidden:new Set(),pose:{wing:false,visor:false,access:false},pads:false};
+let photo,production,model,registry,parts,progress={},scene,saving=0,loadProblem="";
 const root = $("assembly");
 const selected=()=>registry.get(s.selected);
 const inSuit=p=>p.mark==="Common"||p.mark===s.mark;
@@ -36,36 +37,84 @@ function explain(message) {
   $("view-alert").textContent=message;
   $("view-alert").hidden=!message;
 }
+const beltParts=["C-P16-L","C-P01","C-P03","C-P05-L","C-P08-L","C-P07-L"];
+const beltRegions=["Pelvis","Thighs","Abdomen"];
+const isGrip=()=>s.view.startsWith("grip-");
+const gripPiece=()=>[s.mark+"-H10","C-D01","C-S02","C-E01","C-D21","C-D42",s.mark+"-H10"][s.step]+
+  ([0,6].includes(s.step)?"":s.view==="grip-left"?"-L":"-R");
+const studyModes=["entry","scan","belt","grip-left","grip-right"];
 function notice() {
+  if(isGrip())return [
+    "Printed parts only · start with display eyes removed",
+    "Move the elbow out to clear the hip",
+    "Check the cap at the rear shoulder overlap",
+    "Fold the elbow · check the sleeve on paper",
+    "Approach the pull with the thumb open",
+    "Pinch the 24 mm fabric tab against the index finger",
+    "First 9° only · support the visor and remove it before walking"
+  ][s.step];
+  if(s.view==="belt")return [
+    "Stand with support · release both P16 apron tabs",
+    "Draw the apron forward for standing access · stay upright",
+    "Support the belt · release P17 and take the front straight off",
+    "Spread both rear belt ends 28° at the soft P08 folds",
+    "Keep the folds open · lower the rear section 12 mm",
+    "Draw the belt back 360 mm · check seat clearance with paper first"
+  ][s.step];
   if(s.view==="entry")return [
-    "Open both wings and take the web grips · use a helper for trials",
+    "Put on the bib and abdominal band first · support the open shell",
     "Guide the chest up and toward you · clear both shoulders",
     "Seat the soft carrier and check all four front peels",
-    "Park the grips · close each wing before fitting the abdomen"
+    "Park the grips and close the wings · the abdominal band stays on"
   ][s.step];
-  return loadProblem || (s.view==="scan"?"Scaled scan reference · source pose":s.pads?"Orange points show suggested attachment sites":
-    s.isolated?"Individual part · drag to inspect":s.pose.wing?"Open doors · bench study only":
+  return loadProblem || (s.view==="scan"? "Open fit reference · shorts flare removed":s.pads?"Orange points show suggested attachment sites":
+    s.isolated?"":s.pose.wing?"Open doors · bench study only":
     s.pose.visor?"Support the open visor by hand":s.pose.off?"Mask removed · check sight before walking":s.pose.access?"Front apron removed · release belt to sit":"");
 }
 function hint(p){
   $("view-hint").textContent=p?[p.id,p.name].join("   ·   "):"Drag to turn · Select a piece";
 }
+// Each Blender sheet is a 10 × 10 grid in ASCII order across both marks.
+let cells;
+function thumbnail(id,node=el("span",undefined,"piece-thumb")){
+  const index=cells.get(id);
+  const file="Thumbs-"+Math.floor(index/100)+".webp";
+  node.hidden=!Number.isInteger(index) || (!model.demo && !model.assets.includes(file));
+  node.setAttribute("aria-hidden","true");
+  if(!node.hidden){
+    node.style.backgroundImage='url("'+(model.demo?"reference/":"/workshop/")+file+'")';
+    node.style.backgroundPosition=((index%10)*100/9)+"% "+(Math.floor(index/10)%10)*100/9+"%";
+  }
+  return node;
+}
+function cameraMark(which){
+  photo?.camera(which);
+  document.querySelectorAll("[data-camera][aria-pressed]").forEach(button=>
+    press(button,button.dataset.camera===which));
+}
 function renderInspector() {
   const p=selected(), had=s.hidden.has(p.id);
   $("part-code").textContent=p.id;
+  thumbnail(p.id,$("piece-preview"));
   $("part-name").textContent=p.name;
   $("compat").textContent=p.mark==="Common"?"Shared · 43 + 46":"Mark "+p.mark+" only";
   let swatch=el("span",undefined,"paint");
   swatch.style.backgroundColor="#"+model.colors[p.finish];
   $("part-meta").replaceChildren(el("span",[p.side?sides[p.side]:"",p.region].filter(Boolean).join(" · ")),swatch,el("span",p.finish));
-  $("part-notes").textContent=p.mount==="brow"?"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
+  $("part-notes").textContent=p.mount==="brow"?s.view==="show"?"Remove the opal inserts before wear. Lift or peel away the mask by hand.":"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
   if(getFinish(p.id)!=="raw")$("part-meta").append(el("span",finishLabels[getFinish(p.id)],"coat-name"));
+  const engraving=p.details?.engravingCount;
+  $("engraved").hidden=!engraving;
+  if(engraving){
+    $("engraved").textContent=s.isolated?"Surface details ↗":"Inspect "+engraving+(engraving===1?" recess":" recesses");
+    $("engraved").title=p.details.reverseCount?p.details.reverseCount+" on the inside · flip the part to see them":"Inspect the modeled surface under raking light";
+  }
   $("show-plate").hidden=!p.plate;
   $("part-size").textContent=p.printable ? (p.printSize?[p.printSize.map(x=>+x.toFixed(1)).join(" × ")+" mm",
     p.grams!=null?Math.round(p.grams*10)/10+" g":"",p.seconds?shortTime(p.seconds):"",p.warnings?"Review slice":""].filter(Boolean).join("  ·  "):"Printed shell · display model") :
     "Buy or cut · reference geometry";
   const link=$("print");
-  link.hidden=!p.printable || !!model.demo;
+  link.hidden=!p.printable || !!model.demo || !!model.review;
   if(link.hidden)link.removeAttribute("href");
   else{
     link.href="/workshop/piece/"+encodeURIComponent(p.id)+".stl";
@@ -111,7 +160,7 @@ function renderList(ensure=false){
     const chip=el("span",undefined,"status-dot");
     chip.dataset.state=status;
     chip.title=stateLabels[status];
-    btn.append(chip,el("span",p.name),el("span",p.id,"list-ref"));
+    btn.append(chip,thumbnail(p.id),el("span",p.name,"part-label"),el("span",p.id,"list-ref"));
     btn.setAttribute("aria-label",[p.id,p.name,p.side,p.region,stateLabels[status],s.hidden.has(p.id)?"Hidden":""].filter(Boolean).join(", "));
     li.append(btn);
     return li;
@@ -124,7 +173,8 @@ function renderList(ensure=false){
   $("piece-count").textContent=shown.length===parts.length?parts.length:shown.length+" / "+parts.length;
   $("record-progress").textContent=made+" made or sourced · "+installed+" installed";
   $("part-meter").style.width=(100*made/parts.length)+"%";
-  $("platform").textContent=prints+" prints  /  "+(parts.length-prints)+" stock";
+  const stock=new Set(parts.filter(p=>!p.printable).map(p=>p.stockGroup||p.id)).size;
+  $("platform").textContent=prints+" prints  /  "+stock+" stock";
   $("reset").hidden=shown.length===parts.length&&!s.hidden.size;
   $("reset").textContent=s.hidden.size?("Restore "+s.hidden.size):"Clear";
   list.scrollTop=before;
@@ -139,20 +189,40 @@ function renderList(ensure=false){
 function refresh(ensure=true) {
   $("mark-number").textContent=s.mark;
   $("display").value=s.view;
-  s.body=s.view!=="armor";
+  s.body=s.view!=="armor"&&!isGrip();
   document.querySelectorAll("[data-mark]").forEach(el=>press(el,el.dataset.mark===s.mark));
   document.querySelectorAll("[data-pose]").forEach(el=>{
     const a=el.dataset.pose;
     press(el,s.pose[a] || (a==="visor" && s.pose.off));
     el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Apron"})[a];
   });
-  $("poses").hidden=s.view==="entry";
+  if(!s.isolated)s.rake=false;
+  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||isGrip();
+  $("surface-tools").hidden=!s.isolated;
+  $("scale").hidden=!s.isolated;
+  root.classList.toggle("single-piece",s.isolated);
+  press($("rake"),s.rake);
+  s.belt=s.view==="belt"?{...model.belt.frames[s.step],regions:beltRegions}:null;
+  s.grip=null;
+  if(isGrip()){
+    const grip=model.grips[s.mark+"-"+s.view.slice(5)];
+    s.grip={groups:grip.links,position:grip.views[s.step].links};
+  }
+  $("grip-steps").hidden=!s.grip;
+  document.querySelectorAll("[data-grip]").forEach(el=>press(el,s.step===Number(el.dataset.grip)));
+  $("belt-steps").hidden=!s.belt;
+  document.querySelectorAll("[data-belt]").forEach(el=>press(el,s.step===Number(el.dataset.belt)));
   $("steps").hidden=s.view!=="entry";
   document.querySelectorAll("[data-step]").forEach(el=>press(el,s.step===Number(el.dataset.step)));
-  $("model-mode").textContent=model.demo?"Display form":"Private fitting";
-  if(root.dataset.mode==="still")$("still").src=(model.demo?"reference/":"/workshop/")+"Front-"+s.mark+".webp";
+  $("model-mode").textContent=isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
+  photo?.update();
   renderInspector();
   renderList(ensure);
+  if(s.isolated){
+    const d=selected().details;
+    $("platform").textContent=d?.engravingCount ? d.engravingCount+" recesses"+(d.reverseCount?" · "+d.reverseCount+" inside":"") : selected().id;
+    $("view-hint").textContent="Drag to orbit · Shift-drag to pan";
+  }else hint();
   production?.update();
   scene?.change(s);
   explain(notice());
@@ -163,7 +233,9 @@ function select(id,fromScene=false,keyboard=false){
   if(p.mark!=="Common")s.mark=p.mark;
   if(fromScene&&!match(p))clearFilters();
   s.selected=id;
-  if(s.view==="scan" || (s.view==="entry" && !model.approach.regions.includes(p.region)))s.view="suit";
+  if(s.view==="scan" || (isGrip()&&!p.printable) || (s.view==="entry" && !model.approach.regions.includes(p.region)) ||
+     (s.belt && (!beltRegions.includes(p.region)||s.belt.hidden.includes(id))))s.view="suit";
+  if(p.mount==="display"){s.view="show";s.pose.visor=false;s.pose.off=false;}
   s.emphasize=true;
   s.pads=false;
   if(p.movement==="access")s.pose.access=false;
@@ -204,6 +276,50 @@ async function save(id,change){
     $("notes").disabled=!!saving;
   }
 }
+function showFitChecks(){
+  const study=model.evidence;
+  if(model.demo||!study?.rows?.length)return;
+  const statuses={clear:"CAD clear",review:"Review",pending:"Pending"};
+  const tested=study.rows.filter(r=>r.state==="clear").length;
+  const held=study.rows.filter(r=>r.state==="review").length;
+  $("fit-tally").textContent=tested+" of "+study.rows.length+" clear in CAD"+(held?" · "+held+" to review":"");
+  $("fit-caption").textContent="Local model "+study.model+" · These checks cover digital geometry. Each still needs a physical trial with an adult helper.";
+  const tests=$("fit-tests");
+  tests.replaceChildren();
+  for(const row of study.rows){
+    const li=el("li"),studyText=el("div"),more=el("div"),links=el("div",undefined,"study-actions");
+    li.dataset.result=row.state;
+    studyText.append(el("h4",row.title),el("p",row.result));
+    more.append(el("p",row.verify));
+    if(row.part&&registry.has(row.part)){
+      const item=registry.get(row.part);
+      const locate=el("button","Locate "+item.id);
+      locate.type="button";
+      locate.title="Locate "+item.name+" on the suit";
+      locate.onclick=()=>{
+        s.hidden.clear();s.pose={};s.belt=null;
+        go(item.id);
+        photo.live();
+        $("focus").click();
+        root.scrollIntoView({block:"start"});
+        $("focus").focus({preventScroll:true});
+      };
+      links.append(locate);
+    }
+    if(row.sheet&&model.assets.includes(row.sheet)){
+      const link=el("a","Fitting sheet ↗");
+      link.href="/workshop/"+row.sheet;
+      link.target="_blank";link.rel="noopener";
+      link.setAttribute("aria-label",row.title+" fitting sheet (PDF)");
+      links.append(link);
+    }
+    more.append(links);
+    li.append(el("span",statuses[row.state]),studyText,more);
+    tests.append(li);
+  }
+  $("fit-results").hidden=false;
+}
+
 function go(id){
   if($("detail-dialog").open)$("detail-dialog").close();
   clearFilters();s.isolated=false;s.pads=false;s.view="suit";select(id);
@@ -263,6 +379,13 @@ function dialog(mode){
       });
       if(buttons.children.length)area.append(el("h3",title),buttons);
     }
+    if(p.details?.engravingCount){
+      const d=p.details;
+      const reserve=d.reverseCount?" Flip to inspect "+d.reverseCount+" on the inside.":"";
+      area.append(el("h3","Surface details"),el("p",d.engravingCount+" recessed features · up to "+d.engravingPeakMm+" mm deep in CAD."+reserve),
+        el("p",d.tooling.map(t=>t.name+" × "+t.count).join("  ·  "),"engraving-list"),
+        el("p","The slots and hexagons in this list are molded details. Check the sample after priming. Keep tie ports and hardware seats clear."));
+    }
     if(p.carrier)area.append(el("h3","Mount"),el("p",p.carrier+(p.gap!=null?" · "+p.gap+" mm median model gap":"")));
     connected("Backing pieces",p.mates??[]);
     if(p.sites?.length){
@@ -277,7 +400,7 @@ function dialog(mode){
       view.onclick=()=>{
         $("detail-dialog").close();
         s.pads=!s.pads;s.isolated=s.pads;s.hidden.delete(p.id);
-        if(s.view==="scan" || s.view==="entry")s.view="suit";
+        if(studyModes.includes(s.view))s.view="suit";
         refresh();
       };
       area.append(view,el("p","Use these trial locations on the mock-up. They are not drill marks."));
@@ -373,7 +496,7 @@ function connect(){
       s.pose.off=!!lifted;
     }else s.pose[q]=!s.pose[q];
     s.isolated=false;s.pads=false;
-    if(s.view==="scan" || s.view==="entry")s.view="suit";
+    if(studyModes.includes(s.view) || (q==="visor" && s.view==="show"))s.view="suit";
     s.emphasize=false;
     const id={wing:"C-B01-L",visor:s.pose.off?"C-H32-L":s.mark+"-H10",access:s.pose.access?"C-P03":"C-P01"}[q];
     s.selected=id;
@@ -382,42 +505,81 @@ function connect(){
     refresh();
     scene?.viewAt(q==="wing"?"back":"front");
   });
-  document.querySelectorAll("[data-camera]").forEach(b=>b.onclick=()=>{
-    if(b.dataset.camera==="home"){
-      Object.assign(s,{view:"suit",isolated:false,pads:false,emphasize:false,pose:{},hidden:new Set()});
-      clearFilters();refresh();
+  function photograph(which,home=false){
+    Object.assign(s,{view:model.hasDisplay?"show":"suit",isolated:false,pads:false,emphasize:false,pose:{},hidden:new Set()});
+    if(home)clearFilters();
+    refresh();
+    const angle=photo.reset(which);
+    if(scene)scene.viewAt(angle);
+    else cameraMark(angle);
+  }
+  $("detail-view").onchange=ev=>{
+    const key=ev.target.value,part=closeups[key]?.id;
+    if(part&&registry.has(part)){
+      s.selected=part;
+      clearFilters();
     }
-    scene?.viewAt(b.dataset.camera);
+    photograph(key||"hero");
+  };
+  $("ray").onclick=()=>photograph(photo.current());
+  $("live").onclick=()=>photo.live();
+  document.querySelectorAll("[data-camera]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.camera;
+    if(id==="home")photograph("hero",true);
+    else if((id==="hero"||b.hasAttribute("data-photo"))&&!s.isolated&&!studyModes.includes(s.view))photograph(id);
+    else if(scene)scene.viewAt(id);
+    else if(!["in","out"].includes(id))cameraMark(id);
   });
   document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{
     s.step=Number(b.dataset.step);s.pads=false;s.isolated=false;s.emphasize=false;
     refresh(false);
   });
+  document.querySelectorAll("[data-belt]").forEach(b=>b.onclick=()=>{
+    s.step=Number(b.dataset.belt);s.pads=false;s.isolated=false;s.emphasize=false;
+    s.selected=beltParts[s.step];clearFilters();refresh();
+  });
+  document.querySelectorAll("[data-grip]").forEach(b=>b.onclick=()=>{
+    s.step=Number(b.dataset.grip);s.pads=false;s.isolated=false;s.emphasize=false;
+    s.selected=gripPiece();clearFilters();refresh();
+  });
   $("display").onchange=e=>{
     s.view=e.target.value;s.isolated=false;s.pads=false;
-    if(s.view==="entry"){
-      s.step=0;s.selected="C-G49-L";s.emphasize=false;
+    if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
+    if(s.view==="show"){s.pose.off=false;s.pose.visor=false;}
+    if(["entry","belt"].includes(s.view)||isGrip()){
+      s.step=0;s.selected=s.view==="entry"?"C-G49-L":isGrip()?gripPiece():beltParts[0];s.emphasize=false;
       s.pose={};s.hidden.clear();clearFilters();
     }
     refresh();
     if(s.view==="scan")scene?.viewAt("front");
   };
   $("focus").onclick=()=>{
-    if(s.view==="scan" || s.view==="entry")s.view="suit";
+    if(studyModes.includes(s.view))s.view="suit";
     s.emphasize=true;s.isolated=false;s.hidden.delete(s.selected);
     if(selected().movement==="access")s.pose.access=false;
     refresh();
     scene?.viewAt("focus");
   };
+  $("flip").onclick=()=>scene?.flip();
+  $("rake").onclick=()=>{
+    s.rake=!s.rake;press($("rake"),s.rake);scene?.setRake(s.rake);
+  };
+  $("return-suit").onclick=()=>$("isolate").click();
+  $("engraved").onclick=()=>{
+    if(s.isolated){dialog("checks");return;}
+    s.rake=true;
+    $("isolate").click();
+    if(matchMedia("(max-width: 940px)").matches)root.scrollIntoView({block:"start"});
+  };
   $("isolate").onclick=()=>{
-    if(s.view==="scan" || s.view==="entry")s.view="suit";
+    if(studyModes.includes(s.view))s.view="suit";
     s.isolated=!s.isolated;s.hidden.delete(s.selected);s.pads=false;
     if(selected().movement==="access")s.pose.access=false;
     s.emphasize=true;refresh();
   };
   $("hide").onclick=()=>{
     s.isolated=false;s.pads=false;
-    if(s.view==="scan" || s.view==="entry")s.view="suit";
+    if(studyModes.includes(s.view))s.view="suit";
     if(s.hidden.has(s.selected))s.hidden.delete(s.selected);
     else s.hidden.add(s.selected);
     refresh();
@@ -446,6 +608,13 @@ async function getJSON(url){
 async function start(){
   if(local)try{model=await getJSON("/api/assembly");}catch{model=null;}
   if(!model?.parts)model=await getJSON("reference/catalog.json");
+  model.hasDisplay=model.parts.some(p=>p.mount==="display");
+  if(model.hasDisplay)s.view="show";
+  else $("display").querySelector('[value="show"]').remove();
+  photo=await setupPhotography(model,s);
+  photo.update();
+  if(!model.grips)$("display").querySelectorAll('[value^="grip-"]').forEach(el=>el.remove());
+  if(!model.belt)$("display").querySelector('[value="belt"]').remove();
   if(!model.approach)$("display").querySelector('[value="entry"]').remove();
   if(model.demo){
     if(local){
@@ -458,7 +627,7 @@ async function start(){
     try{progress=JSON.parse(localStorage.getItem("workshop-demo-v1")||"{}");}catch{progress={};}
   }else{
     progress=(await getJSON("/api/progress")).parts;
-    $("shop-links").hidden=false;
+    $("shop-manual").hidden=!!model.review;
     for(const [title,entries] of books){
       const column=el("section");
       column.append(el("h3",title));
@@ -473,32 +642,41 @@ async function start(){
       }
       if(column.children.length>1)$("local-files").append(column);
     }
+    $("shop-links").hidden=!$("local-files").childElementCount;
     if(model.assets.includes("Fit-check.pdf")){
       const next=$("next-link");
       next.href="/workshop/Fit-check.pdf";next.target="_blank";next.rel="noopener";
       next.textContent="Open fitting packet ↗";
     }
-    $("local-disclaimer").textContent="Private fitting · "+model.revision+" · Tape measurements set the fit. The scan helps check the shape. Check the paper fit and practice the release before printing complete sections.";
+    $("local-disclaimer").textContent=model.review?"Current study · For private paper and fit review. Hardware, loaded motion and release trials are pending.":"Private fitting · "+model.revision+" · Tape measurements set the fit. The scan helps check the shape. Check the paper fit and practice the release before printing complete sections.";
   }
   model.parts.sort((a,b)=>regions.indexOf(a.region)-regions.indexOf(b.region)||a.id.localeCompare(b.id));
+  cells=new Map(model.parts.map(p=>p.id).sort().map((id,i)=>[id,i]));
   registry=new Map(model.parts.map(p=>[p.id,p]));
   for(const area of regions)$("region").add(new Option(area,area));
   for(const [value,name] of Object.entries(finishLabels))$("filter-finish").add(new Option(name,value));
-  if(!model.demo)production=setupPrinting(model,{mark:()=>s.mark,select:go,getState,getFinish,shortTime});
+  if(model.review){
+    const banner=el("p","Shape review · The log is live. Print files will return after validation.","notice-fallback");
+    banner.setAttribute("role","status");
+    $("build").prepend(banner);
+    $("model-mode").title=banner.textContent;
+  }
+  if(!model.demo&&!model.review)production=setupPrinting(model,{mark:()=>s.mark,select:go,getState,getFinish,shortTime});
   connect();
+  showFitChecks();
   refresh();
   root.querySelector(".inspector").setAttribute("aria-busy","false");
   try{
-    scene=await loadScene($("viewport"),model,{pick:id=>select(id,true),hover:hint});
+    scene=await loadScene($("viewport"),model,{pick:id=>select(id,true),hover:hint,camera:cameraMark,scale:photo.scale});
     if(!scene.hasEntry)$("display").querySelector('[value="entry"]')?.remove();
     scene.change(s);
+    if(photo.current()&&photo.current()!=="hero")scene.viewAt(photo.current());
     $("loading").hidden=true;
     root.dataset.mode="3d";
   }catch(e){
     console.error("3D view could not be loaded",e);
     root.dataset.mode="still";
-    $("still").src=(model.demo?"reference/":"/workshop/")+"Front-"+s.mark+".webp";
-    $("still").hidden=false;
+    photo.update();
     $("loading").hidden=true;
     loadProblem="3D unavailable · use the part index";
     explain(loadProblem);

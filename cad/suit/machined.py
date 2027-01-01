@@ -28,10 +28,10 @@ GROOVES = {"T08","L06","C31","B41","G46","G47","G57","G62","H01","H02","H03","H0
 # Relief measured normal to the local panel chart. Thin rims, overlap
 # seats and clear parts keep their specified constant interface thickness.
 RELIEF={"C14":1.3,"C15":3.15,"C33":1.65,"B13":1.35,"B30":1.45,"B43":1.40,
-        "A04":1.3,"A05":1.3,"A06":1.3,"P18":1.55,
+        "A04":1.3,"A05":1.3,"A06":1.3,"P18":.45,
         "G63":1.5,"G64":1.1,"G58":2.7,"B42":1.1,"P10":2.9,"P02":1.4,"P06":1.6,"H11":2.75,"H13":1.9,
         "H07":1.7,"H24":1.45,"S11":2.4,"S12":1.6,"U11":2.45,"F11":2.3,
-        "F12":1.55,"T12":1.55,"T13":1.4,"T14":1.9,"T18":1.8,"K11":2.05,
+        "F12":1.55,"T12":1.55,"T13":1.4,"T14":1.9,"T18":1.8,
         "L11":2.7,"L13":1.3,"L09":1.1,"O02":1.7,"O04":2.15,
         "D02":0.,"D22":1.2,"D24":1.2,"A21":1.3,"A22":1.3,"A23":1.3}
 
@@ -43,7 +43,7 @@ def style(p):
     groove=bool(code[:3] in GROOVES and shape.area>2200 and not accent)
     maxrise=RELIEF.get(code,0) if accent else 0.
     if p.mark=="46" and code in ("C15","F12"):maxrise=0.
-    if p.mark=="43" and code=="K11":maxrise=0.
+    # K11 remains a flat landing for the three removable K2 vent blades.
     return dict(code=code,accent=accent,groove=groove,ports=[],vents=[],crown=maxrise)
 
 

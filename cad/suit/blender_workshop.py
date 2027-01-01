@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
@@ -63,6 +63,10 @@ def check():
         assert bpy.data.collections["Open reference"].hide_render
     else:
         assert "Reference" not in bpy.data.objects
+    if bpy.context.scene.get("Exterior textile bridges"):
+        ties=[o for o in bpy.data.objects if o.get("On panel")]
+        assert all(o.parent==meshes[o["On panel"]] and o.type=="CURVE" for o in ties)
+        assert sum(len(o.data.splines) for o in ties)==bpy.context.scene["Exterior textile bridges"]
     print("Verified",len(meshes),"catalog objects, assignments, pose controls and units",flush=True)
 
 
@@ -426,6 +430,85 @@ def render_studio(scene):
     scene.world=world
 
 
+def dress_eyelets(objects):
+    """Short outer bridges in the cut eyes. No knots or hidden return paths."""
+    from mathutils.bvhtree import BVHTree
+    if opts.demo:
+        path=draft_dir/"swatch.json"
+    else:
+        path=home/"Stitches.json"
+    if not path.is_file():
+        print("No current tie chart, leaving holes open",flush=True)
+        return
+    guides=json.loads(path.read_text(encoding="utf-8"))
+    identity=guides.get("shapeId")
+    if identity is not None and identity!=catalog.get("shapeId"):
+        raise ValueError("Regenerate the current tie chart before dressing the panels")
+    if not identity and path.stat().st_mtime_ns<(home/("catalog.json" if opts.demo else "manifest.json")).stat().st_mtime_ns:
+        raise ValueError("Older tie chart. Run the registration check again.")
+    count=0
+    shader={name:paint("Knit tie • "+name,c,.07,.56,bevel=False) for name,c in
+            {"red":"6a0f19","wine":"420e17","gold":"9a713c","iron":"383b43"}.items()}
+    for bucket,source,radius in (("base","ports",.855),("trims","trimPorts",.44)):
+        for key,rows in guides[bucket].items():
+            records=[row[source] for row in rows if row['clear']]
+            if not records:continue
+            owner=objects[key]
+            mat=owner.matrix_world.copy()
+            tree=BVHTree.FromPolygons([mat@v.co for v in owner.data.vertices],
+                                       [p.vertices[:] for p in owner.data.polygons],all_triangles=True)
+            title="Tie" if bucket=="base" else "Stitch"
+            arc=bpy.data.curves.new(title+" • "+key,type="CURVE")
+            arc.dimensions="3D"
+            arc.bevel_depth=radius*.001
+            arc.bevel_resolution=2
+            arc.use_fill_caps=True
+            sleeve=bpy.data.objects.new(arc.name,arc)
+            owner.users_collection[0].objects.link(sleeve)
+            sleeve.parent=owner
+            sleeve.matrix_parent_inverse=mat.inverted()
+            sleeve["On panel"]=key
+            sleeve["Design note"]="Illustrative removable textile routing only. Ends and retention are not modeled."
+            col=parts[key]["finish"]
+            tone=("gold" if col in {"Gold","Champagne"} else "red" if col in {"Crimson","Scarlet"}
+                  else "wine" if col=="Garnet" else "iron")
+            arc.materials.append(shader[tone])
+            for pair in records:
+                a,b=[Vector(p["outsideMm"]) for p in pair]
+                ai,bi=[Vector(p["insideMm"]) for p in pair]
+                na,nb=(a-ai).normalized(),(b-bi).normalized()
+                # The fiber exits a real aperture. Bend it above the outer
+                # skin and lay it back on the local contour between mouths.
+                height=radius+.10
+                alpha=min(.305,(radius+.5)/(b-a).length)
+                def bridge(t):
+                    n=na.lerp(nb,t).normalized()
+                    base=a.lerp(b,t)
+                    probe=tree.ray_cast((base+n*4.5)*.001,-n,.006)
+                    if probe[0] is not None:
+                        level=(probe[0]*1000-base).dot(n)
+                        base+=n*max(-.18,min(2.5,level))
+                    return base+n*height
+                start=a-na*min(.8,(a-ai).length*.65)
+                end=b-nb*min(.8,(b-bi).length*.65)
+                pts=[start,a]
+                for t in (alpha,.5,1-alpha):
+                    mid=bridge(t)
+                    if t==alpha:
+                        pts.extend([(a+na*(height*2*u*(1-u))+ (mid-a)*(u*u)) for u in (.25,.5,.75)])
+                    pts.append(mid)
+                    if t==1-alpha:
+                        pts.extend([(b+nb*(height*2*u*(1-u))+ (mid-b)*(u*u)) for u in (.75,.5,.25)])
+                pts.extend([b,end])
+                spline=arc.splines.new('POLY')
+                spline.points.add(len(pts)-1)
+                for node,point in zip(spline.points,pts):
+                    node.co=(*(.001*point),1.)
+                count+=1
+    bpy.context.scene["Exterior textile bridges"]=count
+    print("Dressed",count,"registered outer spans",flush=True)
+
+
 def create_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
@@ -483,6 +566,7 @@ def create_scene():
             obj.parent=pivot
             obj.matrix_parent_inverse=pivot.matrix_world.inverted()
     bpy.context.view_layer.update()
+    dress_eyelets(objects)
     for k,lamps in (("C-R03",("C-R04","C-R08")),("C-D12-L",("C-D13-L",)),("C-D12-R",("C-D13-R",))):
         lens=objects[k]
         lens.data.materials[0]=diffuser(lens,[objects[lamp] for lamp in lamps])

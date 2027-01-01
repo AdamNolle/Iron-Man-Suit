@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from http.server import ThreadingHTTPServer
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -143,6 +144,50 @@ class WorkbenchContractTests(unittest.TestCase):
         self.assertEqual(current["parts"]["C-C01"]["revision"], 1,
                          "stale revisions must not overwrite the saved record")
 
+    def test_review_evidence_follows_the_checked_shape(self):
+        import os
+        from unittest.mock import patch
+        path = self.workshop / "manifest.json"
+        manifest = dict(json.loads(path.read_bytes()), shapeId="current")
+        path.write_text(json.dumps(manifest))
+
+        def chart(name, shapeId="current", **items):
+            output = self.workshop / (name + ".json")
+            output.write_text(json.dumps(dict(shapeId=shapeId, **items)))
+            return output
+
+        def view():
+            return workshop_api.public_view(manifest, {})
+
+        def check(title):
+            return next(d for d in view()["evidence"]["rows"] if d["title"] == title)
+
+        with patch.object(workshop_api, "REVIEW", True):
+            chart("assembly-check", "different", parts={"C-C01": {}})
+            self.assertEqual(check("Whole suit")["state"], "pending")
+            chart("belt", removal={"apron": dict(samples=[0], first={"tab / C-C01": dict(at=3)})},
+                  passed=False, thigh=dict(passed=True, stations=[0]))
+            result = check("Belt and apron")
+            self.assertEqual(result["state"], "review")
+            self.assertIn("tab / C-C01", result["result"])
+            self.assertEqual(result["part"], "C-C01")
+            chart("Helmet-entry", passed=True, method="vertical", tests=[
+                {"mark": "43", "samples": [{"collision": False}], "sample_count": 1}])
+            self.assertEqual(check("Putting the helmet on and taking it off")["state"], "review")
+
+            trials = {m+"-"+side: dict(passed=True, views=[{}]*7, links=[1], samples=10, closest=1.05)
+                      for m in ("43", "46") for side in ("left", "right")}
+            old = chart("Cap-reach", passed=True, trials=trials, revision="TEST")
+            os.utime(old, (1_700_000_000, 1_700_000_000))
+            chart("Cap-links", passed=True)
+            self.assertNotIn("grips", view())
+            chart("review-visor", group="visor", passed=True, state="finished")
+            self.assertEqual(set(view()["grips"]), set(trials))
+            self.assertEqual(check("Visor grip")["state"], "clear")
+            chart("Cap-links", "other", passed=True)
+            self.assertNotIn("grips", view())
+            self.assertEqual(check("Visor grip")["state"], "pending")
+
     def test_validation_boundaries(self):
         base = {"id": "C-C01", "revision": 0, "state": "made", "finish": "raw", "note": "x" * 800}
         status, _, body = self.post_progress(base)
@@ -210,6 +255,105 @@ class WorkbenchContractTests(unittest.TestCase):
         self.assertIsInstance(json.loads(body).get("parts"), dict)
         status, _, _ = self.request("GET", "/api/progress.csv")
         self.assertEqual(status, 404, "CSV is a client-side dashboard export, not a server write route")
+
+
+class WorkbenchCadEvidenceTests(unittest.TestCase):
+    def _reports(self, root):
+        proofs = {
+            "status": "PASS", "exportCount": 2,
+            "results": [
+                {"id": "D12", "status": "PASS", "checks": {"step.name": True}},
+                {"id": "H33", "status": "PASS", "checks": {"f3d.records": True}},
+            ],
+        }
+        precision = {
+            "success": True, "version": "2707.1.38",
+            "items": {"D12": {"ok": True}, "H33": {"ok": True}},
+        }
+        workshop = root / "private" / "Workshop"
+        workshop.mkdir(parents=True)
+        manifest_parts = [
+            {"id": f"C-P{index}", "printable": True, "sha256": f"sha-{index}"}
+            for index in range(17)
+        ]
+        manifest_bytes = json.dumps({"revision": "C1", "parts": manifest_parts}).encode("utf-8")
+        (workshop / "manifest.json").write_bytes(manifest_bytes)
+        archive = workshop / "SuitAssembly.f3d"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        archive.write_bytes(b"C1 mesh archive fixture" * 100)
+        imported = [{"id": part["id"], "sourceStlSha256": part["sha256"]} for part in manifest_parts]
+        assembly = {
+            "success": True, "manifestRevision": "C1",
+            "expectedPrintableParts": len(manifest_parts), "importedParts": len(imported),
+            "items": imported, "errors": [],
+            "archive": str(archive), "archiveBytes": archive.stat().st_size,
+            "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        }
+        build = root / "build" / "workbench"
+        build.mkdir(parents=True)
+        executable = root / "Fusion360.exe"
+        executable.write_bytes(b"test executable marker")
+        (build / "fusion.json").write_text(json.dumps({
+            "success": True, "version": "2707.1.38", "executable": str(executable),
+        }), encoding="utf-8")
+        return executable, precision, proofs, assembly
+
+    def test_fusion_requires_dynamic_c1_source_and_archive_evidence(self):
+        with TemporaryDirectory(prefix="workbench-cad-evidence-") as temporary:
+            root = Path(temporary)
+            executable, precision, proofs, assembly = self._reports(root)
+            with patch.object(workbench, "ROOT", root):
+                verified, detail = workbench.fusion_c1_status(executable, precision, proofs, assembly)
+            self.assertTrue(verified, detail)
+
+    def test_fusion_rejects_proof_count_mismatch(self):
+        with TemporaryDirectory(prefix="workbench-cad-evidence-") as temporary:
+            root = Path(temporary)
+            executable, precision, proofs, assembly = self._reports(root)
+            proofs["exportCount"] = 3
+            with patch.object(workbench, "ROOT", root):
+                verified, detail = workbench.fusion_c1_status(executable, precision, proofs, assembly)
+            self.assertFalse(verified)
+            self.assertIn("source export proofs", detail)
+
+    def test_fusion_rejects_full_mesh_inventory_mismatch(self):
+        with TemporaryDirectory(prefix="workbench-cad-evidence-") as temporary:
+            root = Path(temporary)
+            executable, precision, proofs, assembly = self._reports(root)
+            assembly["importedParts"] -= 1
+            with patch.object(workbench, "ROOT", root):
+                verified, detail = workbench.fusion_c1_status(executable, precision, proofs, assembly)
+            self.assertFalse(verified)
+            self.assertIn("inventory", detail)
+
+    def test_fusion_rejects_archive_built_from_an_older_manifest(self):
+        with TemporaryDirectory(prefix="workbench-cad-evidence-") as temporary:
+            root = Path(temporary)
+            executable, precision, proofs, assembly = self._reports(root)
+            manifest = root / "private" / "Workshop" / "manifest.json"
+            manifest.write_text(json.dumps({"revision": "C1", "parts": []}), encoding="utf-8")
+            with patch.object(workbench, "ROOT", root):
+                verified, detail = workbench.fusion_c1_status(executable, precision, proofs, assembly)
+            self.assertFalse(verified)
+            self.assertIn("current manifest", detail)
+
+    def test_a1_rail_evidence_does_not_verify_c1(self):
+        with TemporaryDirectory(prefix="workbench-cad-evidence-") as temporary:
+            root = Path(temporary)
+            executable = root / "Fusion360.exe"
+            executable.write_bytes(b"test executable marker")
+            (root / "build" / "workbench").mkdir(parents=True)
+            (root / "build" / "workbench" / "fusion-rail.json").write_text(
+                json.dumps({"success": True, "fusion": "2707.1.38"}), encoding="utf-8")
+            with patch.object(workbench, "ROOT", root):
+                verified, _ = workbench.fusion_c1_status(executable, {}, {}, {})
+            self.assertFalse(verified)
+
+    def test_open_scad_part_inventory_is_read_from_production_source(self):
+        codes = workbench.hand_part_codes()
+        self.assertTrue(codes)
+        self.assertEqual(len(codes), len(set(codes)))
+        self.assertTrue(all(isinstance(code, str) and code for code in codes))
 
 
 if __name__ == "__main__":

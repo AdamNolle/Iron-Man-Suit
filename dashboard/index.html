@@ -45,36 +45,75 @@
           <div class="plinth" aria-hidden="true"></div>
           <div id="viewport" class="viewport">
             <canvas tabindex="0" aria-label="Fitted assembly. Drag or use arrow keys to rotate. Use plus and minus to zoom and Home to reset. Select any piece or use the list."></canvas>
-            <img id="still" alt="Forward view of the digital assembly" hidden>
+            <img id="still" alt="Ray-traced view of the digital assembly" draggable="false" fetchpriority="high" hidden>
             <span class="part-flag" hidden aria-hidden="true"><span></span></span>
             <div class="loading" id="loading" role="status">Loading assembly…</div>
           </div>
           <div class="view-tools requires-3d" role="group" aria-label="Display mode">
             <label class="sr-only" for="display">Display mode</label>
-            <select id="display"><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Solo pickup</option><option value="scan">Scan reference</option></select>
+            <select id="display"><option value="show">Display</option><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Rear pickup</option><option value="belt">Belt removal</option><option value="grip-left">Left visor grip</option><option value="grip-right">Right visor grip</option><option value="scan">Fit reference</option></select>
             <button id="home" data-camera="home" aria-label="Reset view" title="Reset view">
               <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>
             </button>
           </div>
           <div class="angle-tools requires-3d" role="group" aria-label="Camera positions">
-            <button data-camera="hero" aria-pressed="true">Studio</button><button data-camera="front">Front</button><button data-camera="back">Back</button><button data-camera="left">Left</button><button data-camera="right">Right</button>
+            <button data-camera="hero" aria-pressed="true">Studio</button>
+        <button data-camera="portrait" data-photo aria-pressed="false" hidden>Portrait</button>
+        <button data-camera="helmet" data-photo aria-pressed="false" hidden>Helmet</button>
+        <button data-camera="rear" data-photo aria-pressed="false" hidden>Rear ¾</button>
+        <label class="detail-menu" hidden>
+          <span class="sr-only">Detail camera</span>
+          <select id="detail-view" aria-label="Detail camera" title="Inspect a close-up">
+            <option value="">Details</option>
+          </select>
+        </label>
+        <button data-camera="front" aria-pressed="false">Front</button><button data-camera="back" aria-pressed="false">Back</button><button data-camera="left" aria-pressed="false">Left</button><button data-camera="right" aria-pressed="false">Right</button>
           </div>
           <div class="zoom-tools requires-3d" role="group" aria-label="Zoom">
             <button data-camera="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
             <button data-camera="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
           </div>
-          <div class="camera-hint" id="view-hint">Drag to turn · Select a piece</div>
+          <div class="light-source" hidden id="source-view" role="group" aria-label="Render style">
+        <button id="ray" aria-pressed="true" title="Blender Cycles render of the complete, closed suit with display eye inserts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4.5 7h15M5 17h14M9 3.7l-4.5 13M15 3.7l4.5 13M9 20.3l-1.2-3.4M15 20.3l1.2-3.4"/></svg>Cycles</button>
+        <button id="live" aria-pressed="false" title="Inspect the interactive 3D assembly">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5zm0 20V12M3 7l9 5 9-5"/></svg>3D</button>
+      </div>
+      <div class="camera-hint" id="view-hint">Drag to turn · Select a piece</div>
           <span class="studio-index" id="platform" aria-live="polite"></span>
           <div id="poses" class="pose-bar requires-3d" role="group" aria-label="Mechanism previews">
             <button data-pose="wing" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 4 7 3v14l-7-3zm18 0-7 3v14l7-3z"/></svg><span>Rear entry</span></button>
             <button data-pose="visor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m4 6 4-3h8l4 3v8l-4 6H8l-4-6zM5 9l5 2m9-2-5 2M9 16h6"/></svg><span>Lift visor</span></button>
             <button data-pose="access" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16l-2 11-6 4-6-4zM9 9h6m-3 0v5"/></svg><span>Apron</span></button>
           </div>
+          <div id="surface-tools" class="pose-bar requires-3d" role="group" aria-label="Inspect a single part" hidden>
+            <button id="flip" title="View the other side"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 13.8-4L20 9M20 4v5h-5M20 13a8 8 0 0 1-13.8 4L4 15M4 20v-5h5"/></svg>Flip</button>
+            <button id="rake" aria-pressed="false" title="Neutral material with low-angle light"><svg viewBox="0 0 24 24"><path d="M3 20h18M9 4l-6 6 3-7ZM10 8l9 9M11 5l11 6M7 11l3 6"/></svg>Raking light</button>
+            <button id="return-suit">Full suit</button>
+          </div>
+          <div id="scale" class="requires-3d" aria-label="Projected scale" hidden><span></span></div>
           <div id="steps" class="pose-bar requires-3d" role="group" aria-label="Solo pickup positions" hidden>
             <button data-step="0" aria-pressed="true">1 · Approach</button>
             <button data-step="1" aria-pressed="false">2 · Draw</button>
             <button data-step="2" aria-pressed="false">3 · Seat</button>
             <button data-step="3" aria-pressed="false">4 · Park</button>
+          </div>
+          <div id="belt-steps" class="pose-bar requires-3d" role="group" aria-label="Belt removal positions" hidden>
+            <button data-belt="0" aria-pressed="true">Start</button>
+            <button data-belt="1" aria-pressed="false">Apron</button>
+            <button data-belt="2" aria-pressed="false">Front</button>
+            <button data-belt="3" aria-pressed="false">Open</button>
+            <button data-belt="4" aria-pressed="false">Lower</button>
+            <button data-belt="5" aria-pressed="false">Off</button>
+          </div>
+          <div id="grip-steps" class="pose-bar requires-3d" role="group" aria-label="Visor reach positions" hidden>
+            <button data-grip="0" aria-pressed="true">Start</button>
+            <button data-grip="1" aria-pressed="false">Out</button>
+            <button data-grip="2" aria-pressed="false">Up</button>
+            <button data-grip="3" aria-pressed="false">Bend</button>
+            <button data-grip="4" aria-pressed="false">Reach</button>
+            <button data-grip="5" aria-pressed="false">Grip</button>
+            <button data-grip="6" aria-pressed="false">Lift</button>
           </div>
           <div id="view-alert" role="status" hidden></div>
         </section>
@@ -97,6 +136,7 @@
               <p id="part-notes"></p>
               <p class="metrics" id="part-size"></p>
               <div class="part-links">
+                <button id="engraved" class="quiet requires-3d" hidden></button>
                 <button id="part-details" class="quiet">Mounts &amp; checks ↗</button>
                 <button id="show-plate" class="quiet" hidden>Print plate ↗</button>
               </div>
@@ -195,6 +235,11 @@
           </aside>
           <ul class="rows" id="workstreams"></ul>
         </div>
+        <details class="fit-results" id="fit-results" open hidden>
+          <summary>Fit checks <span id="fit-tally"></span></summary>
+          <p id="fit-caption"></p>
+          <ul id="fit-tests"></ul>
+        </details>
         <details class="activity">
           <summary>Build activity</summary>
           <ul class="rows" id="activity"></ul>

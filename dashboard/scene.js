@@ -4,22 +4,28 @@ const orbit = (angle, pitch) => new T.Vector3(
   Math.sin(angle)*Math.cos(pitch), Math.sin(pitch), Math.cos(angle)*Math.cos(pitch)
 );
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-const cameraHeadings={front:0, left:Math.PI/2, back:Math.PI, right:-Math.PI/2};
-import {studioLights,finish} from "./studio.js";
+const cameraHeadings={hero:-.33,front:0, left:Math.PI/2, back:Math.PI, right:-Math.PI/2};
+import {studioLights,finish,contactLight,inspectionFinish} from "./studio.js";
 
 export async function loadScene(host,data,callbacks) {
   const canvas=host.querySelector("canvas");
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:false,powerPreference:"high-performance"});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  // Supersample low-DPI screens for the narrow bevels and lacing holes.
+  const density=Math.min(Math.max(window.devicePixelRatio||1,1.45),2);
+  renderer.setPixelRatio(density);
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=.96;
   renderer.outputColorSpace=T.SRGBColorSpace;
-  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,14);
+  const scene=new T.Scene();
+  const flat=new T.OrthographicCamera(-1,1,1,-1,.01,14);
+  const portrait=new T.PerspectiveCamera(34,1,.01,14);
+  let camera=portrait, studio=true;
   studioLights(renderer,scene);
   const loader=new T.GLTFLoader();
   const base=data.demo?"reference/":"/workshop/";
-  const [armor,forms,cords]=await Promise.all([
-    loader.loadAsync(base+(data.demo?"shells":"armor")+".glb"),
+  const names=data.demo&&data.meshFiles?.length?data.meshFiles:[data.demo?"shells.glb":"armor.glb"];
+  const [assemblies,forms,cords]=await Promise.all([
+    Promise.all(names.map(n=>loader.loadAsync(base+n))),
     loader.loadAsync(base+(data.demo?"stock":"forms")+".glb"),
     loader.loadAsync(base+"cords.glb"),
   ]);
@@ -30,16 +36,23 @@ export async function loadScene(host,data,callbacks) {
       alternate.set(obj.name,obj.geometry);
     }
   });
-  scene.add(armor.scene,forms.scene);
+  scene.add(...assemblies.map(asset=>asset.scene),forms.scene);
+  const gauging=inspectionFinish();
+  const scale=host.parentElement.querySelector("#scale");
   const lookup=new Map(data.parts.map(p=>[p.id,p]));
-  const pieces=new Map(), bodies=new Map();
-  armor.scene.traverse(obj=>{
+  const pieces=new Map(), bodies=new Map(), drapes=new Map();
+  const stance=new Map(Object.entries(data.presentation?.matrices??{}).map(([id,m])=>[id,new T.Matrix4().set(...m.flat())]));
+  let lastState,usingStance=false;
+  for(const armor of assemblies)armor.scene.traverse(obj=>{
     if(!obj.isMesh)return;
     const part=lookup.get(obj.name);
     if(!part) throw Error("Unknown item in assembly "+obj.name);
     obj.material=finish(part,data.colors);
+    obj.userData.paint=obj.material;
     obj.userData.base=obj.material.emissive.getHex();
     obj.userData.part=part;
+    // The precomputed neutral light field has no physical correspondence on bent cloth.
+    if(!obj.name.startsWith("C-E") || part.printable)contactLight(obj);
     obj.geometry.computeBoundingBox();
     obj.matrixAutoUpdate=false;
     obj.userData.closed=obj.matrix.clone();
@@ -52,12 +65,34 @@ export async function loadScene(host,data,callbacks) {
   });
   forms.scene.traverse(obj=>{
     if(!obj.isMesh)return;
-    obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x171922,metalness:.04,roughness:.78,side:T.DoubleSide});
+    if(obj.name.startsWith("Cloth_")){
+      const key=obj.name.slice(6);
+      const sleeve=pieces.get(key);
+      if(!sleeve)throw Error("Missing sleeve "+key);
+      obj.geometry.computeBoundingBox();
+      drapes.set(key,{relaxed:obj.geometry,rest:sleeve.geometry});
+      obj.visible=false;
+      return;
+    }
+    if(["Stance","Neutral"].includes(obj.name) && obj.material.map){
+      obj.material.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      obj.material.side=T.DoubleSide;
+    }else{
+      obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x171922,metalness:.04,roughness:.78,side:T.DoubleSide});
+    }
     bodies.set(obj.name,obj);
   });
   if(pieces.size!==lookup.size)throw Error("Part count mismatch.");
   const probe=new T.Raycaster(),target=new T.Vector3();
-  let zoom=1, heading=-.445, pitch=.005, span=2.06, aspect=1;
+  let zoom=1, heading=cameraHeadings.hero, pitch=-.063, span=2.06, aspect=1;
+  let lens=data.cameras?.hero;
+  function preset(id){
+    lens=data.cameras?.[id];
+    studio=lens?lens.perspective:["hero","home"].includes(id);
+    heading=lens?lens.yaw*Math.PI/180:cameraHeadings[id]??cameraHeadings.hero;
+    pitch=lens?Math.atan(lens.tilt):studio?-.063:0;
+  }
+  preset("hero");
   let selected,isolated=false,view="suit",mark="46",pivot={},focusMode=false,emphasize=false;
   let visible=[],hoverId=null, pending=false, annotations=[];
   const dots=new T.MeshBasicMaterial({color:0xff6627,depthTest:false});
@@ -71,15 +106,43 @@ export async function loadScene(host,data,callbacks) {
       requestAnimationFrame(draw);
     }
   }
+  function flip(){
+    if(!isolated)return;
+    callbacks.camera(null);
+    heading+=Math.PI;pitch=-pitch;frame();
+  }
+  function setRake(on){
+    const obj=focused();
+    if(!isolated||!obj)return;
+    obj.material=on?gauging:obj.userData.paint;
+    frame();
+  }
   function draw(){
     pending=false;
     const half=span/(2*zoom);
-    camera.left=-half*aspect; camera.right=half*aspect;camera.top=half;camera.bottom=-half;
-    camera.position.copy(target).addScaledVector(orbit(heading,pitch),4);
+    camera=studio && !focusMode && !isolated && !["scan","entry","belt","grip-left","grip-right"].includes(view)?portrait:flat;
+    let distance=4;
+    if(camera===flat){
+      camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
+    }else{
+      distance=lens?lens.depth*Math.hypot(1,lens.tilt):3.55;
+      camera.fov=2*Math.atan(half/distance)*180/Math.PI;
+      camera.aspect=aspect;
+    }
+    camera.position.copy(target).addScaledVector(orbit(heading,pitch),distance);
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     renderer.render(scene,camera);
+    if(isolated){
+      const mmPerPixel=2*half*1000/Math.max(1,canvas.clientHeight);
+      const goal=mmPerPixel*(canvas.clientWidth<560?64:90);
+      const decade=10**Math.floor(Math.log10(goal));
+      const n=[5,2,1].find(v=>v*decade<=goal)??1;
+      const width=n*decade;
+      scale.style.width=(width/mmPerPixel).toFixed(2)+"px";
+      scale.firstElementChild.textContent=+width.toPrecision(3)+" mm";
+    }
     const obj=focused();
     const show=obj?.visible && emphasize && !isolated;
     pointer.hidden=!show;
@@ -92,11 +155,33 @@ export async function loadScene(host,data,callbacks) {
       pointer.classList.toggle("opposite",left>58);
       pointer.querySelector("span").textContent=selected;
     }
-    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" && view!=="entry" && zoom===1 && Math.abs(pitch)<.35);
+    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" &&
+        !["entry","belt","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
   }
   function reset(){
     const raw=view==="scan";
     zoom=1;
+    callbacks.scale?.(zoom);
+    if(lastState?.grip && !isolated){
+      const sign=view==="grip-left"?1:-1;
+      const close=lastState.step>=4;
+      target.set(sign*(close?.055:.12),close?1.61:1.35,close?.186:.095);
+      span=close?Math.max(.89,.93/aspect):Math.max(1.49,1.38/aspect);
+      focusMode=false;
+      return;
+    }
+    if(view==="belt"){
+      target.fromArray(data.belt.center);
+      span=Math.max(1.04,1.39/aspect);
+      focusMode=false;
+      return;
+    }
+    if(lens&&!raw&&view!=="entry"&&!isolated){
+      target.set(lens.x??0,lens.center,lens.forward??0);
+      span=lens.height*Math.max(1,lens.ratio/aspect);
+      focusMode=false;
+      return;
+    }
     span=view==="entry"?Math.max(2.44,2.52/aspect):raw?Math.max(2.13,2.09/aspect):Math.max(2.09,1.12/aspect);
     target.set(0,view==="entry"?.94:.91,view==="entry"?-.1:0);
     focusMode=false;
@@ -114,6 +199,8 @@ export async function loadScene(host,data,callbacks) {
     const {width,height}=canvas.getBoundingClientRect();
     if(!width || !height)return;
     aspect=width/height;
+    const dpi=Math.max(1,Math.min(density,Math.sqrt(3600000/(width*height))));
+    if(Math.abs(renderer.getPixelRatio()-dpi)>.03)renderer.setPixelRatio(dpi);
     renderer.setSize(width,height,false);
     if(focusMode)fitObject();
     else reset();
@@ -123,8 +210,15 @@ export async function loadScene(host,data,callbacks) {
     const p=obj.userData.part;
     const key=p.movement==="wing"?"wing-"+p.side:p.movement;
     obj.matrix.copy(obj.userData.closed);
+    const cloth=drapes.get(p.id);
+    const transform=stance.get(data.presentation?.groups[p.id]);
+    if(cloth)obj.geometry=usingStance?cloth.relaxed:cloth.rest;
+    else if(usingStance && transform)obj.matrix.premultiply(transform);
     if(pivot[p.movement] && data.poses[key])obj.matrix.premultiply(new T.Matrix4().set(...data.poses[key].flat()));
     if(p.movement==="cord")obj.geometry=pivot.wing?obj.userData.open:obj.userData.original;
+    const g=lastState.grip;
+    const move=g?g.position[g.groups[p.id]]:lastState.belt?.position[p.id];
+    if(move)obj.matrix.premultiply(new T.Matrix4().set(...move.flat()));
     if(view==="entry"){
       const {back,rise,grips}=data.approach.frames[step];
       const worn=data.approach.onShirt.includes(p.id);
@@ -136,29 +230,47 @@ export async function loadScene(host,data,callbacks) {
     obj.matrixWorldNeedsUpdate=true;
   }
   function change(s){
+    lastState=s;
     const old=selected, one=isolated, previous=view, oldMark=mark;
+    const gripZoom=s.grip && (s.step>=4)!==host.classList.contains("grip-close");
+    host.classList.toggle("grip-close",!!s.grip && s.step>=4);
     ({selected,isolated,view,mark,emphasize}=s);
     const entry=view==="entry";
     const phase=entry?data.approach.frames[s.step]:null;
-    pivot=entry?{wing:true}:s.pose;
+    pivot=entry?{wing:true}:s.belt||s.grip?{}:s.pose;
+    if(!isolated && (one || previous!==view)){
+      if(entry){lens=null;heading=2.38;pitch=.135;callbacks.camera(null);}
+      else if(s.grip){lens=null;heading=view==="grip-left"?.47:-.47;pitch=.11;callbacks.camera(null);}
+      else if(s.belt){lens=null;heading=.84;pitch=.48;callbacks.camera(null);}
+      else if(one || ["entry","scan","belt","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
+    }
+    usingStance=!!lens?.stance && stance.size>0 && bodies.has("Stance") &&
+      view==="show" && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
     visible=[];
     for(const obj of pieces.values()){
       const p=obj.userData.part,chosen=p.id===selected;
       obj.visible=(p.mark==="Common"||p.mark===mark) && view!=="scan" &&
+        (p.mount!=="display" || view==="show") &&
+        (!s.grip || p.printable) &&
+        (!s.belt || (s.belt.regions.includes(p.region)&&!s.belt.hidden.includes(p.id))) &&
         (!entry || data.approach.regions.includes(p.region)) &&
         !(pivot.off && p.movement==="visor" && p.mount!=="lift-arm") &&
         (isolated?chosen:!s.hidden.has(p.id)&&!(p.movement==="access" && pivot.access));
+      obj.material=obj.userData.paint;
       if(!obj.visible)continue;
       orientPart(obj,s.step);
+      const shaded=view==="show" && !isolated && !s.hidden.size && !pivot.wing && !pivot.access && !pivot.visor && !pivot.off;
+      obj.userData.light?.value.set(shaded&&mark==="43"?1:0,shaded&&mark==="46"?1:0);
       visible.push(obj);
       const ghost=(view==="ghost" && !chosen && !isolated);
       obj.material.opacity=ghost?.15:1;
       obj.material.transparent=ghost;
       obj.material.depthWrite=!ghost;
-      obj.material.emissive.setHex(chosen&&emphasize&&!isolated?0xc4420e:obj.userData.base);
+      obj.material.emissive.setHex(chosen&&emphasize&&!isolated?0x922908:obj.userData.base);
+      if(isolated&&s.rake)obj.material=gauging;
     }
     for(const [name,obj] of bodies){
-      obj.visible=!isolated && name===(view==="scan"?"Reference":phase?.form??"Neutral") && s.body;
+      obj.visible=!isolated && name===(view==="scan"?"Reference":phase?.form??(usingStance?"Stance":"Neutral")) && s.body;
       obj.position.z=-(phase?.back??0)/1000;
     }
     scene.updateMatrixWorld(true);
@@ -179,16 +291,15 @@ export async function loadScene(host,data,callbacks) {
     }
     if(isolated){
       if(!one || old!==selected || mark!==oldMark){
+        callbacks.camera(null);
         const c=getCenter(focused());
         heading=Math.atan2(c.x,c.z)+.08;
         if(lookup.get(selected).region==="Helmet" && Math.abs(c.x)<.04)heading=-.27;
         pitch=.18;
+        fitObject();
       }
-      fitObject();
-    }else if(one || previous!==view){
+    }else if(one || previous!==view || gripZoom){
       reset();
-      if(entry){heading=2.38;pitch=.135;}
-      else if(one || previous==="entry"){heading=-.445;pitch=.005;}
     }else if(focusMode)fitObject();
     frame();
   }
@@ -206,9 +317,11 @@ export async function loadScene(host,data,callbacks) {
   }
   function moveZoom(factor){
     zoom=clamp(zoom*factor,.62,16);
+    callbacks.scale?.(zoom);
     frame();
   }
   function rotate(dx,dy,pan){
+    callbacks.camera(null);
     if(pan){
       const d=span/(zoom*canvas.clientHeight);
       target.addScaledVector(new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0),-dx*d);
@@ -270,6 +383,7 @@ export async function loadScene(host,data,callbacks) {
     e.preventDefault();
   });
   function viewAt(which){
+    if(!["in","out"].includes(which))callbacks.camera(which==="home"?"hero":which);
     if(which==="focus"){
       if(!focused()?.visible)return;
       const p=focused().userData.part;
@@ -282,8 +396,8 @@ export async function loadScene(host,data,callbacks) {
       fitObject();
     }else if(which==="in" || which==="out")moveZoom(which==="in"?1.3:1/1.3);
     else{
-      heading=cameraHeadings[which]??-.445;
-      pitch=which==="home"?.005:0;
+      preset(which==="home"?"hero":which);
+      if(lastState)change(lastState);
       if(isolated)fitObject();
       else reset();
     }
@@ -292,5 +406,5 @@ export async function loadScene(host,data,callbacks) {
   const observer=new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  return {change,viewAt,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
+  return {change,viewAt,flip,setRake,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
 }

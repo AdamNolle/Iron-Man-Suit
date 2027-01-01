@@ -77,6 +77,38 @@ def run_cad_checks() -> dict:
     return check_cad()
 
 
+def read_result(tool, result):
+    """Validate the response we claim to have tested without printing its data."""
+    payload = result.structuredContent
+    if payload is None and len(result.content) == 1:
+        entry = result.content[0]
+        if getattr(entry, 'type', None) == 'text':
+            payload = json.loads(entry.text)
+    if result.isError or not isinstance(payload, dict):
+        raise ValueError('Project read tool returned no status object')
+    if tool == 'project_status':
+        ok = payload.get('marks') == [43, 46] and isinstance(payload.get('workshop'), dict)
+    elif tool == 'cad_status':
+        ok = isinstance(payload.get('rows'), list) and 'checkedAt' in payload
+    else:
+        state = payload.get('state')
+        ok = state in ('available', 'missing', 'unavailable', 'invalid')
+        if state == 'available':
+            counts = payload.get('byMark')
+            ok = isinstance(counts, dict) and set(counts) == {'Common','43','46','unclassified'}
+            if ok:
+                ok = all(isinstance(item, dict)
+                         and all(type(item.get(key)) is int and item[key] >= 0
+                                 for key in ('parts','printable'))
+                         and item['printable'] <= item['parts'] for item in counts.values())
+            if ok:
+                ok = all(type(payload.get(key)) is int
+                         and payload[key] == sum(item[key] for item in counts.values())
+                         for key in ('parts','printable'))
+    if not ok:
+        raise ValueError('Project read tool returned an unexpected status format')
+
+
 async def probe(config):
     transport = config['transport']
     params = StdioServerParameters(
@@ -91,8 +123,7 @@ async def probe(config):
                 if config['name'] == 'mark46':
                     for tool in READ_TOOLS:
                         result = await session.call_tool(tool)
-                        if result.isError or not (result.structuredContent or result.content):
-                            raise RuntimeError('Project read call failed')
+                        read_result(tool,result)
                 return len(tools.tools)
 
 
@@ -106,7 +137,10 @@ def managed_check(name):
     }
     try:
         obs=read_json(MCP_REPORT.with_name('managed.json'),{})[name]
-        when=datetime.fromisoformat(obs['checkedAt']).astimezone(timezone.utc)
+        when=datetime.fromisoformat(obs['checkedAt'])
+        if when.utcoffset() is None:
+            return unchecked
+        when=when.astimezone(timezone.utc)
         expected,status,detail=evidence[obs['test']]
         if expected != name or not timedelta(0) <= datetime.now(timezone.utc)-when <= timedelta(hours=24):
             return unchecked

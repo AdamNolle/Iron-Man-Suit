@@ -5,14 +5,33 @@ The static Pages build never imports Python. Do not expose a filesystem director
 from __future__ import annotations
 import json
 import mimetypes
+import os
 from pathlib import Path
 import re
 import shutil
 from threading import Lock
 from urllib.parse import unquote, urlsplit
 
-WORKSHOP = Path(__file__).resolve().parents[1] / "private" / "Workshop"
+if __package__:
+    from .fit_evidence import summarize
+else:
+    from fit_evidence import summarize
+
+# Explicit local review mode keeps in-progress geometry separate from the
+# verified print package. A single local build log survives every export.
+REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
+REVIEW = bool(REVIEW_ROOT)
+WORKSHOP = Path(__file__).resolve().parents[1] / "private" / (REVIEW_ROOT or "Workshop")
+
+
+def log_path():
+    return (WORKSHOP.with_name("Workshop") if REVIEW else WORKSHOP) / "progress.json"
+
 ASSETS = {
+    "Cameras.json", "Belt.pdf", "Shoes.pdf", "Visor.pdf", "Chest-cutoff.pdf", "Hand-controls.pdf", "Helmet-entry.pdf",
+    *(f"{view}-{mark}.webp" for view in ("Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot") for mark in ("43","46")),
+    *(f"{view}-{mark}.webp" for view in ("Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
+    *(f"Thumbs-{i}.webp" for i in range(16)),
     "forms.glb", "armor.glb", "cords.glb", "SuitAssembly.f3d", "Stitches.pdf", "Fit-sources.pdf",
     "Patterns.pdf", "Patterns.zip", "Light-and-trim.pdf", "Reflectors.svg", "Plates.zip", "Print-register.csv",
     "catalog.csv", "Labels.pdf", "Harness.pdf", "Atlas.pdf", "Sections.pdf", "Finish.pdf",
@@ -21,6 +40,17 @@ ASSETS = {
     "Front-43.webp", "Front-46.webp", "Back-43.webp", "Back-46.webp",
     "Entry-43.webp", "Entry-46.webp", "Lift-43.webp", "Lift-46.webp",
 }
+# Offer only fitting documents from this review. Restrict manufacturing files
+# to the production workspace until the whole assembly has been re-sliced.
+def review_document(name):
+    if name not in {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf","Stitches.pdf","Hand-controls.pdf","Helmet-entry.pdf"}:
+        return False
+    current=WORKSHOP/"manifest.json"
+    document=WORKSHOP/name
+    return (current.is_file() and document.is_file()
+            and document.stat().st_mtime_ns>=current.stat().st_mtime_ns)
+
+
 STATES = ("pending", "made", "checked", "installed")
 FINISH_STEPS = ("raw","smoothed","primed","color","cured","skip")
 LOCK = Lock()
@@ -28,7 +58,8 @@ LOCK = Lock()
 
 def load(name, default=None):
     try:
-        return json.loads((WORKSHOP / name).read_text(encoding="utf-8"))
+        path=log_path() if name=="progress.json" else WORKSHOP/name
+        return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return default
 
@@ -47,34 +78,77 @@ def plate_index():
 def public_view(manifest,report):
     metrics = {p["id"]:p for p in report.get("parts", []) if p.get("status")=="estimated"}
     payload = {k:manifest[k] for k in ("version","revision","colors","installation","poses","opening","visor")}
+    if "presentation" in manifest:
+        payload["presentation"]=manifest["presentation"]
     safe=[]
-    mounts=load("mounts.json",{})
-    qa=load("assembly-check.json",{})
+    # A draft can change under the same revision label during a rebuild.
+    history = {}
+    def reviewed(filename):
+        if filename in history:
+            return history[filename]
+        path=WORKSHOP/filename
+        data=load(filename,{})
+        if not data or not path.is_file():
+            return {}
+        if REVIEW and path.stat().st_mtime_ns < (WORKSHOP/'manifest.json').stat().st_mtime_ns:
+            # The grip sweep can finish before the parallel mesh export.
+            # Require the newer linked-shoulder report and completion stamp
+            # from the same registry before accepting that earlier result.
+            if filename!="Cap-reach.json" or not manifest.get("shapeId"):
+                return {}
+            stamp=reviewed("review-visor.json")
+            linked=reviewed("Cap-links.json")
+            if not (stamp.get("state")=="finished" and stamp.get("group")=="visor"
+                    and all(item.get("shapeId")==manifest["shapeId"] for item in (data,stamp,linked))):
+                return {}
+        if data.get("shapeId") and data["shapeId"]!=manifest.get("shapeId"):
+            return {}
+        history[filename]=data
+        return data
+    if proof:=summarize(manifest,reviewed):
+        payload["evidence"]=proof
+    mounts=reviewed("mounts.json")
+    qa=reviewed("assembly-check.json")
     checks=qa.get("parts",{})
-    entry=load("entry.json",{})
+    entry=reviewed("entry.json")
     if entry.get("passed") and entry.get("revision")==manifest["revision"] and entry.get("frames"):
         payload["approach"]={k:entry[k] for k in ("regions","onShirt","frames")}
-    patterns=load("Patterns.json",{})
+    belt=reviewed("belt.json")
+    if (belt.get("passed") and not belt.get("coarse") and belt.get("bodyTested") and
+            belt.get("revision")==manifest["revision"] and len(belt.get("views",{}).get("frames",[]))==6):
+        payload["belt"]=belt["views"]
+    # Only expose the seven demonstrated positions for a current, complete
+    # fitted assembly. Keep all coordinates on the loopback server.
+    if trial:=reviewed("Cap-reach.json"):
+        rows=trial.get("trials",{})
+        expected={m+"-"+s for m in ("43","46") for s in ("left","right")}
+        if (trial.get("passed") and trial.get("revision")==manifest["revision"]
+                and (not manifest.get("shapeId") or manifest["shapeId"]==trial.get("shapeId"))
+                and set(rows)==expected and all(row.get("passed") and row.get("links")
+                and len(row.get("views",[]))==7 for row in rows.values())):
+            payload["grips"]={k:{f:row[f] for f in ("links","views","samples","closest")}
+                              for k,row in rows.items()}
+    patterns=reviewed("Patterns.json")
     sheets=patterns.get("pdf_pages_by_id",{})
     omitted={e["id"] for e in patterns.get("skipped",[]) if isinstance(e,dict) and "id" in e}
     books = {}
     for name, field in (("Atlas", "atlasPages"), ("Stitches", "stitchPages"), ("Mounting", "mountPages"), ("Light-and-trim", "lightPages"), ("Sections", "sectionPages"), ("Print-plan", "printPages"), ("Reach-index", "reachPages")):
-        book = load(name + ".json", {})
+        book = reviewed(name + ".json")
         if book.get("revision", manifest["revision"]) == manifest["revision"]:
             books[field] = book.get("pdf_pages_by_id", {})
-    mounting = load("Mounting.json", {})
+    mounting = reviewed("Mounting.json")
     if mounting.get("revision") == manifest["revision"]:
         mounting=mounting.get("parts",{})
     else:
         mounting={}
-    study = load("Clearances.json", {})
+    study = reviewed("Clearances.json")
     motion = {}
     if study.get("manifestRevision") == manifest["revision"]:
         for pair in study.get("rows", []):
             fields = {k:pair[k] for k in ("study","unit","marks","minGapMm","atMin","risk","interface")}
             for a,b in (("idA","idB"),("idB","idA")):
                 motion.setdefault(pair[a], []).append(dict(fields, partner=pair[b]))
-    reach=load("reach.json",{})
+    reach={} if REVIEW else load("reach.json",{})
     controls={}
     for mark,rows in reach.items():
         for trial in rows:
@@ -82,7 +156,7 @@ def public_view(manifest,report):
                 summary={key:trial[key] for key in ("hand","stroke","cord","flags")}
                 if "ears" in trial: summary["fingers"]=trial["ears"]["gap"]
                 controls.setdefault(trial["id"],{}).setdefault(mark,[]).append(summary)
-    plates=plate_index()
+    plates={} if REVIEW else plate_index()
     indexes={row["id"]:(q,row) for q in plates.values() for row in q.get("parts",[])}
     station_sets=[*qa.get("sweeps",{}).values(),*qa.get("mobility",{}).values()]
     payload["qa"]=dict(sampled=sum(len(v["samples"]) for v in station_sets),
@@ -126,6 +200,9 @@ def public_view(manifest,report):
     # Withhold entire bundles during a re-export if any geometry hasn't been resliced.
     if not all(not p["printable"] or p.get("plate") for p in safe):
         available.difference_update(("Plates.zip","Parts.zip","Print-plan.pdf","Print-register.csv","Plate-queue.csv"))
+    if REVIEW:
+        payload["review"]=True
+        available={name for name in available if name=="Cameras.json" or name.endswith((".webp",".glb")) or review_document(name)}
     payload["assets"]=sorted(available)
     return payload
 
@@ -158,6 +235,9 @@ class WorkshopRoutes:
                 self.reply_json(load("progress.json",{"parts":{},"version":1}))
             else:
                 name=path.removeprefix("/workshop/")
+                if REVIEW and name!="Cameras.json" and not (name in ASSETS and (name.endswith((".webp",".glb")) or review_document(name))):
+                    self.send_error(404)
+                    return True
                 if name in ASSETS:
                     file=WORKSHOP/name
                 elif re.fullmatch(r"Plates/[a-zA-Z0-9_-]+\.(?:3mf|png)",name):
@@ -235,7 +315,7 @@ class WorkshopRoutes:
                 coat=item.get("finish",previous.get("finish","raw"))
                 result=dict(state=state,note=note,finish=coat,revision=item["revision"]+1,updated=self.now())
                 entries["parts"][key]=result
-                self.save_data(WORKSHOP/"progress.json",entries)
+                self.save_data(log_path(),entries)
             self.reply_json(result)
         except (TypeError,KeyError,ValueError):
             self.reply_json({"error":"Check the piece ID, status or note."},400)

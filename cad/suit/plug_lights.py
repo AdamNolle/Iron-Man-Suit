@@ -113,15 +113,19 @@ def wrist_link(reg, sign, side, stock, lamp_length):
     wrist_radius += fit.a['limb_gap'] + fit.a['limb_growth']
 
     _, _, _, dock, out = branch_ports(reg, suffix)
-    lamp = reg.parts['C-D13' + suffix].mesh.centroid + matrix[:3, 2] * (lamp_length / 2)
+    palm = np.linalg.inv(reg.parts['C-D10' + suffix].mesh.metadata['print_datum'])
+    port_axis = palm[:3, 1]
+    lamp = reg.parts['C-D13' + suffix].mesh.centroid + port_axis * (lamp_length / 2)
     guides = (dock, dock + 12 * out, point(matrix, (wrist_radius + 18, 4, -wrist + 38)),
               point(matrix, (wrist_radius + 8, -32, -wrist + 17)),
               point(matrix, (27, -wrist_radius - 6, -wrist + 4)))
     # The sleeve-side stops are fixed to the forearm. Move the glove guide
     # and entry to the lamp together under the same wrist motion as the armor.
     frame=hand_frame(fit,sign)
-    glove = (point(frame, (wrist_radius - 4, -37, -wrist - 11)),
-             lamp + 10 * matrix[:3, 2], lamp)
+    # Keep the glove-side keeper close to the wrist crease and inside the
+    # thumb-wing return. The final guide approaches the stock socket axially.
+    glove = (point(frame, (wrist_radius - 11, -34, -wrist - 8)),
+             lamp + 10 * port_axis, lamp)
     routes = {angle: (*guides, *(point(turn(angle, frame[:3, 0], wrist_center), p) for p in glove))
               for angle in WRIST_ANGLES}
     return Link(f'{side}-P', side, 'Belt', f'C-Q09{suffix} lamp Belt port', f'C-D13{suffix} wrist end',

@@ -23,8 +23,15 @@ jobs:
           python -m json.tool dashboard/project.json > /dev/null
           python -c "import json; data = json.load(open('dashboard/reference/catalog.json', encoding='utf-8')); assert data['demo'] is True and not any('bounds' in p or 'printPose' in p or 'file' in p for p in data['parts'])"
           node --check dashboard/app.js
-          for file in assembly production scene; do node --input-type=module --check < dashboard/"$file".js; done
-          test -s dashboard/reference/shells.glb
+          for file in assembly production scene photography studio; do node --input-type=module --check < dashboard/"$file".js; done
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path("dashboard/reference")
+          files = json.loads((root / "catalog.json").read_text())["meshFiles"]
+          assert set(files) == {file.name for file in root.glob("shells*.glb")}
+          assert files and all(0 < (root / f).stat().st_size < 48_000_000 for f in files)
+          assert not list(root.glob("*.blend*"))
+          PY
           test -s dashboard/reference/stock.glb
           test -s dashboard/assets/coupon.webp
       - name: Upload dashboard files

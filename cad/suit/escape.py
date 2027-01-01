@@ -13,7 +13,7 @@ import argparse
 import trimesh
 import numpy as np
 
-from assembly import assembly,movement
+from assembly import assembly,movement,shape_id
 from controls import cord_mesh
 from check_assembly import solid,overlaps,candidates,matches
 from fitting import OUT,PRIVATE,save_json,SIDES
@@ -49,6 +49,60 @@ def objects(reg):
     return {p.id:solid(p.mesh) for p in reg.parts.values()}
 
 
+class LinearScreen:
+    """Skip exact volume cuts only along a proven disjoint translation.
+
+    A rigid translation of D mm can close a surface gap by at most D mm.
+    If two endpoint gaps sum to more than the path length, their open
+    separation intervals overlap. The first tested position must have zero
+    *volume* overlap, since separated surfaces could still be nested. Retain
+    the volume test at every unproved sample. Never use this for rotations.
+    """
+    MARGIN = .05
+
+    @staticmethod
+    def tree(shape):
+        from types import SimpleNamespace
+        from cap_reach import Cluster
+        indexed=shape.to_mesh64()
+        points=np.ascontiguousarray(indexed.vert_properties[:,:3],dtype=float)
+        mesh=SimpleNamespace(vertices=points,faces=indexed.tri_verts)
+        return Cluster([SimpleNamespace(mesh=mesh,id="body")])
+
+    def __init__(self,body):
+        self.fixed=self.tree(body)
+        self.probes=0
+        self.cuts=0
+        self.certified=0
+
+    def clear(self,history,key,position,source,placed,body):
+        prev=history.get(key)
+        if prev is None:
+            probe=self.tree(source)
+        else:
+            probe,point,margin=prev
+            travel=float(np.linalg.norm(position-point))
+            if travel+self.MARGIN<margin:
+                self.certified+=1
+                return 0.
+        matrix=np.eye(4)
+        matrix[:3,3]=position
+        probe.set(matrix)
+        self.probes+=1
+        gap=probe.nearest(self.fixed)[0]
+        if prev is not None and travel+self.MARGIN < margin+gap:
+            self.certified+=1
+            v=0.
+        else:
+            self.cuts+=1
+            v=overlaps(placed,body)
+        if v==0. and gap>self.MARGIN:
+            history[key]=(probe,position.copy(),gap)
+        else:
+            history.pop(key,None)
+        return v
+
+
 def report(reg,quick=False):
     t=time.time()
     pieces=list(reg.parts.values())
@@ -69,9 +123,11 @@ def report(reg,quick=False):
     fixed=classes["stay"]+classes["bib"]
     vol,tests,near=0.,0,{}
     body_boxes={id(m):bounds(m) for m in (skin,arms_up)}
+    screens={id(m):LinearScreen(m) for m in (skin,arms_up)}
     def trial(stage,group,keep,transform,steps,body=None,compare=False):
         nonlocal vol,tests
         first={}
+        histories={}
         boxes=np.array([bounds(parts[q.id]) for q in keep])
         for d in steps:
             moved=[]
@@ -85,8 +141,11 @@ def report(reg,quick=False):
                     if key in first:return
                     if q is not None and not matches(p,q):return
                     tests+=1
-                    if q is None and a.min_gap(shape,.12)>.11:return
-                    v=overlaps(a,shape)
+                    if q is None and np.asarray(delta).shape==(3,):
+                        v=screens[id(shape)].clear(histories,p.id,np.asarray(delta,dtype=float),
+                                                   parts[p.id],a,shape)
+                    else:
+                        v=overlaps(a,shape)
                     vol=max(vol,v)
                     if v>.01:first[key]=int(d)
                 for i in candidates(boxes,ab):
@@ -209,7 +268,10 @@ def report(reg,quick=False):
             print(label,"samples",len(linear),"exact tests",pair_tests,
                   "hits",len(first),"x-exclusive",exclusive_at,
                   round(time.time()-t,2),flush=True)
-    return dict(revision="C1",passed=not any(v["first"] for v in near.values()),
+    counts={label:dict(probes=s.probes,exactCuts=s.cuts,disjointTranslations=s.certified)
+            for label,m in [("lowered",skin),("raised",arms_up)] for s in [screens[id(m)]]}
+    print("Skin gap verification",counts,flush=True)
+    return dict(revision="C1",shapeId=shape_id(reg),skinChecks=counts,passed=not any(v["first"] for v in near.values()),
                 assemblies={key:[p.id for p in val] for key,val in classes.items()},stops=stops,
                 splitStopPairs=stop_pairs,
                 legsOfTravel=near,solidPairs=tests,maxOverlap=round(vol,6),armRaise=75,peelTravel=420,

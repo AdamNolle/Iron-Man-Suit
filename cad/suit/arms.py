@@ -3,9 +3,10 @@ import math
 
 import numpy as np
 from shapely import contains_xy
+from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Polygon
-from geometry import MARKS, Sweep, circle
-from fitting import SIDES, hand_frame, transform_matrix
+from geometry import MARKS, Sweep, circle, rounded
+from fitting import SIDES, hand_frame, smoothstep, transform_matrix
 
 
 def formed(sweep, axis, relief):
@@ -509,7 +510,7 @@ def glove_surface(patch, body, matrix):
     return drape
 
 
-def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35):
+def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35, face=1.):
     """Keep the tape chart while seating the shell toward the observed dorsal surface."""
     domain=Polygon(outline)
     x0,y0,x1,y1=domain.bounds
@@ -518,7 +519,7 @@ def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35):
     uu,vv=uu[valid],vv[valid]
     points=patch(uu,vv,np.zeros_like(uu))
     world=points@matrix[:3,:3].T+matrix[:3,3]
-    dorsal=matrix[:3,1]
+    dorsal=matrix[:3,1]*face
     hits,rays,_=body.ray.intersects_location(world+45.*dorsal,
                            np.broadcast_to(-dorsal,world.shape).copy(),multiple_hits=False)
     height=(hits-matrix[:3,3])@dorsal
@@ -535,7 +536,7 @@ def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35):
         return np.c_[np.ones(len(u)),x,x*x,y,y*y,x*y]
 
     observation=basis(uu[ids],vv[ids])
-    free=points[ids,1]-height
+    free=points[ids,1]*face-height
     desired=np.clip(free-clearance,0.,maximum)
     regular=np.diag([.13,1.4,1.5,1.45,1.5,1.8])
     fit=np.linalg.lstsq(np.vstack((observation,regular)),np.r_[desired,np.zeros(6)],rcond=None)[0]
@@ -544,7 +545,7 @@ def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35):
 
     def seated(u,v,t):
         xyz=patch(u,v,t)
-        xyz[:,1]-=np.clip(basis(u,v)@fit-over,0.,maximum)
+        xyz[:,1]-=face*np.clip(basis(u,v)@fit-over,0.,maximum)
         return xyz
 
     return seated
@@ -585,6 +586,35 @@ def digit_layout(sign):
     )
 
 
+def scale_ports(surface,outline):
+    """Two drafted openings admit soft ribbon across one plate."""
+    shape=rounded(outline,.74)
+    region=shape.buffer(-1.16,quad_segs=4)
+    center=(shape.bounds[1]+shape.bounds[3])*.5
+    offsets=(0.,.25,-.25,.5,-.5,.75,-.75,1.,-1.,1.4,-1.4)
+    # Cap dimensions are in the real local tangential plane, not
+    # cylindrical chart units. Try a quarter-turn for short tip saddles.
+    for angle in (0,90):
+        theta=math.radians(angle)
+        R=np.array([[math.cos(theta),-math.sin(theta)],[math.sin(theta),math.cos(theta)]])
+        for dx in (0.,-.4,.4):
+            for dv in offsets:
+                p=np.array([dx,center+dv])
+                before=np.array([p,p+[.10,0.],p+[0.,.10]])
+                q=surface(*before.T,np.zeros(3))
+                tangent=(q[1:]-q[0]).T/.10
+                frame=np.linalg.cholesky(tangent.T@tangent).T
+                local=np.linalg.solve(frame,R)
+                mapping=(*local[0],*local[1],*p)
+                holes=[]
+                for d in (-1.68,1.68):
+                    rim=LineString([(-1.78,d),(1.78,d)]).buffer(.81,quad_segs=6)
+                    holes.append(affine_transform(rim,mapping))
+                if all(region.contains(hole) for hole in holes):
+                    return holes,angle
+    return [],None
+
+
 def build_hands(reg, sign, matrix, measure, body=None):
     width = measure("palm_width")
     palm = min(measure("palm_length"), measure("hand_length")-measure("middle_length"))
@@ -603,20 +633,54 @@ def build_hands(reg, sign, matrix, measure, body=None):
         return dorsal_surface(u,v,t)-[0,drop,0]
 
     hand_body=body if body is not None else reg.fit.mesh()
-    hand=dorsal_seat(hand_base,dorsal,hand_body,matrix,maximum=6.5,clearance=6.8)
+    dorsal_rim=dorsal_seat(hand_base,dorsal,hand_body,matrix,maximum=6.5,clearance=6.8)
+    dorsal_center=dorsal_seat(dorsal_rim,dorsal,hand_body,matrix,maximum=10.2,clearance=6.35)
+
+    def hand(u,v,t):
+        rim=dorsal_rim(u,v,t)
+        center=dorsal_center(u,v,t)
+        # Preserve the wrist lip and the first flexing finger plates.
+        track=smoothstep((-v-20.)/23.)*smoothstep((v+palm-12.)/21.)
+        track*=smoothstep((39.-np.abs(u))/19.)
+        return rim+track[:,None]*(center-rim)
+
+    def metacarpal(u,v,t):
+        # Shallow stamped tendon valleys on the back only; touch-side
+        # fingertips and the plate's glove seat keep their original space.
+        going=np.maximum(0.,1.-((v+.61*palm)/(.30*palm))**2)
+        ridge=-18.+.11*(v+53.)
+        outer=np.maximum(0.,1.-((u-ridge)/4.8)**2)**2
+        heel=np.maximum(0.,1.-((u+28.)/9.)**2)*np.maximum(0.,1.-((v+.36*palm)/9.)**2)
+        return hand(u,v,t*(1.-.13*going*outer-.055*heel))
 
     reg.group("Hands",sign=sign,matrix=matrix,mount="hand")
-    reg.panel("D01","Sculpted metacarpal shell","Crimson",hand,dorsal,radius=1.35,wall=2.1,area=15)
-    reg.trim("D02","Dorsal metacarpal keel","Scarlet",hand,
-             [(-19,-21),(10,-22),(30,-36),(42,-57),(39,-palm+39),(30,-palm+37),
-              (26,-palm+38),(22,-palm+33),(10,-palm+32),(3,-palm+29),
-              (-8,-palm+36),(-14,-palm+46),(-23,-54),(-21,-36)],offset=2.96,area=10)
+    reg.panel("D01","Sculpted metacarpal shell","Crimson",metacarpal,dorsal,radius=1.35,wall=2.1,area=11)
+    cover=Polygon([(-19,-21),(10,-22),(30,-36),(42,-57),(39,-palm+39),(30,-palm+37),
+                   (26,-palm+38),(22,-palm+33),(10,-palm+32),(3,-palm+29),
+                   (-8,-palm+36),(-14,-palm+46),(-23,-54),(-21,-36)])
+    def raised_plate(u,v,t):
+        return hand(u,v,t+2.96)
+    cover_shell=radial_shell(raised_plate,weight=.90,span=2.9)
+    for mark in MARKS:
+        classic=mark=="43"
+        reg.group("Hands",mark,sign,matrix=matrix,mount="hand")
+        rim=([(-19,-20),(10,-21),(24,-29),(31,-39),(35,-54),(42,-60),(37,-palm+39),
+              (26,-palm+36),(16,-palm+38),(1,-palm+30),(-16,-palm+43),(-24,-54),(-21,-35)]
+             if classic else
+             [(-16,-22),(8,-23),(18,-27),(33,-43),(41,-55),(39,-palm+42),
+              (30,-palm+41),(28,-palm+38),(18,-palm+33),(8,-palm+36),(1,-palm+30),
+              (-8,-palm+40),(-22,-palm+50),(-23,-51),(-19,-32)])
+        variant=cover.intersection(Polygon(rim)).buffer(-.32,join_style=1).simplify(.16,preserve_topology=True)
+        reg.trim("D02","Dorsal metacarpal shield","Scarlet" if classic else "Garnet",cover_shell,
+                 variant,offset=0.,wall=1.9,area=7.5)
+    reg.group("Hands",sign=sign,matrix=matrix,mount="hand")
     # Four shallow hexagonal guards bridge dorsal metacarpal shell and
     # proximal finger scales. Keep them on hand link and behind flex pivots;
     # fine V stamp makes each small part read as intentional armor.
     for i,u in enumerate((-19,-8,14,32)):
         v = -palm+20+(16,0,0,6)[i]
-        outline=np.asarray([(-7,4),(-5,8),(-2,9),(5,8),(7,4),(6,-5),(2,-9),(-4,-8),(-8,-3)],dtype=float)
+        outline=np.asarray([(-6.7,2.6),(-4.6,7.2),(-1.9,8.5),(4.1,7.5),(6.6,3.0),
+                            (5.7,-4.1),(2.0,-8.3),(-3.8,-7.3),(-6.7,-3.0)],dtype=float)
         outline[:,0]*=.68
         if i==0:
             outline[:,0]*=.88
@@ -624,14 +688,21 @@ def build_hands(reg, sign, matrix, measure, body=None):
             outline[:,0]*=.82
         def stamped_guard(uu,vv,tt,cx=u,cy=v):
             x,y=uu-cx,vv-cy
-            groove=np.clip(1.-np.abs(y-(.46*np.abs(x)-1.15))/.72,0.,1.)
-            run=np.clip((4.1-np.abs(x))/.65,0.,1.)
-            return hand(uu,vv,tt-.38*groove*run)
-        reg.panel("D3"+str(i+1),"Chamfered stamped knuckle guard","Gold",stamped_guard,
-                  outline+[u,v],offset=3.55,wall=1.72,radius=.65,area=2.0,mount="overlay")
+            ridge=.50*np.abs(x)-1.6
+            bank=np.clip(1.-np.abs(y-ridge)/1.65,0.,1.)
+            run=np.clip((3.5-np.abs(x))/.85,0.,1.)
+            # Recess only the top of each wedge. Keep its existing carrier
+            # face and length clear of the finger flex line.
+            face=np.clip((tt-3.55)/1.72,0.,1.)
+            return hand(uu,vv,tt-.29*face*bank*run)
+        def seat_key(uu,vv,tt):
+            return stamped_guard(uu,vv,tt+3.55)
+        cap_shell=radial_shell(seat_key,weight=.9,span=2.1)
+        reg.panel("D3"+str(i+1),"Low-profile knuckle wedge","Garnet",cap_shell,
+                  outline+[u,v],wall=1.68,radius=.55,area=1.5,mount="overlay")
     # Wings share the soft glove with the independent plug-in D10 lamp sled.
     for direction,code in ((1,"D21"),(-1,"D23")):
-        def palmar(u,v,t):
+        def palm_base(u,v,t):
             x=width*.32+(u-30)*min(1.10,width/90)
             y=-44+np.interp(u,[22,32,47,58,65],[-5,-2,5,18,31])
             y+=np.interp(v,[-palm,-palm*.60,-25],[1.5,-3,0])
@@ -651,13 +722,26 @@ def build_hands(reg, sign, matrix, measure, body=None):
             wing[:2]=[(32,-palm*.77),(29,-palm*.61)]
             wing[-2:]=[(48,-palm*.77),(39,-palm*.77)]
             bevel[0]=(36,-palm*.695)
-        reg.panel(code,"Thumb-side palm wing" if direction==1 else "Inner palm wing","Crimson",palmar,
-                  wing,radius=2,area=10)
+        palm_contact=dorsal_seat(palm_base,wing,hand_body,matrix,maximum=8.9,clearance=7.3,face=-1.)
+        def palmar(u,v,t):
+            base=palm_base(u,v,t)
+            seat=palm_contact(u,v,t)
+            # Feather the adjusted face near the wrist and the flex line.
+            blend=smoothstep((-v-.20*palm)/(.15*palm))*smoothstep((v+.89*palm)/(.20*palm))
+            return base+blend[:,None]*(seat-base)
+
+        def palm_facet(u,v,t):
+            run=np.clip(1.-np.abs(v+palm*.51)/(.29*palm),0.,1.)
+            line=np.clip(1.-np.abs(u-(40.+.11*(v+palm*.55)))/4.1,0.,1.)
+            return palmar(u,v,t*(1.-.10*line*run))
+        reg.panel(code,"Thumb-side palm wing" if direction==1 else "Inner palm wing","Crimson",palm_facet,
+                  wing,radius=2,area=8)
         reg.trim("D22" if direction==1 else "D24","Palm knuckle bevel","Garnet",palmar,
                  bevel,area=9,offset=2.65)
 
     def palm_heel(u,v,t):
-        return np.column_stack((u,-31-t+(u/20)**2*2,v))
+        curl=5.5*np.clip(1.-(u/27.)**2,0.,1.)
+        return np.column_stack((u,-31+curl-t+(u/20)**2*2,v))
 
     reg.panel("D25","Lower palm shield","Garnet",palm_heel,
               [(-23,-palm*.91),(-14,-palm*.87),(-2,-palm*.89),(14,-palm*.86),
@@ -785,6 +869,10 @@ def build_hands(reg, sign, matrix, measure, body=None):
             fit_cover=half_width * (1. if digit=="little" and j==1 else 1.08)
             fit_chart=cuff_chart(fit_cover,reach_half,tail)
             front=reach_half
+            if digit=="middle" and j==2:
+                # Leave the folded strap face short of the light guard at
+                # full curl. Retain the card length and hard tip saddle.
+                tail-=1.6
             if digit=="little" and j==0:
                 tail*=.83
             if digit=="little" and j==1:
@@ -806,9 +894,21 @@ def build_hands(reg, sign, matrix, measure, body=None):
             clearance=6.6 if digit=="little" and j==1 else 4.35
             scale=dorsal_seat(scale_base,fit_chart,cuff_body,matrix,maximum=10.,clearance=clearance)
 
-            reg.panel(segment, f"{digit.title()} dorsal tip saddle" if distal else f"{digit.title()} scale {j+1}",
-                      "Garnet" if j==1 else "Crimson",
-                      radial_shell(scale),outline,wall=2.04,area=2.5,radius=.95,mount="digit")
+            normal_shell=radial_shell(scale)
+            def fingertip(u,v,t):
+                # Machined shoulders on the outside of the saddle. The
+                # open-sided glove fit is the t=0 surface, as before.
+                edge=np.clip((np.abs(u)/half_width-.39)/.56,0.,1.)
+                axial=np.clip(1.-np.abs(v/(.5*size+toe+.1)),0.,1.)
+                return normal_shell(u,v,t*(1.-.105*edge*axial))
+            windows,angle=scale_ports(fingertip,outline)
+            shell=reg.panel(segment, f"{digit.title()} dorsal tip saddle" if distal else f"{digit.title()} scale {j+1}",
+                            "Garnet" if j==1 else "Crimson",
+                            fingertip,outline,holes=windows,wall=2.04,area=1.7,radius=.74,mount="digit")
+            if angle is not None:
+                shell.metadata["ribbonAxisDegrees"]=angle
+                shell.metadata["ribbonPass"]=[np.asarray(slot.exterior.coords)[:-1].round(5).tolist()
+                                              for slot in windows]
             def sleeve_skin(u,v,t):
                 return scale(u,v,t-2.4)+np.c_[u*.055,np.zeros(len(u)),np.zeros(len(u))]
 

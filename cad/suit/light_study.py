@@ -9,7 +9,7 @@ from scipy.spatial import ConvexHull
 import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
-from assembly import assembly
+from assembly import assembly, shape_id
 from check_assembly import overlaps, solid
 from fitting import OUT, ROOT, SIDES, save_json, transform_matrix
 from geometry import BOTH, MARKS
@@ -481,7 +481,7 @@ def report(reg):
     garments = shirt_gaps(reg)
     detail=chest_detail(reg,BEZELS,[v["offsetMm"] for v in garments])
     minimum = {key: min(row['gapsMm'][key] for row in garments) for key in ('body', *MARKS)}
-    return dict(revision='C1', units='mm', activeParts=active, insertion=trials, serviceProbes=service_probes(reg),
+    return dict(revision='C1', shapeId=shape_id(reg), units='mm', activeParts=active, insertion=trials, serviceProbes=service_probes(reg),
                 lensCapture=lens_capture(reg),
                 insertionOverlapThresholdMm3=THRESHOLD_MM3, optical=illumination,
                 bibOffsetTrials=garments, bibOffsetMinimumMm=minimum,

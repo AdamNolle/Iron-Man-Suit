@@ -4,7 +4,7 @@ import * as T from "./vendor/viewer.mjs";
 
 export function studioLights(renderer,scene){
   const room=new T.Scene();
-  room.background=new T.Color(0x444856);
+  room.background=new T.Color(0x393e48);
   const strip=(at,w,h,lux,tint=0xffffff,roll=0)=>{
     const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({
       color:new T.Color(tint).multiplyScalar(lux),side:T.DoubleSide,toneMapped:false
@@ -12,13 +12,14 @@ export function studioLights(renderer,scene){
     panel.position.set(...at);panel.lookAt(0,0,0);panel.rotateZ(roll);
     room.add(panel);
   };
-  strip([-4,4.5,3],5,6,7,0xfff1df,.15);
-  strip([3.8,2.6,4.3],1.35,7.5,4.6,0xe0efff,-.38);
-  strip([3.9,1,-4],2.4,9,10,0xc1d9ff);
-  strip([-4.4,.9,-3.7],1.1,8,11,0xffecce);
-  strip([.2,5,-.8],6,3,6,0xf3f5ff);
+  strip([-4,4.5,3],3.25,6,6.5,0xfff1df,.15);
+  strip([3.8,2.6,4.3],1.5,7.5,4.1,0xe0efff,-.38);
+  strip([3.9,1,-4],2.4,9,6.9,0xc1d9ff);
+  strip([-4.4,.9,-3.7],1.2,7.7,8.2,0xffecce);
+  strip([.2,5,-.8],6,2.3,5.5,0xf3f5ff);
+  strip([.35,1.25,4.5],.75,3.2,1.18,0xfff0df,-.15);
   strip([-2.3,-2.3,4],1.0,4,.97,0xffe7d5,-.8);
-  strip([.7,-4.8,-.2],9,8,.46,0xb5c3d7);
+  strip([.7,-4.8,-.2],9,8,.34,0xb5c3d7);
   const target=new T.PMREMGenerator(renderer);
   scene.environment=target.fromScene(room,.025).texture;
   scene.environmentIntensity=.88;
@@ -35,7 +36,7 @@ export function studioLights(renderer,scene){
 }
 
 const finishColors={
-  Crimson:0xa51019,Garnet:0x660b13,Scarlet:0xbe1920,Gold:0xddae63,Champagne:0xead095,
+  Crimson:0xae1118,Garnet:0x720d16,Scarlet:0xc3181e,Gold:0xf2c37c,Champagne:0xf2d495,
   Ice:0xc3efff,Pewter:0xb6b6ba,Steel:0x565963,Carbon:0x242528,Liner:0x121315,Matte:0x34383f,Amber:0xda6923
 };
 export function finish(part,colors){
@@ -46,10 +47,49 @@ export function finish(part,colors){
   const red=["Scarlet","Crimson","Garnet"].includes(id);
   const opt={
     color:finishColors[id]??new T.Color("#"+colors[id]),
-    roughness:fabric?.68:alloy?.31:.3,metalness:fabric?.07:alloy?.88:red?.71:.29,
-    emissive:lamp?0xbfefff:id==="Ice"?0x579dcc:0x000000,
+    roughness:fabric?.68:alloy?.34:.325,metalness:fabric?.07:alloy?.85:red?.76:.29,
+    emissive:lamp?0xc3f2ff:id==="Ice"?(part.mount==="display"?0x000000:0x5196b8):0x000000,
     emissiveIntensity:lamp?2.7:.6,side:T.DoubleSide
   };
-  if(red||alloy)return new T.MeshPhysicalMaterial({...opt,clearcoat:red?.62:.25,clearcoatRoughness:red?.205:.32});
+  if(red||alloy)return new T.MeshPhysicalMaterial({...opt,clearcoat:red?.5:.2,clearcoatRoughness:red?.18:.29});
   return new T.MeshStandardMaterial(opt);
+}
+
+// glTF _ACCESS is a pair of independent closed-shell visibility estimates.
+// Open poses, inspection views and exploded surfaces use room lighting alone.
+export function contactLight(obj){
+  const attr=obj.geometry.getAttribute("_access");
+  if(!attr || attr.itemSize!==4 || obj.userData.part.movement==="cord" || obj.userData.part.finish==="Ice")return;
+  const mix={value:new T.Vector2(0,0)};
+  obj.userData.light=mix;
+  obj.material.onBeforeCompile=shader=>{
+    shader.uniforms.visibilityMix=mix;
+    shader.vertexShader="attribute vec4 _access; varying float ambientAccess; uniform vec2 visibilityMix;\n"+
+      shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        ambientAccess = 1. - dot(1. - _access.xy * ${attr.normalized?"1.0":"(1./255.)"}, visibilityMix);`);
+    shader.fragmentShader="varying float ambientAccess;\n"+shader.fragmentShader.replace(
+      "#include <opaque_fragment>",`
+      outgoingLight *= mix(.14, 1., pow(clamp(ambientAccess,0.,1.),1.38));
+      #include <opaque_fragment>`);
+  };
+  obj.material.customProgramCacheKey=()=>"closed-contact-v1";
+}
+
+// Raking inspection uses the actual face normals of the isolated object.
+// A neutral surface keeps low relief visible on both gold and red pieces.
+export function inspectionFinish(){
+  const material=new T.MeshStandardMaterial({color:0xc1cbd6,roughness:.7,side:T.DoubleSide});
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
+      vec3 key=normalize(vec3(-.83,.57,.22));
+      float rake=max(0.,dot(normal,key));
+      float rim=pow(clamp(1.-abs(normal.z),0.,1.),2.);
+      float glint=pow(max(0.,dot(normal,normalize(key+vec3(0.,0.,1.)))),32.);
+      outgoingLight=vec3(.72,.79,.86)*(.115+.95*rake+.15*rim)
+        +vec3(.47,.58,.76)*max(0.,dot(normal,vec3(.37,-.29,0.)))
+        +glint*vec3(.29,.26,.22);
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey=()=>"raking-light";
+  return material;
 }

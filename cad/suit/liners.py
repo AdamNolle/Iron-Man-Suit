@@ -146,13 +146,17 @@ def build_layers(reg):
         # A separate hand-removable shell over the outside rail, on
         # the stationary side. Remove this first for access to both pins.
         def brow(u,v,t):
-            stations=[55,78,89,103,117,128,142,153,162,177]
-            x=np.interp(u,stations,[238,248,254,264,280,289,295,298,299,295])
-            taper=np.interp(v,[-82,-39,-8,46,76,105,143],[0,1,2,0,-2,-4,-6])
-            angle=np.interp(u,stations,[.43,.52,.64,.83,.87,1.03,1.28,1.51,1.62,1.8])
-            swage=3.1*np.clip(1.-abs(u-.11*(v+62)-99)/18,0,1)**1.8
+            row=[-82,-50,-14,16,37,58,82,105,123,155]
+            stations=[70,84,101,117,128,142,158]
+            x=np.interp(u,stations,[211,222,235,248,257,267,278])
+            taper=np.interp(v,row,[9,7,4,3,2,0,-6,-12,-17,-23])
+            y=np.interp(u,stations,[121,125,129,132,134,137,141])
+            skirt=np.interp(v,row,[3,4,5,6,6,6,6,5,4,0])
+            y+=skirt*np.clip((147-u)/57,0.,1.)
+            angle=np.interp(u,stations,[.34,.30,.27,.22,.23,.30,.36])
+            swage=1.5*np.clip(1.-abs(u-.11*(v+62)-99)/18,0,1)**1.8
             n=swage+t
-            return np.column_stack((x+taper+n*np.sin(angle),u-n*np.cos(angle),v))
+            return np.column_stack((x+taper+n*np.sin(angle),y-n*np.cos(angle),v))
         reg.group("Entry",sign=sign,matrix=mat,mount="side-sling")
         reg.panel("G69","Fixed rail cheek","Crimson",brow,
              [(74,-52),(101,-77),(127,-73),(143,-48),(154,-21),(157,16),

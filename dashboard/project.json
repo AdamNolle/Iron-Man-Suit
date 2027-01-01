@@ -1,79 +1,95 @@
 {
-  "updated": "2027-01-01T03:59:27Z",
+  "updated": "2027-01-01T11:45:44Z",
   "next": {
-    "title": "Try the fit on paper.",
-    "detail": "Print the C1 fitting packet at actual size. Check the scale, arm lengths, ankle widths and adjustable belt. Try a jammed-door escape on a dummy before any worn trial."
+    "title": "Try the visor grip on paper",
+    "detail": "Under Display, choose Left visor grip and step from Start to Lift. Repeat with Right visor grip. Practice on a padded form with the display inserts out, then check the paper glove with an adult helper."
   },
   "workstreams": [
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "320 shared printed pieces, 126 for Mark 43 and 155 for Mark 46. Choose Solo pickup for entry."
+      "detail": "433 shared prints, 140 Mark 43 panels and 172 Mark 46 panels. See the new hip folds, waist, wrist and back details in Cycles."
     },
     {
       "name": "Rear entry & releases",
       "state": "fitting",
-      "detail": "The abdomen wraps on after pickup. Test the four front peels and stuck-door escape off-body first."
+      "detail": "The front apron, belt and torso have independent releases. The fixed helmet catches during removal. Keep both versions on the bench."
     },
     {
       "name": "Prusa i3 MK3S+",
       "state": "bench",
-      "detail": "All 601 parts sliced. Verified 328 wearable plates and two sample projects. Fit the paper patterns before trying the samples."
+      "detail": "Hold full printing. Start with paper gauges and printed coupons. Check finish, gloves, solo reach and emergency release with an adult at the bench."
     },
     {
       "name": "Lighting & Jarvis",
       "state": "bench",
-      "detail": "Three independent plug-in lights and a local push-to-talk client. Power, temperature and headset fit need bench checks."
+      "detail": "KiCad matched seven cable paths. Both wrist routes screened at 61 positions. Confirm gloved power disconnect and battery behavior before wear."
     }
   ],
   "activity": [
     {
-      "date": "2027-01-01T03:59:27Z",
-      "name": "Tested the emergency path with the rear panels stopped at seven different angles. A physical dummy trial is still required."
+      "date": "2027-01-01T11:45:44Z",
+      "name": "Added 38 Cycles views, nine fit checks and a gloved release guide. Review the helmet hold before any fitting."
     },
     {
-      "date": "2027-01-01T03:59:27Z",
-      "name": "Verified 328 print plates and both sample projects against the 71-page print plan."
+      "date": "2027-01-01T11:45:44Z",
+      "name": "Both aprons cleared the 485-position removal test. Remove both sections of the belt before sitting."
     },
     {
-      "date": "2027-01-01T03:42:16Z",
-      "name": "No rigid overlap was detected across 26 motion trials and three mechanism sweeps."
+      "date": "2027-01-01T11:45:44Z",
+      "name": "Checked 37 motions and 49 rear-door combinations. These tests start with the armor already on."
     },
     {
-      "date": "2027-01-01T03:42:16Z",
-      "name": "Calculated both finishes for four configurations from the sliced plates."
+      "date": "2027-01-01T11:29:48Z",
+      "name": "Found and corrected a catch between the apron and the hip bridge. The tightest sampled clearance over the pull is 2.58 mm."
     },
     {
-      "date": "2027-01-01T03:42:16Z",
-      "name": "Checked seven routing paths for the plug-in lights."
+      "date": "2027-01-01T11:29:48Z",
+      "name": "Added a two-slot ribbon mount to each finger scale and shaped the outer guards around the rear release cords."
     },
     {
-      "date": "2027-01-01T03:38:44Z",
-      "name": "PrusaSlicer checked 328 wearable plates and two test projects for the MK3S+."
+      "date": "2027-01-01T11:12:43Z",
+      "name": "Tested nine MK3S+ plate layouts for all 58 glove prints. No slicer warnings in the trial."
     },
     {
-      "date": "2027-01-01T03:38:44Z",
-      "name": "Completed 84 modeled reaches across both suits. Grip force and release access still need a supervised trial."
+      "date": "2027-01-01T11:12:43Z",
+      "name": "Added 22 soft hip folds across the two legs. Screened the belt against both standing and seated thigh loops."
     },
     {
-      "date": "2027-01-01T03:37:10Z",
-      "name": "The local viewer now shows C1. Choose Solo pickup to inspect the four entry positions."
+      "date": "2027-01-01T11:02:45Z",
+      "name": "Backup release checked at seven stalls per door with an independent outward pull. Physical trial pending."
     },
     {
-      "date": "2027-01-01T03:34:00Z",
-      "name": "C1 · The stand-free pickup cleared 101 modeled positions on both suits."
+      "date": "2027-01-01T11:02:45Z",
+      "name": "The thigh model needs additional clearance below the front belt during a high step. Keep the lower kit on fitting hold."
     },
     {
-      "date": "2027-01-01T03:32:00Z",
-      "name": "C1 · Verified 53 fitting pages and all 37 paper scale bars."
+      "date": "2027-01-01T10:55:13Z",
+      "name": "The shoulder return passed a 1 mm horizontal sweep with the rear door closed."
     },
     {
-      "date": "2027-01-01T03:30:00Z",
-      "name": "C1 · Mapped the tie paths on 220 base panels and 140 trims."
+      "date": "2027-01-01T10:55:13Z",
+      "name": "The knee blades now clear the detailed backing in both the fitted model and the sample. Keep those lands paint-free."
     },
     {
-      "date": "2026-12-31",
-      "name": "Connected the local Jarvis voice client and drafted the plug-in harness in KiCad."
+      "date": "2027-01-01T10:46:39Z",
+      "name": "Checked the new knee caps through 100° of bend on screen."
+    },
+    {
+      "date": "2027-01-01T10:46:39Z",
+      "name": "Compared the hip, shoulder and waist coverage in front, rear and close-up Cycles views."
+    },
+    {
+      "date": "2027-01-01T10:38:59Z",
+      "name": "New arm study • Check the C-U01A2 to C-S02 seam after primer. The closest visor approach left 1.13 mm between those plates."
+    },
+    {
+      "date": "2027-01-01T10:38:59Z",
+      "name": "Recovered the original 505.5 mm rear passage in the model. Repeat pickup and every release with the fitted garment and an adult helper."
+    },
+    {
+      "date": "2027-01-01T10:36:03Z",
+      "name": "Re-routed the edge of each shoulder return to preserve rear opening width at full travel. The cap now clears the panel in the visor study."
     }
   ],
   "files": [
@@ -472,5 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Reworking the armor study and parts viewer"
+  "news": "The helmet catches during a straight lift. Both shells are on hold for a removable back or side opening.",
+  "previewRevision": "contourfit-879-r1"
 }

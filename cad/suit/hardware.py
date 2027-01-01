@@ -37,6 +37,20 @@ def layered(reg,code,label,finish,name,height=0,*,invert=False,mount=None):
     mesh.metadata["print_datum"]=datum
 
 
+def palm_mount(f, sign, side):
+    """Place the whole palm pod on a shallow taped fabric pocket."""
+    arm=f.arm_info[side]
+    wrist=arm["upper_mockup"]+arm["lower_mockup"]
+    palm=min(f.mm["palm_length_"+side],f.mm["hand_length_"+side]-f.mm["middle_length_"+side])
+    width=f.mm["palm_width_"+side]
+    depth=max(34.,.50*f.mm["wrist_depth_"+side]+12.5)
+    offset=(-.0105*width,-depth,-wrist-.600*palm)
+    # Small pocket cant follows the palm heel. The tray, guard, lens and
+    # stock lamp move as one block and the existing strap holes still thread.
+    cant=rotate(8,[1,0,0])@rotate(7,[0,0,1])
+    return hand_frame(f,sign)@transform_matrix(offset)@cant@rotate(90,[1,0,0])
+
+
 def build_hardware(reg):
     face=rotate(90,[1,0,0])
     f=reg.fit
@@ -56,10 +70,7 @@ def build_hardware(reg):
         reg.add(key,"Meteor Micro White · bib","Ice",rounded_box(23.8,8,6.4,.35,(0,y,6.0)),
                 mount="lighting",printable=False)
     for sign,side in SIDES.items():
-        arm=f.arm_info[side]
-        wrist=arm["upper_mockup"]+arm["lower_mockup"]
-        palm=min(f.mm["palm_length_"+side],f.mm["hand_length_"+side]-f.mm["middle_length_"+side])
-        placement=hand_frame(f,sign) @ transform_matrix((0,-43,-wrist-.58*palm)) @ face
+        placement=palm_mount(f,sign,side)
         reg.group("Hands",sign=sign,matrix=placement,mount="palm")
         layered(reg,"D10","Open palm sled","Garnet","palm")
         layered(reg,"D11","Keyed palm bezel","Pewter","palm-guard",10.2)

@@ -217,9 +217,20 @@ function setupCost() {
   show();
 }
 
+// An untouched, open workshop may follow a newly released model. Leave an
+// interactive session alone, especially notes, tracking edits and inspections.
+let touched=false;
+if(local) for(const event of ["pointerdown","keydown","input","wheel","touchstart","drop"]){
+  window.addEventListener(event,()=>{touched=true;},{capture:true,once:true,passive:true});
+}
 let displayedTime;
 function refreshLog(data) {
   if (displayedTime === data.updated) return;
+  const revised=local && displayedTime && data.previewRevision && data.previewRevision!==project.previewRevision;
+  if(revised && !touched && !location.hash && !document.hidden){
+    location.reload();
+    return;
+  }
   get("updated").textContent =
     `Updated ${timeFormat.format(new Date(data.updated))}`;
   get("next-title").textContent = data.next.title;
@@ -236,7 +247,7 @@ function refreshLog(data) {
   );
   const when = new Date(data.updated);
   get("build-now").hidden = !data.news;
-  get("build-topic").textContent = data.news || "";
+  get("build-topic").textContent = (revised?"Reload for the latest models. ":"")+(data.news || "");
   get("build-clock").dateTime = data.updated;
   get("build-clock").textContent = timeFormat.format(when);
   displayedTime = data.updated;

@@ -189,8 +189,40 @@ def gauges(b,report):
     b.txt(W/2,245,"Leave at least 150 mm per side for adjustment. Secure both loose ends separately.",10,BOLD,RED,"center",maxw=W-26)
 
 
+def hip_fit(b,reg,report):
+    hip=report["thigh"]
+    b.start("Belt  /  04","Where the belt needs space",
+            "Leave the belt adjustable. Trace the step on a bench first. These are simulated gaps with no load. Choose a comfortable step with an adult helper. Never try to reproduce a test angle.")
+    b.txt(13,52,"Flexible coverage",12,BOLD,RED)
+    for i,(rear,title) in enumerate([(False,"Front   /   YF01–06"),(True,"Rear   /   YR01–05")]):
+        origin=np.array([60.+i*96.,68.])
+        for p in reg.parts.values():
+            if not p.id.startswith("C-YR" if rear else "C-YF"):continue
+            finish=("#A82C23","#F7BDAE") if p.finish=="Crimson" else ("#73241D","#DD9088")
+            for path in outlines(p.mesh,False):
+                view=path-[0,reg.fit.joint]
+                b.poly(origin+view*[(-1. if rear else 1.)*.224,-.224],finish[0],.28,True,finish[1])
+        b.txt(origin[0],124,title,10.2,BOLD,INK,"center")
+    b.para(13,133,"Match the red folds on a single stretch layer. The fly and seat must open without pulling either leg. Keep the thigh support separate from P11. Leave the fabric free to gather below the hard lip and keep rigid paint off the cloth.",W-26,9.7,4.55)
+    b.line(13,149,W-13,149)
+    b.txt(13,158,"Closest approach in the step study",11.6,BOLD,RED)
+    b.txt(W-13,158,"0–"+str(hip["throughDegrees"])+"°   /   mm",9.2,BOLD,SOFT,"right")
+    for x,txt in [(13,"Model"),(76,"43 left"),(110,"43 right"),(144,"46 left"),(178,"46 right")]:
+        b.txt(x,166,txt,9.2,BOLD,SOFT)
+    for i,(key,caption) in enumerate([("standingLoop","Standing loop"),("largerLoop","Larger loop"),("tailoring","Pleats against belt")]):
+        y=174+9*i
+        b.txt(13,y,caption,10.1,BOLD)
+        for j,tag in enumerate(["43-left","43-right","46-left","46-right"]):
+            closest=hip["trials"][tag][key]["minimum"]
+            b.txt(76+34*j,y,f'{closest["gap"]:.1f}',10.5,BOLD,COOL)
+    b.para(13,202,"Both loop profiles use tape measurements without padding or growth. The larger profile uses the greater of the standing and seated thigh loops. The pleats follow one leg in this test. Material can bunch under a rigid lip.",W-26,9.5,4.45,SOFT)
+    b.check(13,222,"P09, P11 and P18 stay clear of the thighs during a short supported step.",188)
+    b.check(13,231,"The fabric recovers without rolling the belt or trapping a fold.",188)
+    b.para(13,241,"Remove the full belt before sitting. If the belt rides up, traps a fold or catches a thigh, stand still and stop the test. Change the paper edges first.",W-26,10.,4.65,RED,BOLD)
+
+
 def signoff(b,report):
-    b.start("Belt  /  04","Fit and release record",
+    b.start("Belt  /  05","Fit and release record",
             "Use one copy per wearer and setup. Keep completed sheets private. Repeat after a change in size, clothing, finish or load. Clear the paper and empty-carrier trials before adding printed parts.")
     b.txt(13,53,"Mark     43   /   46",10.4,BOLD)
     b.txt(85,53,"Date",10.4,BOLD)
@@ -244,6 +276,7 @@ def build(reg,report,file):
     first(book,diagram)
     positions(book,diagram,report)
     gauges(book,report)
+    hip_fit(book,reg,report)
     signoff(book,report)
     book.save()
 

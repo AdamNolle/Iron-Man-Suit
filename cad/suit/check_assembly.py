@@ -12,7 +12,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 import trimesh
 
-from assembly import assembly, movement
+from assembly import assembly, movement, shape_id
 from fitting import OUT, save_json, SIDES, transform_matrix
 from geometry import BOTH, MARKS
 from mounts import survey
@@ -240,6 +240,7 @@ class Check:
         fail=bool(r["contacts"] or r["intrusions"] or r["thin"] or r["noBacking"]
                   or any(m["contacts"] for m in r["sweeps"].values()) or any(m["contacts"] for m in r["mobility"].values()))
         r["restAndMechanisms"]=("review" if fail else "no sampled interference")
+        r["shapeId"]=shape_id(self.reg)
         save_json(OUT/"assembly-check.json",r)
         save_json(OUT/"mounts.json",self.mounts)
         return fail

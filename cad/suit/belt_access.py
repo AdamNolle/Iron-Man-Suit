@@ -10,7 +10,8 @@ import time
 import manifold3d as md
 import numpy as np
 
-from assembly import assembly
+from assembly import assembly, shape_id
+from hip_clearance import survey as thigh_screen
 from check_assembly import Check, matches, overlaps, solid, candidates
 from fitting import OUT, PRIVATE, SIDES, save_json, transform_matrix
 from geometry import BOTH, MARKS
@@ -194,9 +195,10 @@ def sitting(reg,quick):
 def report(reg,quick=False,skin=True):
     path=clearance(reg,quick,skin)
     seat=sitting(reg,quick)
-    check=all(q["passed"] for q in path.values()) and all(
+    hip=thigh_screen(reg,quick)
+    check=hip["passed"] and all(q["passed"] for q in path.values()) and all(
         v["first"] is None for v in seat["states"]["beltOff"].values())
-    return dict(revision="C1",coarse=quick,passed=check,bodyTested=skin,removal=path,views=stills(reg),
+    return dict(revision="C1",shapeId=shape_id(reg),thigh=hip,coarse=quick,passed=check,bodyTested=skin,removal=path,views=stills(reg),
                 axes={k:np.round(v,3).tolist() for k,v in pivots(reg).items()},
                 seated=seat,flapDegrees=ANGLE,lowerMm=DROP,forwardMm=FORWARD,rearMm=TRAVEL,
                 limits="Unloaded digital clearance. Standing body used only for removal. Both legs bend together "

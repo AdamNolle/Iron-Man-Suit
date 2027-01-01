@@ -12,7 +12,7 @@ from shapely import Polygon
 import trimesh
 from reportlab.lib.units import mm
 
-from assembly import assembly
+from assembly import assembly, shape_id
 from check_assembly import overlaps, solid
 from fitting import OUT, ROOT, save_json
 from geometry import BOTH, MARKS
@@ -225,7 +225,7 @@ def survey(reg):
                              candidateMates=[p.id for p in interface(reg, part)] if part.mount == 'overlay' else [])
         if (len(base) + len(trims)) % 40 == 0 and (eyes_rec or rows):
             print(f'{len(base)} base panels, {len(trims)} registered trims checked', flush=True)
-    return geo, dict(schemaVersion=1, revision='C1', units='mm', stitchProbeDiameterMm=STITCH_DIAMETER,
+    return geo, dict(schemaVersion=1, shapeId=shape_id(reg), revision='C1', units='mm', stitchProbeDiameterMm=STITCH_DIAMETER,
                      baseProbeDiameterMm=LACE_DIAMETER, scanRadiusMm=LOOKUP_MM,
                      base=base, trims=trims, tabsOnly=tabs)
 
@@ -396,14 +396,16 @@ def exceptions(book, report):
 
     entries = sorted(report['tabsOnly'].items(), key=lambda row: (row[1]['region'], row[0]))
     for offset in range(0, max(1, len(entries)), 25):
-        book.start('Reference / Soft tabs', 'Trim without lacing ports',
-                   'These decorative pieces have no modeled lacing pair. Use their specified soft tab '
-                   'or removable support. Follow the approved fastening method for the assembly.')
+        book.start('Reference / Soft tabs', 'Trim without paired cord routes',
+                   'Thread each finger scale through its two ribbon slots. Use a removable fabric tab '
+                   'on the glove. Leave the joint free and keep ribbon off the inside of the finger.')
         for i, (key, info) in enumerate(entries[offset:offset + 25]):
             y = 54 + i * 7.8
             book.txt(13, y, key, 9, BOLD, RED, maxw=40)
             book.txt(56, y, info['region'], 8.6, BOOK, INK, maxw=34)
             mates = ', '.join(info['candidateMates']) if info['candidateMates'] else 'Support on soft layer'
+            if info['mount'] == 'digit':
+                mates = '4 mm ribbon through both slots on a removable fabric tab'
             book.txt(94, y, mates, 8.5, BOOK, SOFT, maxw=107)
             book.line(13, y + 2, W - 13, y + 2, .17, RULE)
 

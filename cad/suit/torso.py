@@ -84,7 +84,7 @@ def build_chest(reg):
             return np.column_stack((x+skin*np.cos(angle),u+skin*np.sin(angle),v))
         reg.panel("S46","Stepped armhole return","Garnet",pleat,
               [(65,210),(72,188),(115,185),(138,196),(153,230),(157,270),
-               (149,325),(143,385),(126,404),(111,401),(98,392),
+               (149,325),(141,355),(135,385),(124,404),(111,401),(98,392),
                (96,365),(97,323),(89,289),(73,260),(63,240)],
               wall=2.42,area=10,radius=3.5)
         reg.group("Shoulders",sign=sign,matrix=transform_matrix((0,0,fit.waist),side=sign),mount="float")
@@ -488,20 +488,22 @@ def build_waist(reg):
         crown=np.interp(v,[-309,-270,-205,-165,-126,-108,-80,-55],[1,3,5,6,5,4,5,4])
         line=np.interp(v,[-309,-255,-201,-127,-68],[11,19,31,43,57])
         taper=np.clip(1-(np.abs(u)-line)/23,0,1)
+        z+=45*np.clip((-v-189.)/120.,0.,1.)
+        y-=10*np.clip((-v-180)/75,0.,1.)
         return np.column_stack((x,y-taper*crown,z))
 
     reg.group("Pelvis", move="access", matrix=matrix,mount="peel")
     reg.panel("P01","Lift-off front apron","Crimson",front,
-              [(-74,-100),(-49,-92),(49,-92),(74,-100),(65,-133),(54,-198),
-               (38,-250),(24,-271),(-24,-271),(-38,-250),(-54,-198),(-65,-133)],
+              [(-74,-100),(-49,-92),(49,-92),(74,-100),(64,-133),(57,-157),(45,-189),(43,-202),(32,-250),(23,-271),
+               (-23,-271),(-32,-250),(-43,-202),(-45,-189),(-57,-157),(-64,-133)],
               offset=6,area=13)
     reg.trim("P02","Apron crown","Scarlet",front,
              [(-68,-105),(-50,-97),(50,-97),(68,-105),(61,-134),
               (37,-129),(19,-119),(-19,-119),(-37,-129),(-61,-134)],
              offset=8.65,area=9)
     reg.panel("P09","Apron fly extension","Garnet",front,
-              [(-40,-211),(0,-219),(40,-211),(37,-247),(26,-292),(11,-308),
-               (-11,-308),(-26,-292),(-37,-247)],offset=2,area=14)
+              [(-32,-211),(0,-219),(32,-211),(27,-247),(16,-292),(9,-308),
+               (-9,-308),(-16,-292),(-27,-247)],offset=2,area=14)
     reg.trim("P10","Apron keel","Crimson",front,
              [(-44,-138),(-22,-126),(22,-126),(44,-138),(39,-179),
               (21,-234),(11,-247),(-11,-247),(-21,-234),(-39,-179)],
@@ -521,9 +523,12 @@ def build_waist(reg):
             # Sweep the lower hem up over the advancing thigh.
             s=np.clip((-v-137)/149,0.,1.)
             z=z+s*np.interp(u,[36,55,76,102,145,181,206],[0,18,34,48,58,46,17])
+            lift=np.interp(u,[40,55,76,102,145,181,206,248],[0.335,0.38,0.39,0.33,0.275,0.17,0.08,0])
+            z+=np.maximum(0,-v-139)*lift
             # The upper leg slides beneath this return on both marks.
             lip=lower_lip*np.clip((252.-u)/50.,0.,1.)*np.clip((u-44)/43.,0.,1.)
             lip*=np.clip((-v-117)/68.,0.,1.)
+            lip+=21*np.clip((-v-107)/137.,0.,1.)*np.clip((190.-u)/50.,0.,1.)
             return np.column_stack((x+.45*shift*np.sin(u/180),y-shift*np.cos(u/180)-lip,z))
         reg.panel("P04","Belt clasp fairing","Crimson",iliac,
                   [(79,-98),(104,-53),(148,-54),(188,-47),(215,-54),(226,-78),
@@ -549,7 +554,7 @@ def build_waist(reg):
                    (40,-268),(60,-198),(72,-133)],offset=1.5,area=15)
         reg.trim("P12","Iliac crest","Gold",iliac,
                  [(73,-143),(82,-115),(121,-126),(160,-150),(189,-188),
-                  (171,-178),(134,-149),(110,-148),(84,-179)],offset=4.2,area=10)
+                  (171,-178),(134,-149),(110,-148),(84,-179)],offset=4.25,area=9,wall=2.29)
         reg.panel("P13","Hanging hip tasset","Garnet",belt,
                   [(217,-194),(261,-191),(298,-203),(292,-242),(266,-232),
                    (243,-227),(220,-218)],offset=8.3,area=15)
@@ -573,6 +578,6 @@ def build_waist(reg):
                   [(68,-212),(85,-186),(113,-158),(133,-158),
                    (190,-194),(167,-226),(134,-226),(103,-241),(68,-276),(51,-288)])
             reg.trim("P18","Hip ridge","Champagne" if mark=="43" else "Crimson",iliac,
-                     edge,offset=4.3,area=12,wall=1.92)
+                     edge,offset=4.42,area=9,wall=2.22)
         reg.group("Pelvis","46",sign,matrix=transform_matrix((0,0,w),side=sign),mount="belt")
-        reg.trim("P15","Hip reflector","Ice",iliac,circle(110,-136,6),radius=0,offset=6.45)
+        reg.trim("P15","Hip reflector","Ice",iliac,circle(110,-136,6),radius=0,offset=7.15,wall=2.21,area=5.5)
