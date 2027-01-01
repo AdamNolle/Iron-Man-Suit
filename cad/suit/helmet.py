@@ -43,20 +43,28 @@ def build_helmet(reg):
         # follow the same chart so their contact faces stay concentric.
         x=np.abs(u)
         line=np.interp(v,[-188,-168,-149,-134,-115,-108,-76,-44,-22,-14,2,30,58,87,105],
-                       [chin+18,chin+9,chin+4,chin-.5,chin-1,chin-3,
-                        chin-5.7,chin-7.6,chin-8.8,chin-8.75,
-                        nose-6,nose+1,nose+3,nose+8,nose+17])
+                       [chin+18,chin+10,chin+4,chin+2,chin-.4,chin-2,
+                        chin-4.3,chin-6.7,chin-7.,chin-6.9,
+                        nose-7.3,nose-3.,nose+3,nose+8,nose+17])
         facet=np.interp(v,[-172,-139,-109,-95,-78,-57,-36,-22,-13,6,31,66,92],
-                        [29,29,33,34,36,46,56,64,68,68,59,57,53])
+                        [29,29,34,35,38,46.5,57,64,69,70,64,59,53])
         slope=np.interp(v,[-160,-113,-56,-22,3,40,84],[.19,.12,.115,.12,.17,.135,.15])
         turn=np.maximum(0,x-facet)
         depth=slope*(np.hypot(x,20)-20)+.72*turn+.0061*turn**2
         # Quiet central plane and a crisp corner break above the mouth.
         cheek=np.interp(v,[-135,-116,-97,-71,-40,-18],[0,.22,.86,1.2,.75,0])
-        depth-=cheek*np.clip(1-abs(x-facet+2)/7,0,1)
+        depth-=cheek*np.clip(1-abs(x-facet+2)/9,0,1)*.5
         crease=np.clip(1.-abs(x-19)/8,0,1)*np.interp(v,[-22,-16,1,21,44],[0,.6,1.35,.5,0])
         ramp=np.clip((x-30)/40,0,1)*np.interp(v,[-48,-12,4,20,55,92],[0,1.1,5,0,-1,-4])
-        y=line+depth+.45*crease+.67*ramp
+        y=line+depth+.05*crease+.31*ramp
+        # A shallow brow facet continues across the removable insert at rest.
+        # Let it die away before the yokes, temple seam and cheek returns.
+        cove=np.interp(x,[0,17,54,74,84,93],[.12,.71,1.,.86,.39,0.])
+        brow_line=v-x*.176
+        y+=cove*np.interp(brow_line,[-48,-29,-10,-3,1.5,10,36],[0,.22,.71,.15,-2.37,-1.07,0.])
+        # Break the cheek plane toward the mouth with a long side facet.
+        edge=abs(x-(49+.245*v))
+        y-=.58*np.clip(1.-edge/19.,0.,1.)*np.interp(v,[-111,-100,-47,-25],[0,1,.74,0])
         # Preserve the H32 yoke lands. Roll the crown only beyond them.
         roll=np.clip((v-54)/13,0,1)*np.clip((49-x)/16,0,1)
         y+=(nose+1.35+.002*x*x-y)*roll
@@ -86,7 +94,7 @@ def build_helmet(reg):
         if classic:
             reg.sight = eyes
         reg.panel("H10","Lift-up faceplate","Gold",mask,face_shape,holes=eyes,
-                  wall=2.45,area=4,radius=1.5)
+                  wall=2.45,area=2.24,radius=1.5)
 
         # A shallow center shelf clears the fixed yokes at full lift.
         # A moving brow escutcheon shrouds the twin journals in the closed
@@ -94,7 +102,7 @@ def build_helmet(reg):
         reg.trim("H15","Brow pivot cover","Crimson",mask,
                  ([(-14,38),(14,38),(16,42),(19,77),(34,99),
                    (-34,99),(-19,77),(-16,42)] if classic else
-                 [(-21,56),(21,56),(37,94),(32,100),(-32,100),(-37,94)]),offset=3.76,wall=2.32,radius=1.65,area=6)
+                 [(-21,50),(21,50),(37,94),(32,100),(-32,100),(-37,94)]),offset=3.76,wall=2.32,radius=1.65,area=6)
         for sign in SIDES:
             reg.group("Helmet",mark,sign,move="visor",matrix=transform_matrix((0,0,eye),side=sign),mount="brow")
             blade=([(7,22.8),(9,28.9),(19,43),(22,76),(37.7,99),(50,99),
@@ -126,10 +134,12 @@ def build_helmet(reg):
     for sign in SIDES:
         reg.group("Helmet",sign=sign,move="visor",mount="display",
                   matrix=transform_matrix((0,0,eye),side=sign))
-        slit=[(21.7,-5.9),(22.5,-2.1),(28.5,-.45),(67.9,6.35),
-              (73.3,1.8),(66.2,-5.6),(32,-7.45),(24.6,-7.55)]
-        window=[(19.96,-6.5),(20.85,-.64),(27.9,1.2),(68.3,8.2),
-                (75.55,1.87),(66.9,-7.46),(31.9,-9.15),(24.1,-9.32)]
+        # A swept display insert sits level with the outer gold skin. Its dark
+        # inner reveal stays with the detachable carrier, outside the sight study.
+        slit=[(15.8,-5.9),(16.6,-1.7),(20.6,-.45),(67.4,6.95),
+              (73.3,2.8),(66.4,-4.5),(31.8,-7.55),(20.8,-7.65)]
+        window=[(14.4,-7.1),(15.2,-.17),(20.5,1.07),(67.8,8.65),
+                (75.6,2.97),(66.95,-6.1),(31.8,-9.05),(20.1,-9.1)]
         # Keep the thin shadow line inside the detachable window itself.
         # The rigid display inserts come out together before any fitting.
 
@@ -138,16 +148,16 @@ def build_helmet(reg):
         # The smaller opening governs both masks.
         aperture = Polygon([(inner,-20),(inner,16.2),(outer-10,24),(outer,13.5),
                             (outer-4,-5),(outer-20,-18),(inner+12,-23.5)])
-        lip = aperture.buffer(-.76, join_style=2).buffer(-1).buffer(1, quad_segs=3)
+        lip = aperture.buffer(-.646, join_style=2).buffer(-1).buffer(1, quad_segs=3)
         reg.panel("H16","Display eye bezel","Gold",mask,lip,holes=[window],
-                  offset=-.02,wall=3.02,area=2.5)
-        reg.panel("H18","Display aperture carrier","Carbon",mask,
+                  offset=-.39,wall=2.85,area=1.85)
+        reg.panel("H18","Display aperture carrier","Gold",mask,
                   [(1.7,-22),(2,22),(44,30),(69,31),(83,19),(91,0),
                    (80,-15),(63,-25),(15,-30)],holes=[slit],
                   offset=-4.12,wall=2.50,area=2.5,radius=1.5)
         reg.panel("H17","Display eye insert","Ice",mask,
                   [(10,-10),(12,10),(61,21),(72,22),(79,4),
-                   (65,-12),(19,-17)],offset=-7.56,wall=2.2,area=3,radius=1.5)
+                   (65,-12),(16,-17)],offset=-7.56,wall=2.2,area=3,radius=1.5)
 
     for sign,side in SIDES.items():
         axis = transform_matrix((0,0,eye),side=sign)

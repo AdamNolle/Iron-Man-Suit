@@ -49,10 +49,10 @@ def advanced(test):
                         mobility=True,link=foot_group,
                         deform=lambda p,d:ankle_fold(p.mesh,d,axis[1]==1)
                         if "gaiter" in p.mesh.metadata else None)
-        # Move the cap, lip and both toe corners as one group. The trainer
+        # Move the cap and full return as one group. The trainer
         # and stretch gusset flex in use. Check that fold on the real shoe.
         toe=[center[0],foot["cy"]+.225*dims["shoe_length_"+side]-dims["bend_set_"+side],16]
-        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14","C-O23")),
+        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14")),
                     lambda p,d:pitch(-d,toe),range(0,31),
                     skip=lambda p:p.side==side and p.mount in ("shoe","toe-knit"),mobility=True)
         test.travel(side+" arm raised",lambda p:p.side==side and p.region in

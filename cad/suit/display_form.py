@@ -117,7 +117,8 @@ class DisplayForm:
                 append([0,0,0],[diameter*.55,10.5,np.linalg.norm(vec)/2],hand@field)
             shapes.append(self._thigh(sign))
             append([sign*138,19,319],[57,61,249])
-            append([sign*150,19,105],[46,48,114])
+            # End the synthetic ankle at the top of the trainer sole.
+            append([sign*150,19,110],[46,48,109.5])
         # One continuous undersuit. Resolve the intersections at the neck,
         # hips, knees and glove roots before unwrapping the stretch layer.
         self._proxy=trimesh.boolean.union(shapes,engine="manifold")

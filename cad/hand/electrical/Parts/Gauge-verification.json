@@ -1,0 +1,79 @@
+{
+  "mm": true,
+  "parts": {
+    "Dead-Bank": {
+      "in3mf": true,
+      "extentMm": [
+        23.0,
+        103.0,
+        23.0
+      ],
+      "singleVolume": true
+    },
+    "Wide-Dead-USB-Head": {
+      "in3mf": true,
+      "extentMm": [
+        22.0,
+        14.0,
+        52.4
+      ],
+      "singleVolume": true
+    },
+    "Glove-Grip-Envelope": {
+      "in3mf": true,
+      "extentMm": [
+        26.0,
+        26.0,
+        20.0
+      ],
+      "singleVolume": true
+    },
+    "Meteor-Body-Envelope": {
+      "in3mf": true,
+      "extentMm": [
+        23.8,
+        8.0,
+        6.4
+      ],
+      "singleVolume": true
+    },
+    "Dock-Body-Envelope": {
+      "in3mf": true,
+      "extentMm": [
+        32.0,
+        8.0,
+        6.4
+      ],
+      "singleVolume": true
+    },
+    "Bend-Reference": {
+      "in3mf": true,
+      "extentMm": [
+        90.0,
+        38.0,
+        2.4
+      ],
+      "singleVolume": true
+    },
+    "Wide-Dead-USB-Seated": {
+      "in3mf": false,
+      "extentMm": [
+        22.0,
+        52.4,
+        14.0
+      ],
+      "singleVolume": true
+    }
+  },
+  "check": {
+    "bankToTrayMaxOverlapMm3": 0.0,
+    "dockToTrayMaxOverlapMm3": 0.0,
+    "headToDummyMaxOverlapMm3": 0.0,
+    "headToTrayMaxOverlapMm3": 0.0,
+    "sections": {
+      "headWithdraw": 21,
+      "bankLift": 21,
+      "dockLift": 10
+    }
+  }
+}

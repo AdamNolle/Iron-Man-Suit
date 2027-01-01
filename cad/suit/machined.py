@@ -72,6 +72,8 @@ def height(uv,poly,feature,wall):
     points=sh.points(uv)
     d=sh.distance(poly.boundary,points)
     strength=min(1,max(.24,(wall-1.2)/.8))
+    if feature["code"]=="H16":
+        return np.interp(d,[0.,.50,1.10],[.064,.022,0])*strength
     if not feature["groove"]:
         return np.interp(d,[0.,.56,1.10],[.32,.08,0])*strength
     rollover=np.interp(d,[0.,.6,1.25],[.40,.14,0])

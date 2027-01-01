@@ -1,391 +1,469 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { SpreadsheetFile, Workbook } from '@oai/artifact-tool';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const estimatesFile = process.env.BUDGET_ESTIMATES_FILE || 'costs/estimates.json';
-const outputDir = process.env.BUDGET_OUTPUT_DIR || 'outputs/mark43-46-budget';
-const outputFile = path.join(outputDir, 'Mark 43 and 46 Suit Budget.xlsx');
-const estimates = JSON.parse(await fs.readFile(estimatesFile, 'utf8'));
-if (estimates.source?.revision !== 'C1' || !estimates.groupsByColor) throw new Error('Budget builder accepts C1 color-grouped estimates only; run refresh after C1 plates are verified.');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const scratch = path.join(root, 'build', 'cost-review');
+const input = (name, fallback) => path.resolve(process.env[name] || path.join(root, fallback));
+const estimatesFile = input('BUDGET_ESTIMATES_FILE', 'costs/estimates.json');
+const outputDir = input('BUDGET_OUTPUT_DIR', 'outputs/mark43-46-budget');
+const previewDir = path.resolve(process.env.BUDGET_PREVIEW_DIR || outputDir);
+const fromJson = async name => JSON.parse(await fs.readFile(name, 'utf8'));
+const [estimates, catalog, lighting] = await Promise.all([
+  fromJson(estimatesFile), fromJson(path.join(root, 'costs', 'catalog.json')),
+  fromJson(path.join(root, 'electronics', 'tool-free.json')),
+]);
+if (estimates.schemaVersion !== 3 || estimates.source?.revision !== 'C1') {
+  throw new Error('Refresh verified C1 costs before generating the workbook.');
+}
 const colors = ['Red', 'Gold', 'Silver', 'Black', 'Translucent'];
-const groups = estimates.groups;
-const assumptions = estimates.assumptions;
-const sources = {
-  red: 'https://www.prusa3d.com/product/prusament-petg-carmine-red-1kg/?country=US&currency=usd',
-  gold: 'https://www.prusa3d.com/product/prusament-petg-yellow-gold-1kg/?country=US&currency=usd',
-  silver: 'https://www.prusa3d.com/product/prusament-petg-urban-grey-1kg/?country=US&currency=usd',
-  black: 'https://www.prusa3d.com/product/prusament-petg-jet-black-1kg/?country=US&currency=usd',
-  translucent: 'https://www.prusa3d.com/en/product/prusament-petg-clear-1kg/',
-  lightKit: 'https://www.lightmybricks.com/products/lmb-2-0-usb-power-bank-3350-mah',
-  tights: 'https://www.32degrees.com/products/mens-lightweight-baselayer-legging',
-  trainers: 'https://www.walmart.com/ip/RBX-Active-Men-s-Sneaker-Air-Mesh-Lightweight-Training-Shoe/5045972695',
-  suspenders: 'https://www.amazon.com/CTM-Elastic-Clip-End-Compliant-Suspenders/dp/B00191P8JC',
-  cord: 'https://shellycragimports.com/products/waxed-polyester-braided-cord-black?variant=32714500669484',
-  lace: 'https://beadworld.com/red-2mm-braided-polyester-cord-sold-by-the-foot/',
-  thinTies: 'https://fancysangerman.com/products/korean-polyester-cord-1mm-black-per-yard',
-  softTabs: 'https://www.amazon.com/VELCRO-Brand-Adhesive-Classroom-Organization/dp/B0D4VVG1X3',
-  softTies: 'https://www.nomartirechanger.com/ml-soft-tie-18x1-sold-in-a-set.html',
-  keepers: 'https://www.amazon.com/Plastic-Keeper-Square-Backpack-Webbing/dp/B075ZPZ3KK',
-  dots: 'https://www.amazon.com/VELCRO-Brand-Adhesive-Classroom-Organization/dp/B0D4VVG1X3',
-  headset: 'https://shokz.com/products/opencomm2uc-2025-upgrade',
-  hid: 'https://www.8bitdo.com/micro/',
-  primer: 'https://farmstore.com/product/home-outdoor-living/tools-hardware-diy/paint-coating/rust-oleum-209460-specialty-plastic-primer-spray-paint-plastic-primer-white-12-oz-aerosol-can-15643',
-  redPaint: 'https://www.mccoys.com/shop/p/4730594-052303-26/rust-oleum-271920-automotive-spray-paint-gloss-red-12-oz-can',
-  blackPaint: 'https://www.walmart.com/ip/Rust-Oleum-Automotive-Gloss-Acrylic-Enamel-2X-Spray-Paint-Black-12-oz/44685934',
-  silverPaint: 'https://www.theisens.com/products/rust-oleum-acrylic-enamel-2x-spray-paint-in-aluminum-12-oz',
-  goldPaint: 'https://www.homedepot.com/p/Rust-Oleum-Universal-11-oz-All-Surface-Metallic-Pure-Gold-Spray-Paint-and-Primer-in-One-245221/100623088',
-  paleGold: 'https://www.amazon.com/Rust-Oleum-261415-Universal-Metallic-Champagne/dp/B00L3WBCME',
-  clearPaint: 'https://www.walmart.com/ip/Rust-Oleum-Automotive-Gloss-Acrylic-Enamel-2X-Spray-Paint-Clear-12-oz/44689465',
-  primerTds: 'https://www.rustoleum.com/-/media/DigitalEncyclopedia/Documents/RustoleumUSA/TDS/English/CBG/Specialty/SPC-26_Specialty_Plastic_Primer_Spray_TDS_1.ashx',
-  enamelTds: 'https://www.rustoleum.com/-/media/DigitalEncyclopedia/Documents/RustoleumUSA/TDS/English/CBG/Rust-Oleum/ROC-89_Acrylic_Enamel_2X_Coverage_TDS_1.ashx',
-  goldTds: 'https://www.rustoleum.com/-/media/611D89035C15495CAE694A62C7B82D94.pdf',
-  putty: 'https://www.3m.com/3M/en_US/p/d/b40069425/',
-  sanding: 'https://www.3m.com/3M/en_US/p/c/abrasives/sanding/sanding-sheets/',
-  mask: 'https://www.grainger.com/search?searchQuery=3M%206502QL',
-  misc: 'Planning allowance; exact compatible size/fit depends on physical fitting.',
-};
-const row = (category, item, scope, qty, unit, low, budget, high, url, note, kind = 'Base') => ({ category, item, scope, qty, unit, low, budget, high, url, note, kind });
-const bomRows = [];
-for (const color of colors) {
-  const sourceUrl = sources[color.toLowerCase()];
-  const colorLabel = { Red: 'Carmine Red', Gold: 'Yellow Gold', Silver: 'Urban Grey (silver/pewter)', Black: 'Jet Black', Translucent: 'Clear' }[color];
-  bomRows.push(row('Filament', `Prusament PETG ${colorLabel}, 1 kg / 1.75 mm`, color, 1, 'whole 1 kg roll', 25.49, 25.49, 32.29, sourceUrl,
-    'One roll is purchased per color group after 10% spool allowance and scenario-specific rounding. Prusa lists 1.75 mm PETG, supports all Prusa FDM profiles, and recommends a 0.4 mm brass nozzle. High is the observed Printed Solid $32.29 PETG retail snapshot; standard official US price is $25.49 with free US delivery.'));
+const colorVariants = ['Carmine Red', 'Yellow Gold', 'Urban Grey', 'Jet Black', 'Clear'];
+const groups = ['common','mark43','mark46'];
+const levels = ['low','budget','high'];
+const srcLight = lighting.parts.reduce((sum, item) => sum + item.purchases * item.pricePerPurchaseCents, 0);
+const purchasedLeads = lighting.parts.filter(p => p.nominalCableLengthMm).reduce((n,p)=>n+p.installed,0);
+if (srcLight !== lighting.partsSubtotalCents || lighting.parts.length !== 6 || purchasedLeads !== 7) {
+  throw new Error('The C1 lighting kit and its seven-link shopping list need review.');
 }
-bomRows.push(
-  row('Plug-in electronics', 'Light My Bricks C1 plug-together electronics kit', 'Common', 1, 'kit / suit', 156.49, 173.88, 226.04, 'https://www.lightmybricks.com/', 'C1 tool-free list: 2× Meteor Micro White two-packs; 3× 3350 mAh USB banks; 3× Flux Belt 30 cm; 2× Dock 3 two-packs (3 docks installed); 1× Belt 15 cm two-pack; 1× Belt 30 cm two-pack. Parts subtotal exactly $173.88. Stock and physical fit/runtime still require build trials.'),
-  row('Soft layers', 'Ready-made front-access torso base layer, polymer-only closure', 'Common', 1, 'top / wearer', 25, 55, 100, sources.misc, 'Category-level retail allowance for a washable front-access soft layer. Exact product remains fit-dependent; verify zipper/closure and pull are polymer so this purchase introduces no metal.'),
-  row('Soft layers', 'Functional-fly lightweight baselayer leggings', 'Common', 1, 'pair / wearer', 6, 6.99, 18, sources.tights, '32 Degrees product listing describes a functional fly. The functional fly supports bathroom access with the back armor opened.'),
-  row('Footwear', 'Lightweight lace-up trainers', 'Common', 1, 'pair / wearer', 25, 30.99, 55, sources.trainers, 'RBX mesh trainer listing example, $30.99. Choose actual size and stable sole with the wearer; suit parts are shoe covers and do not replace footwear.'),
-  row('Garment support', 'Ready-made metal-free plastic-clip shoulder suspenders', 'Common', 1, 'set / wearer', 20, 24.94, 40, sources.suspenders, 'CTM product listing describes plastic clips and adjusters. Removable garment support only, not rated armor load-bearing gear.'),
-  row('Garment support', 'Soft adjustable waist belt and removable garment clips', 'Common', 1, 'kit / wearer', 8, 18, 35, sources.misc, 'Planning allowance for a commercial soft belt and nonmetal garment clips. Select low-profile polymer components; no sewing or tools assumed.'),
-  row('Padding and guards', 'Pre-cut soft edge guards and closed-cell comfort pads', 'Common', 1, 'kit / wearer', 12, 28, 55, sources.misc, 'Allowance for replaceable foam/edge padding at contact points. No load rating is implied; trim and fit by hand.'),
-  row('Closures', 'Low-force hook-and-loop peel tabs, pre-cut', 'Common', 1, 'kit / wearer', 10, 22, 40, sources.misc, 'Planning allowance for broad soft hand-release tabs and rear access. Confirm peel force and movement retention in a fit trial; not structural hardware.'),
-  row('Closures', 'Prefinished soft loop ties, 25 mm', 'Common', 2, 'pair', 10, 12.95, 20, sources.softTies, 'Commercial sewn loop ties, two pairs per suit. Price example is a two-piece set; use only as removable garment/retention aids, not load-rated hardware.'),
-  row('Closures', 'Textile keeper assortment, 12 / 25 / 50 mm', 'Common', 1, 'assortment', 6, 16, 30, sources.keepers, 'Allowance for plastic keepers at small, standard and shoulder-webbing widths. Exact assortment depends on stock; do not force a keeper onto the garment.'),
-  row('Jarvis audio', 'Open-ear Bluetooth boom-mic headset, Shokz OpenComm2 UC example', 'Common', 1, 'headset / wearer', 130, 199.95, 230, sources.headset, 'Source-backed price snapshot $199.95. Open-ear frame and swiveling DSP boom mic; choose placement clear of the faceplate sweep and keep headset removable with armor.'),
-  row('Jarvis controls', 'Optional Bluetooth HID button for foreground Enter PTT', 'Common', 0, 'device / wearer', 15, 24.99, 40, sources.hid, '8BitDo Micro supports Keyboard Mode and button mapping; manufacturer store snapshot is sold out. Baseline quantity is zero; set to one only after current availability and foreground Enter behavior are confirmed.'),
-  row('Finish option', 'Rust-Oleum Specialty Plastic Primer #209460, 12 oz', 'Common', 4, 'can', 7, 7.99, 15, sources.primer, 'Optional DIY 1K finish only. SPC-26 lists plastic, not PETG; same-filament swatch and full cure required. No claim of proven PETG adhesion.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Acrylic Enamel 2X gloss black #271903, 12 oz', 'Common', 2, 'can', 7, 8.27, 17, sources.blackPaint, 'Optional 1K black. Manufacturer ROC-89 says most plastics but does not name PETG; test coupon.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Acrylic Enamel 2X gloss red #271920, 12 oz', 'Common', 4, 'can', 8, 10.41, 17, sources.redPaint, 'Optional 1K red, source price $10.41. Complete adhesion and compatibility stack remains a coupon gate.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Acrylic Enamel 2X Aluminum #314030, 12 oz', 'Common', 2, 'can', 8, 9.99, 17, sources.silverPaint, 'Optional 1K aluminum/silver, source price $9.99. ROC-89 does not name PETG.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Universal Metallic Pure Gold #245221, 11 oz', 'Common', 3, 'can', 8, 10.48, 18, sources.goldPaint, 'Optional metallic gold, separate from filament gold. Manufacturer sheet does not recommend clear coat; isolate it or test complete stack.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Universal Metallic Champagne Mist #261415, 11 oz', 'Common', 1, 'can', 9, 11.29, 18, sources.paleGold, 'Second, paler metallic gold finish; apply as an isolated detail unless coupon verifies stack.', 'Finish'),
-  row('Finish option', 'Rust-Oleum Acrylic Enamel 2X gloss clear #271913, 12 oz', 'Common', 4, 'can', 7, 8.27, 17, sources.clearPaint, 'Optional 1K clear. Do not clear Pure Gold without a successful same-filament compatibility swatch.', 'Finish'),
-  row('Finish option', '3M glazing and spot putty #907SRP, 4.5 oz', 'Common', 2, 'tube', 7, 10, 16, sources.putty, 'Optional finish consumable, two small tubes for shallow print defects after a coupon test.', 'Finish'),
-  row('Finish option', 'Sanding and finishing abrasive assortment', 'Common', 1, 'kit', 24, 42, 70, sources.sanding, 'Optional finish supply allowance for progressive hand sanding and cured primer preparation.', 'Finish'),
-  row('Finish option', 'Masking tape and film', 'Common', 2, 'kit', 8, 14, 24, 'https://www.3m.com/3M/en_US/p/c/automotive-aftermarket/paint-preparation/masking/', 'Optional masking for color breaks and moving interfaces.', 'Finish'),
-  row('Finish option', 'Cleaning wipes, detergent and tack cloths', 'Common', 1, 'kit', 8, 16, 28, 'https://www.3m.com/3M/en_US/p/d/b40069679/', 'Use PETG-safe cleaning only; avoid untested aggressive solvents.', 'Finish'),
-  row('Finish option', 'Half-mask respirator and OV/P100 cartridges', 'Common', 1, 'kit', 48, 75, 120, sources.mask, 'Optional PPE planning allowance; follow product labels and current SDS. Suitable ventilation remains necessary.', 'Finish'),
-  row('Finish option', 'Eye protection, nitrile gloves and disposable coverall', 'Common', 1, 'kit', 20, 38, 65, 'https://www.grainger.com/', 'Optional spray and sanding PPE allowance.', 'Finish'),
-  row('Finish option', 'Extra Mark 43 panel color supplies', 'Mark 43', 1, 'kit', 8, 15, 25, sources.redPaint, 'Incremental color masking/material allowance for alternate panels.', 'Finish'),
-  row('Finish option', 'Extra Mark 46 panel color supplies', 'Mark 46', 1, 'kit', 8, 15, 25, sources.redPaint, 'Incremental color masking/material allowance for alternate panels.', 'Finish'),
-  row('Operations', 'MK3S+ electricity for estimated print time', 'Common', 1, 'suit base', 0, 0, 0, 'Planning input; 0.10 kW × $0.18/kWh default.', 'Calculated from the aggregate print hours and editable energy assumptions.')
+const requireTool = createRequire(path.join(process.env.BUDGET_RUNTIME_ROOT || scratch, 'budget-runtime.cjs'));
+const { Workbook, FileBlob, SpreadsheetFile } =
+  await import(pathToFileURL(requireTool.resolve('@oai/artifact-tool')).href);
+
+const wb = Workbook.create({ defaultFont: 'Aptos' });
+const summary = wb.worksheets.add('Summary');
+const bom = wb.worksheets.add('Detailed BOM');
+const inputs = wb.worksheets.add('Assumptions');
+const colorset = { text:'#203345', head:'#18324B', paper:'#EEF3F7', note:'#4E5D69', edit:'#FFF0C2', rule:'#D4DEE8', source:'#145DA0' };
+const USD = '$#,##0.00;($#,##0.00);–';
+const rule = { bottom: { style:'thin', color:colorset.rule } };
+const scenarios = [
+  { key:'sharedBaseBothPanels', name:'One wearer · both marks', common:1, mark43:1, mark46:1, wearers:1, work:1, ship:'sharedSkins' },
+  { key:'mark43Alone', name:'Mark 43 standalone', common:1, mark43:1, mark46:0, wearers:1, work:1, ship:'single' },
+  { key:'mark46Alone', name:'Mark 46 standalone', common:1, mark43:0, mark46:1, wearers:1, work:1, ship:'single' },
+  { key:'twoCompleteSets', name:'Two independent suits', common:2, mark43:1, mark46:1, wearers:2, work:1, ship:'twoSets' },
+];
+const a = catalog.assumptions;
+const drv = {
+  tax:6, contingency:7, spare:8, petg:9, roll:10, kw:11, utility:12, shipLow:13, shipHigh:14,
+  lightLow:15, lightHigh:16,
+};
+const av = key => `'Assumptions'!$C$${drv[key]}`;
+const assign = (s, cell, value) => { s.getRange(cell).values = [[value]]; };
+const formula = (s, cell, value) => { s.getRange(cell).formulas = [[value]]; };
+const widths = (s, widths) => {
+  for (const [letter,n] of Object.entries(widths)) s.getRange(`${letter}:${letter}`).format.columnWidth = n;
+};
+const header = (s, range, vals) => {
+  const tip = s.getRange(range);
+  tip.values = [vals];
+  tip.format.fill = colorset.head;
+  tip.format.font = { name:'Aptos', size:10, bold:true, color:'#FFFFFF' };
+  tip.format.wrapText = true;
+  tip.format.rowHeight = 31;
+  tip.format.horizontalAlignment = 'center';
+  tip.format.verticalAlignment = 'center';
+};
+function title(s, headline, subtitle, end) {
+  s.showGridLines = false;
+  assign(s,'B2',headline);
+  s.getRange(`B2:${end}2`).format.font = {name:'Aptos',size:20,bold:true,color:colorset.head};
+  s.getRange(`B2:${end}2`).format.borders = rule;
+  s.getRange('B2').format.rowHeight = 31;
+  assign(s,'B3',subtitle);
+  s.getRange(`B3:${end}3`).merge();
+  s.getRange(`B3:${end}3`).format.font = {name:'Aptos',size:10,color:colorset.note};
+}
+function note(s,row,end,text,height) {
+  const range = s.getRange(`B${row}:${end}${row}`);
+  range.merge();
+  assign(s,`B${row}`,text);
+  range.format.wrapText = true;
+  range.format.rowHeight = height;
+  range.format.fill = colorset.paper;
+  range.format.font = {name:'Aptos',size:10,color:colorset.note};
+  range.format.verticalAlignment = 'center';
+}
+const col = n => (n < 26 ? String.fromCharCode(65+n) :
+  String.fromCharCode(64+Math.floor(n/26))+String.fromCharCode(65+n%26));
+const fmt = (s, range, style) => { s.getRange(range).format.numberFormat = style; };
+const emphasizes = (s,range) => {
+  const q=s.getRange(range);
+  q.format.fill=colorset.paper;
+  q.format.font = {name:'Aptos',size:10,bold:true,color:colorset.head};
+};
+const fitTest = row => row.scope==='wearer' ? 'Per wearer' : 'Once per workshop';
+
+title(inputs,'C1 print and order assumptions','Assumptions  /  Prices in USD and aggregate prints in PETG.', 'L');
+widths(inputs,{A:2,B:35,C:16,D:22,E:22,F:17,G:16,H:16,I:16,J:18,K:20,L:34});
+header(inputs,'B5:D5',['Order driver','Value','Basis']);
+const variables = [
+  ['Estimated sales tax',a.salesTaxRate,'Planning rate'],
+  ['Contingency',a.contingencyRate,'After tax'],
+  ['Non-PETG spare allowance',a.nonFilamentSpareRate,'Purchased soft goods/add-ons'],
+  ['PETG waste and spare mass',a.petgWasteRate,'Each color before rounding'],
+  ['PETG roll mass, kg',a.petgRollKg,'Whole-roll purchase'],
+  ['Average printer draw, kW',a.printAverageKw,'Planning assumption'],
+  ['Electricity, USD/kWh',a.electricityUsdPerKwh,'Planning tariff'],
+  ['Low shipping multiplier',0.6,'Relative to budget'],
+  ['High shipping multiplier',1.7,'Relative to budget'],
+  ['Lighting low-price factor',0.9,'Relative to basket snapshot'],
+  ['Lighting high-price factor',1.3,'Relative to basket snapshot'],
+];
+inputs.getRange('B6:D16').values=variables;
+inputs.getRange('B6:D16').format.rowHeight=19;
+inputs.getRange('C6:C16').format.fill=colorset.edit;
+for (const k of ['tax','contingency','spare','petg','shipLow','shipHigh','lightLow','lightHigh']) fmt(inputs,`C${drv[k]}`,'0.00%');
+fmt(inputs,'C10:C12','0.00');
+header(inputs,'B19:H19',['Purchase case','Common bases','Mark 43 skins','Mark 46 skins','Wearers','Workshop sets','Ship, budget']);
+inputs.getRange('B20:H23').values=scenarios.map(s => [s.name,s.common,s.mark43,s.mark46,s.wearers,s.work,a.shippingUsd[s.ship]]);
+inputs.getRange('C20:H23').format.fill=colorset.edit;
+inputs.getRange('B20:H23').format.rowHeight=20;
+fmt(inputs,'H20:H23',USD);
+
+header(inputs,'B26:E26',['Verified color mass, kg','Common','Mark 43','Mark 46']);
+inputs.getRange('B27:E31').values=colors.map(color => [
+  color,...groups.map(mark=>estimates.groupsByColor[color][mark].filamentGrams/1000),
+]);
+fmt(inputs,'C27:E31','0.000');
+header(inputs,'B33:E33',['Verified wearable totals','Common','Mark 43','Mark 46']);
+inputs.getRange('B34:E37').values=[
+  ['Print hours',...groups.map(k=>estimates.groups[k].printHours)],
+  ['Wearable pieces',...groups.map(k=>estimates.groups[k].partCount)],
+  ['Verified plates',...groups.map(k=>estimates.groups[k].plateCount)],
+  ['Slice warnings',0,0,0],
+];
+fmt(inputs,'C34:E34','#,##0.0');
+
+const ticketStart=40;
+const ticketEnd=ticketStart+estimates.testTickets.length-1;
+header(inputs,'B39:L39',['Test ticket','Color','Scope','Print copies','Parts / ticket','PETG g','Print hours','Consumed PETG $','Electricity $','Raw cost / ticket','Slice evidence']);
+inputs.getRange(`B${ticketStart}:H${ticketEnd}`).values=estimates.testTickets.map(t=>
+  [t.name,t.color,fitTest(t),t.copies,t.partCount,t.filamentGrams,t.estimatedSeconds/3600]);
+inputs.getRange(`L${ticketStart}:L${ticketEnd}`).values=estimates.testTickets.map(t=>[t.source]);
+inputs.getRange(`B${ticketStart}:L${ticketEnd}`).format.wrapText=true;
+inputs.getRange(`B${ticketStart}:L${ticketEnd}`).format.rowHeight=34;
+inputs.getRange(`E${ticketStart}:E${ticketEnd}`).format.fill=colorset.edit;
+fmt(inputs,`G${ticketStart}:H${ticketEnd}`,'0.00');
+fmt(inputs,`I${ticketStart}:K${ticketEnd}`,USD);
+
+header(inputs,'B46:E46',['Fit-derived counts by mark','Common','Mark 43','Mark 46']);
+const consumableData=['Common','43','46'].map(mark=>estimates.consumables.byMark[mark]);
+inputs.getRange('B47:E50').values=[
+  ['2 mm laces',...consumableData.map(x=>x.primary2mmPieces)],
+  ['1 mm registered stitches',...consumableData.map(x=>x.overlay1mmPieces)],
+  ['Cosmetic dot sets for overlays',...consumableData.map(x=>x.stitchFreeOverlayTabSets)],
+  ['Cosmetic dot sets for glove tabs',...consumableData.map(x=>x.digitTabSets)],
+];
+note(inputs,52,'H','Test ticket charges already flow through the common per-color PETG roll purchases and machine time. Each raw ticket cost is informational.',28);
+note(inputs,53,'H','Carry the fitted textile schedule to a supplier for a finished carrier quote. Keep private lengths and the separate standing/seated belt fitting in the local build packet.',33);
+inputs.freezePanes.freezeRows(5);
+
+const pricebook = new Map(catalog.lines.map(r=>[r.id,r]));
+const petg = pricebook.get('petg-roll');
+const rows = colors.map((color,i)=>({
+  id:color, type:'Filament', item:'Prusament PETG · '+colorVariants[i], scope:color,
+  qty:1, unit:'whole 1 kg roll', low:petg.low, budget:petg.budget, high:petg.high,
+  url:petg.urlsByColor[color], note:'Earlier US listing price and high-case retailer allowance. Whole rolls rounded per color.',
+}));
+function row(id, type, scope, qty, note) {
+  const item=pricebook.get(id);
+  return { ...item, type, scope, qty, item:item.name, note:note || item.evidence };
+}
+rows.push(
+  row('shirt','Wearable','Wearer',1,'Pull-on soft shell base layer. Official listing snapshot. Fit soft garment before ordering armor.'),
+  row('leggings','Wearable','Wearer',1,'Functional fly baseline. Confirm physical seated access before choosing size.'),
+  row('trainers','Wearable','Wearer',1,'Mesh lace-up trainer example. Choose the actual stable sole, closure materials and fit.'),
+  row('gloves','Wearable','Wearer',1,'Knit glove option. Verify finger tabs, palm pod, and touch through intended costume glove.'),
+  row('textile-kit','Wearable','Wearer',1,'Quote finished carrier, K4/K5 keepers, pads, red peels, stretch sleeves and hip textile. Allowance only.'),
+  row('soft-hip-belt','Wearable','Wearer',1,'Quote two finished 50 mm sections per wearer. Retain both adjustment tails for standing and seated fit.'),
+  row('carrier-cord','Wearable','Wearer',1,'Finished carrier, pull, and pose-control ties. Panel lacing is itemized separately.'),
+  { ...row('panel-lace-2mm','Wearable','Derived',1,'Prepared 2 mm ties from panel eyelet pairs. Allowance includes supplier cutting and finished ends.'), unit:'finished tie' },
+  { ...row('panel-stitch-1mm','Wearable','Derived',1,'Prepared 1 mm tie packs from registered stitches. Round total requirements once per shopping scenario.'), unit:'100-tie pack' },
+  row('soft-dots','Wearable','Derived',1,'Precut cosmetic mated dots for the eligible free trims and glove tabs. Round total once after group selection.'),
+  row('test-supplies','Wearable','Wearer',1,'Soft test patches and small expendable peel samples. Printed gauge material is in PETG rolls.'),
 );
-for (const [mark, scope] of [['Common','Common'],['43','Mark 43'],['46','Mark 46']]) {
-  const c = estimates.consumables?.byMark?.[mark] ?? { primary2mmPieces:0, overlay1mmPieces:0, softTabSets:0 };
-  if (c.primary2mmPieces > 0) bomRows.push(row('Primary panel lacing', `2 mm soft polyester lace, pre-cut 150–200 mm, ${scope}`, scope, c.primary2mmPieces, 'supplier-prepped piece', 0.29, 0.42, 0.60, sources.lace, 'Quantity is the aggregate details.eyeletPairs count. Base material is sourced at $0.25/ft in continuous 2 mm braided polyester; unit bands include a clearly marked supplier cutting/packaging allowance because an exact 150–200 mm cut SKU was not found. No end clips; confirm finished length on physical panel before ordering.'));
-  if (c.overlay1mmPieces > 0) bomRows.push(row('Overlay stitching', `1 mm soft polyester tie, pre-cut 100–150 mm, ${scope}`, scope, Math.ceil(c.overlay1mmPieces / 100), '100-piece supplier-prepped pack', 20, 35, 60, sources.thinTies, `Quantity is ROUNDUP(details.stitches.length / 100). Cord base source is $0.35/yd; unit band includes supplier cutting/packaging allowance for flexible 100–150 mm pieces, without metal or hard clip ends.`));
-  if (c.softTabSets > 0) bomRows.push(row('Overlay and digit soft tabs', `Pre-cut low-profile adhesive hook-and-loop dots, ${scope}`, scope, Math.ceil(c.softTabSets / 140), '140-set pack', 16, 20.32, 30, sources.softTabs, `Quantity is ROUNDUP(${c.softTabSets} required mated sets / 140 per pack): ${c.stitchFreeOverlayTabSets ?? 0} sets for stitch-free overlays and ${c.digitTabSets ?? 0} sets for digit/glove interfaces, three each. The separate general cosmetic-dot line was removed to avoid duplicate packs. These are supplemental cosmetic/positioning closures; do not use for load-bearing retention.`));
+for (const item of lighting.parts) {
+  rows.push({
+    id:item.id,type:'Lighting',item:item.name,scope:'Wearer',qty:item.purchases,
+    unit:item.perPurchase===2 ? 'two-pack' : 'piece',budget:item.pricePerPurchaseCents/100,
+    url:item.url,light:true,
+    note:item.retailerSku+' · '+item.installed+' installed per wearer. Full US price snapshot earlier on 2027-01-01; the later basket refresh was rate-limited.',
+  });
 }
+rows.push(
+  row('usb-meter','Lighting','Workshop',0,'Optional bench-only instrument; default purchased quantity zero. Borrow or use the meter you own.'),
+  row('headset','Jarvis','Wearer',1,'Manufacturer price snapshot. Listed sold out at review; validate a substitute and visor clearance.'),
+  row('hid-optional','Jarvis','Wearer',0,'Optional foreground PTT button. Default purchased quantity zero. Check actual availability and behavior.'),
+  row('finish-kit','Finish','Wearer',1,'Optional 1K paint, abrasives, masking, prep and PPE allowance. Swatch adhesion and entire finish stack before coating.'),
+  {id:'specialty-masks',type:'Finish',item:'Supplier-cut stencils and removable swap accents',scope:'Workshop',
+   qty:0,unit:'quote',low:0,budget:0,high:0,url:'https://www.orafol.com/en/americas/products/oramask-810-stencil-film',
+   note:'Dry stencil sample and removable accent quote. Default purchased quantity zero. Enter a supplier quote once tested.'},
+);
 
-const scenarioDefs = [
-  { key: 'mark43Alone', name: 'Mark 43 alone', mult: { common: 1, mark43: 1, mark46: 0, extras: 1 }, shipping: 'oneSuit' },
-  { key: 'mark46Alone', name: 'Mark 46 alone', mult: { common: 1, mark43: 0, mark46: 1, extras: 1 }, shipping: 'oneSuit' },
-  { key: 'sharedBaseBothPanels', name: 'One shared base + both panel sets', mult: { common: 1, mark43: 1, mark46: 1, extras: 1 }, shipping: 'sharedBaseBothPanels' },
-  { key: 'twoCompleteSets', name: 'Two complete sets: one Mark 43 + one Mark 46', mult: { common: 2, mark43: 1, mark46: 1, extras: 1 }, shipping: 'twoSuits' },
-];
-const colorPrice = assumptions.colorFilamentUsdPerRoll;
-const massForScenarioColor = (scenario, color) => {
-  const c = estimates.groupsByColor[color];
-  const m = scenario.mult;
-  return (m.common * c.common.filamentGrams + m.mark43 * c.mark43.filamentGrams + m.mark46 * c.mark46.filamentGrams + m.extras * c.extras.filamentGrams) / 1000;
-};
-const hoursForScenario = s => s.mult.common * groups.common.printHours + s.mult.mark43 * groups.mark43.printHours + s.mult.mark46 * groups.mark46.printHours + s.mult.extras * groups.extras.printHours;
-const kgForScenario = s => colors.reduce((n, color) => n + massForScenarioColor(s, color), 0);
-const rollsForScenario = s => Object.fromEntries(colors.map(color => [color, Math.ceil(massForScenarioColor(s, color) * (1 + assumptions.spareAllowanceRate) / assumptions.petgRollKg)]));
-
-const workbook = Workbook.create({ defaultFont: 'Aptos' });
-const summary = workbook.worksheets.add('Summary');
-const bom = workbook.worksheets.add('Detailed BOM');
-const sheet = workbook.worksheets.add('Assumptions');
-const palette = { navy: '#18324B', blue: '#DCEBFA', amber: '#FFF0C2', pale: '#EEF3F7', gray: '#5B6570', white: '#FFFFFF', red: '#A33138' };
 const start = 6;
-const last = start + bomRows.length - 1;
-const baseCols = ['L','M','N','O','P','Q','R','S','T','U','V','W'];
-const scenariosColumns = scenarioDefs.map((s, i) => ({ scenario: s, cols: baseCols.slice(i * 3, i * 3 + 3) }));
-const scopeMultipliers = (scope, scenario) => {
-  if (scope === 'Common') return scenario.mult.common;
-  if (scope === 'Mark 43') return scenario.mult.mark43;
-  if (scope === 'Mark 46') return scenario.mult.mark46;
-  if (scope === 'Wardrobe') return 1;
-  return 0;
-};
-
-// Assumptions sheet carries aggregate-only mass/time inputs and editable order/energy assumptions.
-sheet.showGridLines = false;
-sheet.getRange('B2').values = [['C1 print and purchase assumptions']];
-sheet.getRange('B2:F2').format.font = { bold: true, size: 20, color: palette.navy };
-sheet.getRange('B3').values = [['Yellow cells are editable. C1 grouped estimates are aggregate only; no private plate names or locations are included.']];
-sheet.getRange('B3:F3').merge();
-sheet.getRange('B3:F3').format.font = { italic: true, color: palette.gray };
-sheet.getRange('B5:D5').values = [['Input','Value','Basis']];
-sheet.getRange('B5:D5').format.fill = palette.navy;
-sheet.getRange('B5:D5').format.font = { bold: true, color: palette.white };
-const assumptionRows = [
-  ['Sales tax rate', assumptions.salesTaxRate, 'Placeholder; replace with actual delivery location rate.'],
-  ['Non-filament spare allowance', assumptions.spareAllowanceRate, 'Other material lines only. PETG spare mass is built into whole-roll rounding per color.'],
-  ['Contingency', assumptions.contingencyRate, 'Applied after purchased inputs, shipping and tax.'],
-  ['Shipping, one suit', assumptions.shippingUsd.oneSuit, 'Low/base/high use 60% / 100% / 170% of the allowance.'],
-  ['Shipping, shared base + both panels', assumptions.shippingUsd.sharedBaseBothPanels, 'One order allowance.'],
-  ['Shipping, two complete suits', assumptions.shippingUsd.twoSuits, 'One order allowance.'],
-  ['Printer average draw, kW', assumptions.printerAverageDrawKw, 'Planning estimate until measured at the wall.'],
-  ['Electricity price, $/kWh', assumptions.electricityUsdPerKwh, 'Editable local utility rate.'],
-  ['PETG roll mass, kg', assumptions.petgRollKg, 'Whole roll quantity calculated separately for each filament color.'],
-];
-sheet.getRange(`B6:D${5 + assumptionRows.length}`).values = assumptionRows;
-sheet.getRange(`C6:C${5 + assumptionRows.length}`).format.fill = palette.amber;
-sheet.getRange('C6:C6').format.numberFormat = '0.00%';
-sheet.getRange('C7:C8').format.numberFormat = '0.0%';
-sheet.getRange('C9:C11').format.numberFormat = '$#,##0.00';
-sheet.getRange('C12:C13').format.numberFormat = '0.00';
-sheet.getRange('C14').format.numberFormat = '0.00';
-sheet.getRange('B16:F16').values = [['Filament group','Common kg','Mark 43 kg','Mark 46 kg','Extras kg']];
-sheet.getRange('B16:F16').format.fill = palette.navy;
-sheet.getRange('B16:F16').format.font = { bold: true, color: palette.white };
-const massRows = colors.map(color => {
-  const c = estimates.groupsByColor[color];
-  return [color, c.common.filamentGrams / 1000, c.mark43.filamentGrams / 1000, c.mark46.filamentGrams / 1000, c.extras.filamentGrams / 1000];
-});
-sheet.getRange('B17:F21').values = massRows;
-sheet.getRange('C17:F21').format.fill = palette.amber;
-sheet.getRange('C17:F21').format.numberFormat = '0.000';
-sheet.getRange('B23:D23').values = [['Print group','Print hours','Plate count']];
-sheet.getRange('B23:D23').format.fill = palette.navy;
-sheet.getRange('B23:D23').format.font = { bold: true, color: palette.white };
-sheet.getRange('B24:D27').values = [
-  ['Common', groups.common.printHours, groups.common.plateCount],
-  ['Mark 43', groups.mark43.printHours, groups.mark43.plateCount],
-  ['Mark 46', groups.mark46.printHours, groups.mark46.plateCount],
-  ['Extras (count once)', groups.extras.printHours, groups.extras.plateCount],
-];
-sheet.getRange('C24:C27').format.fill = palette.amber;
-sheet.getRange('C24:C27').format.numberFormat = '#,##0.000';
-sheet.getRange('D:D').format.columnWidth = 40;
-sheet.getRange('B:B').format.columnWidth = 34;
-sheet.getRange('C:C').format.columnWidth = 18;
-sheet.getRange('E:F').format.columnWidth = 16;
-sheet.getRange('B6:D27').format.wrapText = true;
-sheet.getRange('B6:D14').format.rowHeight = 31;
-
-// Detailed BOM with four editable scenario subtotals; optional coating rows are separate.
-bom.showGridLines = false;
-bom.getRange('B2').values = [['Detailed bill of materials']];
-bom.getRange('B2:K2').format.font = { bold: true, size: 20, color: palette.navy };
-bom.getRange('B3').values = [['Edit quantities and unit-price bands. The five color rows use rounded whole-roll purchases per color and scenario. Gold and the spray system are optional finish inputs.']];
-bom.getRange('B3:K3').merge();
-bom.getRange('B3:K3').format.wrapText = true;
-bom.getRange('B3:K3').format.font = { italic: true, color: palette.gray, size: 10 };
-bom.getRange('A5:W5').values = [[
-  'Category','Item','Scope','Qty / suit','Unit','Low unit $','Budget unit $','High unit $','Vendor listing','Estimate basis / limitations','Cost type',
-  '43 low','43 budget','43 high','46 low','46 budget','46 high','Shared low','Shared budget','Shared high','Two low','Two budget','Two high'
-]];
-bom.getRange('A5:W5').format.fill = palette.navy;
-bom.getRange('A5:W5').format.font = { bold: true, color: palette.white, size: 9 };
-bom.getRange('A5:W5').format.wrapText = true;
-bom.getRange('A5:W5').format.rowHeight = 44;
-bom.getRange(`A${start}:K${last}`).values = bomRows.map(r => [r.category,r.item,r.scope,r.qty,r.unit,r.low,r.budget,r.high,r.url,r.note,r.kind]);
-bom.getRange(`I${start}:I${last}`).formulas = bomRows.map(r => r.url.startsWith('https://') ? `=HYPERLINK("${r.url}","Vendor page")` : `="${r.url.replaceAll('"','""')}"`);
-bom.getRange(`F${start}:H${last}`).format.fill = palette.amber;
-bom.getRange(`D${start}:D${last}`).format.fill = palette.amber;
-bom.getRange(`D${start}:H${last}`).format.numberFormat = '$#,##0.00;($#,##0.00);-';
-bom.getRange(`D${start}:D${last}`).format.numberFormat = '0.00';
-bom.getRange(`A${start}:W${last}`).format.wrapText = true;
-bom.getRange(`A${start}:W${last}`).format.verticalAlignment = 'center';
-for (let i=0;i<bomRows.length;i++) {
-  const r = start + i;
-  const noteLines = Math.ceil(bomRows[i].note.length / 76);
-  const itemLines = Math.ceil(bomRows[i].item.length / 34);
-  bom.getRange(`A${r}:W${r}`).format.rowHeight = Math.min(96, Math.max(39, 16 + 12 * Math.max(noteLines, itemLines)));
+const last = start + rows.length - 1;
+const markCols = ['C','D','E'];
+const ticketScopes = estimates.testTickets.map(t => t.scope==='wearer' ? 'F' : 'G');
+const mult = (scenario, letter) => `'Assumptions'!$${letter}$${20+scenario}`;
+function coloredMass(scope, ci) {
+  const noteRow = 27+ci;
+  const grouped = markCols.map(letter=>`${mult(scope,letter)}*'Assumptions'!$${letter}$${noteRow}`);
+  const tests = estimates.testTickets.flatMap((ticket,i) => ticket.color===colors[ci] ?
+    [`${mult(scope,ticketScopes[i])}*'Assumptions'!$E$${ticketStart+i}*'Assumptions'!$G$${ticketStart+i}/1000`] : []);
+  return 'SUM(' + [...grouped,...tests].join(',') + ')';
 }
-bom.getRange(`F${start}:W${last}`).format.numberFormat = '$#,##0.00;($#,##0.00);-';
-bom.getRange(`I${start}:I${last}`).format.font = { color: '#0563C1', underline: 'single', size: 9 };
-for (let i = 0; i < bomRows.length; i++) {
-  const r = start + i;
-  const item = bomRows[i];
-  const colorIndex = colors.indexOf(item.scope);
-  for (const { scenario, cols } of scenariosColumns) {
-    const [lowCol,budgetCol,highCol] = cols;
-    if (item.kind === 'Filament') {
-      const massRow = 17 + colorIndex;
-      const m = scenario.mult;
-      const expr = `(${m.common}*Assumptions!$C$${massRow}+${m.mark43}*Assumptions!$D$${massRow}+${m.mark46}*Assumptions!$E$${massRow}+${m.extras}*Assumptions!$F$${massRow})`;
-      const roll = `ROUNDUP(${expr}*(1+Assumptions!$C$7)/Assumptions!$C$14,0)`;
-      bom.getRange(`${lowCol}${r}:${highCol}${r}`).formulas = [[`=${roll}*F${r}*D${r}`,`=${roll}*G${r}*D${r}`,`=${roll}*H${r}*D${r}`]];
-    } else {
-      const multiplicity = scopeMultipliers(item.scope, scenario);
-      if (multiplicity === 0) bom.getRange(`${lowCol}${r}:${highCol}${r}`).values = [[0,0,0]];
-      else bom.getRange(`${lowCol}${r}:${highCol}${r}`).formulas = [[`=${multiplicity}*D${r}*F${r}`,`=${multiplicity}*D${r}*G${r}`,`=${multiplicity}*D${r}*H${r}`]];
-    }
+function machineHours(scope) {
+  const regular = markCols.map(letter=>`${mult(scope,letter)}*'Assumptions'!$${letter}$34`);
+  const tickets = estimates.testTickets.map((_,i)=>
+    `${mult(scope,ticketScopes[i])}*'Assumptions'!$E$${ticketStart+i}*'Assumptions'!$H$${ticketStart+i}`);
+  return 'SUM(' + [...regular,...tickets].join(',') + ')';
+}
+function qtyFor(item, scope, rownum) {
+  if (item.type==='Filament') {
+    return `ROUNDUP(${coloredMass(scope,colors.indexOf(item.scope))}*(1+${av('petg')})/${av('roll')},0)*$E${rownum}`;
+  }
+  if (item.scope==='Wearer' || item.scope==='Workshop') {
+    return `${mult(scope,item.scope==='Wearer'?'F':'G')}*$E${rownum}`;
+  }
+  const aggregate = lacingRow => markCols.map(letter=>`${mult(scope,letter)}*'Assumptions'!$${letter}$${lacingRow}`);
+  if (item.id==='panel-lace-2mm') return `SUM(${aggregate(47).join(',')})*$E${rownum}`;
+  if (item.id==='panel-stitch-1mm') return `ROUNDUP(SUM(${aggregate(48).join(',')})/100,0)*$E${rownum}`;
+  return `ROUNDUP(SUM(${[...aggregate(49),...aggregate(50)].join(',')})/140,0)*$E${rownum}`;
+}
+
+title(bom,'Costed bill of materials','Detailed BOM  /  Edit the highlighted quantities or prices. Rows are scaled to the four purchase cases.', 'L');
+widths(bom,{A:2,B:16,C:43,D:15,E:12,F:14,G:13,H:13,I:13,J:16,K:64,L:14});
+const qtyCols=['Y','Z','AA','AB'];
+const scopeNames=['Both marks','43 only','46 only','Two suits'];
+for (let i=12;i<28;i++) widths(bom,{[col(i)]:13});
+header(bom,'B5:AB5',['Group','Item','Scope','Qty factor','Order unit','Low / unit','Budget / unit','High / unit',
+                     'Price source','Basis and pre-order checks','Source status',
+                     ...scopeNames.flatMap(s=>[s+' low',s+' budget',s+' high']),
+                     ...scopeNames.map(s=>s+' qty')]);
+bom.getRange('B5:AB5').format.rowHeight=37;
+for (let i=0;i<rows.length;i++) {
+  const item=rows[i];
+  const r=start+i;
+  bom.getRange(`B${r}:L${r}`).values=[[item.type,item.item,item.scope,item.qty,item.unit,
+     item.low ?? null,item.budget,item.high ?? null,null,item.note,
+     item.light ? 'US snapshot' : item.type==='Filament' ? 'US snapshot' :
+       item.id==='specialty-masks' ? 'Quote needed' : item.id==='headset' ? 'Sold out at review' :
+       item.sourceStatus?.includes('allowance') ? 'Allowance' : 'Price snapshot']];
+  if (item.url?.startsWith('https://')) {
+    formula(bom,`J${r}`,`=HYPERLINK("${item.url}","Source")`);
+    bom.getRange(`J${r}`).format.font={name:'Aptos',size:10,color:colorset.source,underline:'single'};
+  } else assign(bom,`J${r}`,'Allowance');
+  if (item.light) {
+    formula(bom,`G${r}`,`=$H${r}*${av('lightLow')}`);
+    formula(bom,`I${r}`,`=$H${r}*${av('lightHigh')}`);
+    bom.getRange(`H${r}`).format.fill=colorset.edit;
+  } else bom.getRange(`G${r}:I${r}`).format.fill=colorset.edit;
+  bom.getRange(`E${r}`).format.fill=colorset.edit;
+  const noteLines=Math.ceil(item.note.length/68);
+  const itemLines=Math.ceil(item.item.length/35);
+  const lineHeight=Math.max(32, Math.min(76, 6+15*Math.max(noteLines,itemLines)));
+  bom.getRange(`B${r}:AB${r}`).format.rowHeight=lineHeight;
+  for (let j=0;j<scenarios.length;j++) {
+    formula(bom,qtyCols[j]+r,'='+qtyFor(item,j,r));
+    const first=12+j*3;
+    bom.getRange(`${col(first)}${r}:${col(first+2)}${r}`).formulas=[['G','H','I'].map(p=>`=$${qtyCols[j]}${r}*$${p}${r}`)];
   }
 }
+bom.getRange(`B${start}:AB${last}`).format.wrapText=true;
+bom.getRange(`B${start}:AB${last}`).format.verticalAlignment='center';
+fmt(bom,`G${start}:I${last}`,USD);
+fmt(bom,`M${start}:X${last}`,USD);
+fmt(bom,`Y${start}:AB${last}`,'#,##0');
 bom.freezePanes.freezeRows(5);
-const widths = {A:18,B:42,C:14,D:12,E:16,F:13,G:14,H:13,I:21,J:68,K:13,L:13,M:14,N:13,O:13,P:14,Q:13,R:14,S:15,T:14,U:13,V:14,W:13};
-for (const [col,w] of Object.entries(widths)) bom.getRange(`${col}:${col}`).format.columnWidth = w;
-
-// Summary uses separate print-only and sprayed-finish totals. Blue/yellow values remain spreadsheet inputs.
-summary.showGridLines = false;
-summary.getRange('B2').values = [['Mark 43 + Mark 46 | C1 printed-color budget']];
-summary.getRange('B2:R2').format.font = { bold: true, size: 21, color: palette.navy };
-summary.getRange('B3').values = [[`USD planning estimate | Price review ${estimates.updatedAt} | ${estimates.source.revision} verified color-grouped slice totals | MK3S+ / PETG`]];
-summary.getRange('B3:R3').merge();
-summary.getRange('B3:P3').format.font = { italic: true, color: palette.gray };
-summary.getRange('B5:R5').values = [['Scenario','Print-color low','Print-color budget','Print-color high','Fully sprayed low','Fully sprayed budget','Fully sprayed high','What is counted','PETG kg','Print hours','1 kg rolls','Red','Gold','Silver','Black','Translucent','Printer energy $']];
-summary.getRange('B5:R5').format.fill = palette.navy;
-summary.getRange('B5:R5').format.font = { bold: true, color: palette.white, size: 9 };
-summary.getRange('B5:R5').format.wrapText = true;
-summary.getRange('B5:R5').format.rowHeight = 40;
-summary.getRange('B6:B9').values = scenarioDefs.map(s => [s.name]);
-summary.getRange('I6:I9').values = [
-  ['One shared base, Mark 43 panels and both generic test kits'],
-  ['One shared base, Mark 46 panels and both generic test kits'],
-  ['One shared base, both panel sets and both generic test kits'],
-  ['Two common bases, one panel set each and test kits counted once'],
-];
-const allBOMRange = (col) => `'Detailed BOM'!$${col}$${start}:$${col}$${last}`;
-const kindRange = allBOMRange('K');
-const scenarioCols = ['L','M','N','O','P','Q','R','S','T','U','V','W'];
-const energyFormula = s => `${(hoursForScenario(s) * assumptions.printerAverageDrawKw * assumptions.electricityUsdPerKwh).toFixed(6)}`;
-for (let si=0; si<scenarioDefs.length; si++) {
-  const s = scenarioDefs[si];
-  const summaryRow = 6 + si;
-  const scenarioStart = si * 3;
-  const shipRow = s.shipping === 'oneSuit' ? 9 : (s.shipping === 'sharedBaseBothPanels' ? 10 : 11);
-  for (let priceBand=0; priceBand<3; priceBand++) {
-    const bomCol = scenarioCols[scenarioStart + priceBand];
-    const summaryCol = String.fromCharCode(67 + priceBand); // C:E
-    const fullSummaryCol = String.fromCharCode(70 + priceBand); // F:H
-    const baseRows = `SUMIF(${kindRange},"Base",${allBOMRange(bomCol)})`;
-    const filmRows = `SUMIF(${kindRange},"Filament",${allBOMRange(bomCol)})`;
-    const finishRows = `SUMIF(${kindRange},"Finish",${allBOMRange(bomCol)})`;
-    const shipMultiplier = priceBand === 0 ? '0.6' : (priceBand === 1 ? '1' : '1.7');
-    const ship = `Assumptions!$C$${shipRow}*${shipMultiplier}`;
-    const energy = energyFormula(s);
-    summary.getRange(`${summaryCol}${summaryRow}`).formulas = [[`=((${baseRows}*(1+Assumptions!$C$7)+${filmRows}+${ship})*(1+Assumptions!$C$6)*(1+Assumptions!$C$8)+${energy})`]];
-    summary.getRange(`${fullSummaryCol}${summaryRow}`).formulas = [[`=((${baseRows}*(1+Assumptions!$C$7)+${filmRows}+${finishRows}*(1+Assumptions!$C$7)+${ship})*(1+Assumptions!$C$6)*(1+Assumptions!$C$8)+${energy})`]];
-  }
-  summary.getRange(`J${summaryRow}`).formulas = [[`=${colors.map((color, ci) => {
-    const rowNum=17+ci, m=s.mult;
-    return `(${m.common}*Assumptions!$C$${rowNum}+${m.mark43}*Assumptions!$D$${rowNum}+${m.mark46}*Assumptions!$E$${rowNum}+${m.extras}*Assumptions!$F$${rowNum})`;
-  }).join('+')}`]];
-  summary.getRange(`K${summaryRow}`).values = [[hoursForScenario(s)]];
-  summary.getRange(`R${summaryRow}`).formulas = [[`=K${summaryRow}*Assumptions!$C$12*Assumptions!$C$13`]];
-  const rollCols = ['M','N','O','P','Q'];
-  for (let ci=0;ci<colors.length;ci++) {
-    const rowNum=17+ci, m=s.mult;
-    const expr = `(${m.common}*Assumptions!$C$${rowNum}+${m.mark43}*Assumptions!$D$${rowNum}+${m.mark46}*Assumptions!$E$${rowNum}+${m.extras}*Assumptions!$F$${rowNum})`;
-    summary.getRange(`${rollCols[ci]}${summaryRow}`).formulas = [[`=ROUNDUP(${expr}*(1+Assumptions!$C$7)/Assumptions!$C$14,0)`]];
-  }
-  summary.getRange(`L${summaryRow}`).formulas = [[`=SUM(M${summaryRow}:Q${summaryRow})`]];
+for (let i=0;i<estimates.testTickets.length;i++) {
+  const row=ticketStart+i;
+  const ci=colors.indexOf(estimates.testTickets[i].color);
+  formula(inputs,`I${row}`,`=G${row}/1000/'Assumptions'!$C$10*'Detailed BOM'!$H$${start+ci}`);
+  formula(inputs,`J${row}`,`=H${row}*${av('kw')}*${av('utility')}`);
+  formula(inputs,`K${row}`,`=SUM(I${row}:J${row})`);
 }
-summary.getRange('C6:H9').format.numberFormat = '$#,##0.00';
-summary.getRange('J6:J9').format.numberFormat = '0.000';
-summary.getRange('K6:K9').format.numberFormat = '#,##0.0';
-summary.getRange('L6:Q9').format.numberFormat = '0';
-summary.getRange('R6:R9').format.numberFormat = '$#,##0.00';
-summary.getRange('I6:I9').format.wrapText = true;
-summary.getRange('I6:I9').format.rowHeight = 34;
-summary.getRange('B12').values = [['Print-color totals are the no-spray baseline. Fully sprayed totals add the optional DIY single-component 1K finish stack, sanding and PPE. Metallic Pure Gold has no recommended clear coat; printed/sprayed PETG adhesion is not established, so use a full-process coupon gate. Roll totals are whole 1 kg purchases, rounded separately by color after the 10% filament allowance.']];
-summary.getRange('B12:R12').merge();
-summary.getRange('B12:R12').format.wrapText = true;
-summary.getRange('B12:R12').format.fill = palette.pale;
-summary.getRange('B12:R12').format.rowHeight = 58;
-summary.getRange('B14:F14').values = [['Input scope','Current model','Source / limitation','','']];
-summary.getRange('B14:F14').format.fill = palette.navy;
-summary.getRange('B14:F14').format.font = { bold: true, color: palette.white };
-summary.getRange('B15:F20').values = [
-  ['Printed materials', 'Five colors of 1.75 mm PETG', '', 'Prusament official US listings; all list 0.4 mm brass nozzle.', ''],
-  ['Electronics', '$173.88 plug-in kit per suit', '', 'electronics/tool-free.json; 3 branches; runtime/fit checks remain pending.', ''],
-  ['Garment fit', 'Front/rear-opening base layer + soft removable supports', '', 'Ready-made products and allowances; wearer fit remains to validate.', ''],
-  ['Optional Jarvis PTT', 'Set BOM quantity to 1 if selected', '', '8BitDo Micro supports keyboard mode, but current official listing was sold out.', ''],
-  ['Not included', 'Metal, sewing, soldering, stand, anchors or tools', '', 'Active scope is hand-assembled. Server/PC, labor and owned MK3S+ excluded.', ''],
-  ['Not safety-rated', 'Cosmetic / retention accessories only', '', 'No load rating or protective certification is claimed.', ''],
-];
-for (let rr=15;rr<=20;rr++) { summary.getRange(`C${rr}:D${rr}`).merge(); summary.getRange(`E${rr}:F${rr}`).merge(); }
-summary.getRange('B15:F20').format.wrapText = true;
-summary.getRange('B15:F20').format.rowHeight = 36;
-summary.getRange('B:B').format.columnWidth = 43;
-summary.getRange('C:H').format.columnWidth = 16;
-summary.getRange('H:H').format.columnWidth = 16;
-summary.getRange('I:I').format.columnWidth = 43;
-summary.getRange('J:L').format.columnWidth = 12;
-summary.getRange('M:Q').format.columnWidth = 11;
-summary.getRange('R:R').format.columnWidth = 16;
+
+title(summary,'Mark 43 + Mark 46 · C1 build budget',
+      (estimates.source.preview ? 'Budget rehearsal' : 'Verified plate snapshot') +
+      '  /  USD planning ranges  /  Price sources reviewed ' + catalog.reviewDate, 'K');
+widths(summary,{A:2,B:38,C:15,D:16,E:15,F:15,G:22,H:15,I:15,J:16,K:15});
+header(summary,'B5:K5',['Purchase case','Base low','Base budget','Base high','Add lighting','Add Jarvis','Add 1K finish',
+                       'All options low','All options budget','All options high']);
+header(summary,'B14:K14',['Print schedule','PETG kg','Hours','Whole rolls','Red','Gold','Silver','Black','Clear','Energy USD']);
+header(summary,'B23:E23',['With lighting + Jarvis','Low','Budget','High']);
+header(summary,'G23:J23',['Painted base','Low','Budget','High']);
+const lineTotals = (letter,type) =>
+  `SUMIF('Detailed BOM'!$B$${start}:$B$${last},"${type}",'Detailed BOM'!$${letter}$${start}:$${letter}$${last})`;
+const uplift = `(1+${av('tax')})*(1+${av('contingency')})`;
+const partsReserve = `(1+${av('spare')})`;
+for (let i=0;i<scenarios.length;i++) {
+  const s=scenarios[i], result=6+i, print=15+i, audio=24+i;
+  assign(summary,`B${result}`,s.name);
+  assign(summary,`B${print}`,s.name);
+  assign(summary,`B${audio}`,s.name);
+  assign(summary,`G${audio}`,[ 'Both marks', 'Mark 43', 'Mark 46', 'Two suits' ][i]);
+  const shipWeights=[av('shipLow'),'1',av('shipHigh')];
+  for (let b=0;b<levels.length;b++) {
+    const letter=col(12+i*3+b);
+    const base=col(2+b);
+    const equipped=col(8+b);
+    formula(summary,base+result,`=(${lineTotals(letter,'Wearable')}*${partsReserve}+${lineTotals(letter,'Filament')}+${mult(i,'H')}*${shipWeights[b]})*${uplift}+K${print}`);
+    const power=lineTotals(letter,'Lighting');
+    const audioItems=lineTotals(letter,'Jarvis');
+    const finish=lineTotals(letter,'Finish');
+    const loaded=amount=>`=${amount}*${partsReserve}*${uplift}`;
+    if (b===1) {
+      formula(summary,'F'+result,loaded(power));
+      formula(summary,'G'+result,loaded(audioItems));
+      formula(summary,'H'+result,loaded(finish));
+    }
+    formula(summary,base+audio,`=${base}${result}+(${power}+${audioItems})*${partsReserve}*${uplift}`);
+    formula(summary,equipped+result,`=${base}${audio}+${finish}*${partsReserve}*${uplift}`);
+    formula(summary,col(7+b)+audio,`=${base}${result}+${finish}*${partsReserve}*${uplift}`);
+  }
+  formula(summary,'C'+print,'='+colors.map((_,k)=>coloredMass(i,k)).join('+'));
+  formula(summary,'D'+print,'='+machineHours(i));
+  for (let k=0;k<colors.length;k++) {
+    formula(summary,col(5+k)+print,`=ROUNDUP(${coloredMass(i,k)}*(1+${av('petg')})/${av('roll')},0)`);
+  }
+  formula(summary,'E'+print,`=SUM(F${print}:J${print})`);
+  formula(summary,'K'+print,`=D${print}*${av('kw')}*${av('utility')}`);
+}
+emphasizes(summary,'B6:K6');
+emphasizes(summary,'B15:K15');
+emphasizes(summary,'B24:E24');
+emphasizes(summary,'G24:J24');
+summary.getRange('B6:K9').format.rowHeight=23;
+summary.getRange('B15:K18').format.rowHeight=22;
+summary.getRange('B24:E27').format.rowHeight=22;
+fmt(summary,'C6:K9',USD);
+fmt(summary,'C15:C18','0.000');
+fmt(summary,'D15:D18','#,##0.0');
+fmt(summary,'E15:J18','0');
+fmt(summary,'K15:K18',USD);
+fmt(summary,'C24:E27',USD);
+fmt(summary,'H24:J27',USD);
+note(summary,11,'K','Base includes wearable goods, standard printed tests and printer energy. The three add-on columns show budget-band loaded increments. All options combines the base, lighting, Jarvis and optional 1K finish.',34);
+assign(summary,'B12','Stock lighting parts per wearer');
+const firstKit = start + rows.findIndex(r=>r.light);
+const lastKit = firstKit + lighting.parts.length - 1;
+formula(summary,'C12',`=SUMPRODUCT('Detailed BOM'!$E$${firstKit}:$E$${lastKit},'Detailed BOM'!$H$${firstKit}:$H$${lastKit})`);
+fmt(summary,'C12',USD);
+summary.getRange('D12:K12').merge();
+assign(summary,'D12','Six purchase lines, seven factory leads. The parts subtotal uses the last complete retailer snapshot before order allowances.');
+summary.getRange('D12:K12').format.wrapText=true;
+summary.getRange('B12:K12').format.rowHeight=29;
+summary.getRange('B12:C12').format.font.bold=true;
+summary.getRange('C12').format.horizontalAlignment='center';
+note(summary,20,'K','One shared wearer buys the common base once. Standalone sets each require a common base and a hand-fit test kit. The engraving, coating and inert connector gauges are shared workshop checks.',33);
+note(summary,29,'K','Light and sound remain optional. Supplier stock and fitted release, plug access, battery runtime, heat and cable flex still need checking. Fit-derived textile cut lengths remain in the local build packet.',33);
+note(summary,30,'K','The price snapshot uses a rate and shipping allowance, not a checkout quote. Print hours are cumulative machine time. A finishing coupon still needs to pass on the chosen PETG.',31);
 summary.freezePanes.freezeRows(5);
-for (const ws of [summary,bom,sheet]) { ws.getUsedRange().format.font.name = 'Aptos'; ws.getUsedRange().format.verticalAlignment = 'center'; }
-workbook.recalculate();
-await fs.mkdir(outputDir,{recursive:true});
-const xlsx = await SpreadsheetFile.exportXlsx(workbook);
-await xlsx.save(outputFile);
-
-// Reopen saved workbook and verify formula outputs before the estimate JSON is updated.
-const { FileBlob } = await import('@oai/artifact-tool');
-const reopened = await SpreadsheetFile.importXlsx(await FileBlob.load(outputFile));
-const errors = await reopened.inspect({ kind:'match', searchTerm:'#REF!|#DIV/0!|#VALUE!|#NAME\\?|#N/A|#NUM!|#NULL!', options:{useRegex:true,maxResults:100}, summary:'budget formula error scan' });
-if (!errors.ndjson.includes('0 entries')) throw new Error(`Formula scan failed: ${errors.ndjson.slice(0,500)}`);
-const summarySheet = reopened.worksheets.getItem('Summary');
-const summaryValues = summarySheet.getRange('B6:R9').values;
-for (let i=0;i<summaryValues.length;i++) {
-  const r=summaryValues[i];
-  if (!(Number(r[1]) > 0 && Number(r[2]) >= Number(r[1]) && Number(r[3]) >= Number(r[2]))) throw new Error(`Invalid print-only band in saved workbook row ${i+6}: ${JSON.stringify(r.slice(0,4))}`);
-  if (!(Number(r[4]) >= Number(r[1]) && Number(r[5]) >= Number(r[2]) && Number(r[6]) >= Number(r[3]))) throw new Error(`Invalid finished band in saved workbook row ${i+6}: ${JSON.stringify(r.slice(1,7))}`);
+for (const s of [summary,bom,inputs]) {
+  s.getUsedRange().format.font.name='Aptos';
+  s.getUsedRange().format.verticalAlignment='center';
 }
-// Verify input quantity is live in the saved file, then restore in memory only.
-const detailSheet = reopened.worksheets.getItem('Detailed BOM');
-const sensitivityRow = start + bomRows.findIndex(r => r.kind === 'Base' && r.qty > 0 && r.scope === 'Common');
-const savedQty = detailSheet.getRange(`D${sensitivityRow}`).values[0][0];
-const savedBudget = summarySheet.getRange('C6').values[0][0];
-detailSheet.getRange(`D${sensitivityRow}`).values = [[Number(savedQty) + 1]];
-reopened.recalculate();
-const changedBudget = summarySheet.getRange('C6').values[0][0];
-console.log(JSON.stringify({ sensitivityRow, savedQty, changedQty: detailSheet.getRange(`D${sensitivityRow}`).values[0][0], detailFormula: detailSheet.getRange(`L${sensitivityRow}`).formulas[0][0], detailValue: detailSheet.getRange(`L${sensitivityRow}`).values[0][0], savedBudget, changedBudget }));
-detailSheet.getRange(`D${sensitivityRow}`).values = [[savedQty]];
-reopened.recalculate();
-if (!(changedBudget > savedBudget)) throw new Error(`Editable quantity sensitivity failed: ${savedBudget} -> ${changedBudget}`);
+wb.recalculate();
+await fs.mkdir(outputDir,{recursive:true});
+await fs.mkdir(previewDir,{recursive:true});
+const outputFile=path.join(outputDir,'Mark 43 and 46 Suit Budget.xlsx');
+const xlsx=await SpreadsheetFile.exportXlsx(wb);
+await fs.mkdir(scratch,{recursive:true});
+const workbookStage = path.join(await fs.mkdtemp(path.join(scratch,'workbook-')), 'verified-budget.xlsx');
+await xlsx.save(workbookStage);
 
-const scenarioOutput = {};
-for (let i=0;i<scenarioDefs.length;i++) {
-  const s = scenarioDefs[i];
-  const r = summaryValues[i];
-  const rolls = Object.fromEntries(colors.map((c,ci)=>[c,Number(r[11+ci])]));
-  scenarioOutput[s.key] = {
-    printColor: { lowUsd:Number(r[1]), budgetUsd:Number(r[2]), highUsd:Number(r[3]) },
-    fullyFinished: { lowUsd:Number(r[4]), budgetUsd:Number(r[5]), highUsd:Number(r[6]) },
-    filamentKg: Number(r[8]), printHours: Number(r[9]), rollsByColor: rolls,
-    petgRolls: Object.values(rolls).reduce((a,b)=>a+b,0), printedEnergyUsd:Number(r[16]), includesGenericTestsOnce:true,
+const reopened=await SpreadsheetFile.importXlsx(await FileBlob.load(workbookStage));
+const verify = await reopened.inspect({
+  kind:'match',searchTerm:'#REF!|#DIV/0!|#VALUE!|#NAME\\?|#N/A|#NUM!|#NULL!',
+  options:{useRegex:true,maxResults:32},summary:'Saved formula error audit',
+});
+if (!verify.ndjson.includes('0 entries')) throw new Error('Saved workbook contains an invalid formula result: ' + verify.ndjson.slice(0,320));
+const actualSummary=reopened.worksheets.getItem('Summary');
+const actualBom=reopened.worksheets.getItem('Detailed BOM');
+const actualInputs=reopened.worksheets.getItem('Assumptions');
+const saved=actualSummary.getRange('C6:K9').values;
+const print=actualSummary.getRange('C15:K18').values;
+const equipped=actualSummary.getRange('C24:E27').values;
+const painted=actualSummary.getRange('H24:J27').values;
+const usd = (v,digits) => Number(Number(v).toFixed(digits));
+const costBand = (r,startIndex=0) => Object.fromEntries(levels.map((band,i)=>[band+'Usd',usd(r[startIndex+i],2)]));
+for (const [i,row] of saved.entries()) {
+  if (!(Number(row[0])>0 && row[1]>=row[0] && row[2]>=row[1] && row[7]>=row[6] && row[8]>=row[7] &&
+      row[7]>=row[1] && Math.abs(row[1]+row[3]+row[4]+row[5]-row[7])<0.00001 && Number(print[i][2])>0)) {
+    throw new Error('Saved market bands or add-ons failed reconciliation.');
+  }
+}
+function value(sheet,cell) {
+  return Number(sheet.getRange(cell).values[0][0]);
+}
+function sensitivity(sheet,cell,replacement,target,expected) {
+  const original=value(sheet,cell);
+  const before=value(actualSummary,target);
+  assign(sheet,cell,replacement(original));
+  reopened.recalculate();
+  const after=value(actualSummary,target);
+  if (!expected(before,after)) throw new Error('Saved input does not update '+target+' as expected.');
+  assign(sheet,cell,original);
+  reopened.recalculate();
+  if (Math.abs(value(actualSummary,target)-before)>0.00001) throw new Error('Workbook sensitivity did not restore '+target);
+}
+const firstLight=start+rows.findIndex(r=>r.light);
+sensitivity(actualBom,`H${firstLight}`,n=>n+1,'F6',(before,after)=>after>before);
+sensitivity(actualBom,`H${firstLight}`,n=>n+1,'D6',(before,after)=>before===after);
+sensitivity(actualInputs,'C12',n=>n*2,'K15',(before,after)=>Math.abs(after-2*before)<0.00001);
+sensitivity(actualInputs,'E40',()=>0,'C18',(before,after)=>before-after>0.001);
+sensitivity(actualInputs,'C20',n=>n+1,'D6',(before,after)=>after>before);
+const firstWearable=start+rows.findIndex(r=>r.id==='shirt');
+sensitivity(actualBom,`E${firstWearable}`,n=>n+1,'D6',(before,after)=>
+  Math.abs(after-before-pricebook.get('shirt').budget*(1+a.nonFilamentSpareRate)*(1+a.salesTaxRate)*(1+a.contingencyRate))<.01);
+if (Math.abs(value(actualSummary,'C12')-srcLight/100)>.001) throw new Error('Saved six-line lighting subtotal changed.');
+
+const results = {};
+for (const [i,s] of scenarios.entries()) {
+  const p=print[i], b=saved[i];
+  results[s.key]={
+    printColor:costBand(b), equippedPrintColor:costBand(equipped[i]), paintedBase:costBand(painted[i]), fullyFinished:costBand(b,6),
+    optionalBudgetUsd:{lighting:usd(b[3],2),jarvis:usd(b[4],2),finish:usd(b[5],2)},
+    filamentKg:usd(p[0],5), printHours:usd(p[1],5), petgRolls:Number(p[2]),
+    rollsByColor:Object.fromEntries(colors.map((color,k)=>[color,Number(p[k+3])])),
+    printedEnergyUsd:usd(p[8],2), wearerCopies:s.wearers,
   };
 }
-estimates.scenarios = scenarioOutput;
-estimates.budgetMethod = {
-  printColorOnly: 'raw PETG masses by color, 10% spare per color, rounded to whole 1 kg rolls',
-  fullyFinished: 'print-color baseline plus optional DIY 1K supplies and PPE',
-  nonFilamentSpareAllowanceRate: assumptions.spareAllowanceRate,
-  salesTaxRate: assumptions.salesTaxRate,
-  contingencyRate: assumptions.contingencyRate,
-  sourceDetailExcluded: true,
+estimates.scenarios=results;
+estimates.assumptions={
+  ...a, spareAllowanceRate:a.petgWasteRate, printerAverageDrawKw:a.printAverageKw,
+  colorFilamentUsdPerRoll:Object.fromEntries(levels.map(band=>[band,Object.fromEntries(colors.map(c=>[c,petg[band]]))])),
 };
-await fs.writeFile(estimatesFile,`${JSON.stringify(estimates,null,2)}\n`,'utf8');
-const previewDir = process.env.BUDGET_PREVIEW_DIR || outputDir;
-await fs.mkdir(previewDir,{recursive:true});
-for (const [sheetName,range,fileName,scale] of [
-  ['Summary','B2:R20','summary.png',1],
-  ['Assumptions','B2:F27','assumptions.png',1],
-  ['Detailed BOM','A5:K25','bom-top.png',0.8],
-  ['Detailed BOM',`A${Math.max(26,start+20)}:K${last}`,'bom-bottom.png',0.8],
-]) {
-  const image=await reopened.render({sheetName,range,scale,format:'png'});
-  await fs.writeFile(path.join(previewDir,fileName),new Uint8Array(await image.arrayBuffer()));
+estimates.budgetMethod={
+  printColorOnly:'Wearables, rolled PETG, shared or wearer-scoped test stock, electricity and estimated order charges.',
+  equippedPrintColor:'Print-color baseline plus lighting and Jarvis add-ons.',
+  paintedBase:'Print-color baseline plus the optional single-component finishing supplies.',
+  fullyFinished:'Equipped print-color plus optional single-component finishing supplies.',
+  nonFilamentSpareAllowanceRate:a.nonFilamentSpareRate, salesTaxRate:a.salesTaxRate, contingencyRate:a.contingencyRate,
+  sourceDetailExcluded:true,
+};
+await fs.writeFile(estimatesFile,JSON.stringify(estimates,null,2)+'\n','utf8');
+const lines=[
+  '# C1 budget readback','',
+  (estimates.source.preview ? 'Preview using the current aggregate rehearsal.' : 'Verified aggregate plate snapshot.'),
+  '', '| Case | Wearable base | With light/audio | Painted base | All options | PETG kg | Print hours | Rolls |',
+  '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+];
+const money=n=>'$'+Math.round(n).toLocaleString('en-US');
+for (const scenario of scenarios) {
+  const s=results[scenario.key];
+  lines.push(`| ${scenario.name} | ${money(s.printColor.budgetUsd)} | ${money(s.equippedPrintColor.budgetUsd)} | ${money(s.paintedBase.budgetUsd)} | ${money(s.fullyFinished.budgetUsd)} | ${s.filamentKg.toFixed(3)} | ${s.printHours.toFixed(1)} | ${s.petgRolls} |`);
 }
-const inspected = await reopened.inspect({kind:'table',sheetId:'Summary',range:'B5:R9',include:'values,formulas',tableMaxRows:8,tableMaxCols:17,maxChars:6000});
-console.log(inspected.ndjson);
-console.log(JSON.stringify({ outputFile, scenarioOutput, quantitySensitivity:{savedBudget,changedBudget},formulaErrors:0 },null,2));
+await fs.writeFile(path.join(previewDir,'Readback.md'),lines.join('\n')+'\n','utf8');
+for (const [sheetName,range,name,scale] of [
+  ['Summary','B2:K30','summary.png',1],
+  ['Detailed BOM',`B2:L${Math.min(21,last)}`,'bom-top.png',0.87],
+  ['Detailed BOM',`B22:L${last}`,'bom-bottom.png',0.87],
+  ['Assumptions','B2:L53','assumptions.png',0.83],
+]) {
+  const render=await reopened.render({sheetName,range,scale,format:'png'});
+  await fs.writeFile(path.join(previewDir,name),new Uint8Array(await render.arrayBuffer()));
+}
+await fs.copyFile(workbookStage,outputFile);
+console.log(JSON.stringify({outputFile,scenarios:results,formulaErrors:0,editableChecksPassed:6},null,2));

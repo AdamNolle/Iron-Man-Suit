@@ -79,7 +79,25 @@ def display_trial(reg):
     report=[]
 
     def test(name, movers, fixed, direction):
-        travel=np.linspace(0.,35.,71)
+        from helmet_entry import shell
+        # Check the entire straight withdrawal, including the part of the path
+        # beyond the local attachment. Require separation by a plane at the end.
+        axis=np.array([0.,float(direction),0.])
+        cloud=trimesh.util.concatenate([p.mesh for p in movers])
+        far=max(float(np.max(p.mesh.vertices@axis)) for p in fixed)
+        first=float(np.min(cloud.vertices@axis))
+        reach=max(35,math.ceil(far-first+8.))
+        travel=np.linspace(0.,reach,2*reach+1)
+        tree=trimesh.collision.CollisionManager()
+        for p in fixed:
+            tree.add_object(p.id,p.mesh)
+        sweep=shell(cloud,axis*reach)
+        hit,keys=tree.in_collision_single(sweep,return_names=True)
+        if hit:
+            raise ValueError(f"{name} contacts {sorted(keys)} between endpoints")
+        full_gap,part=tree.min_distance_single(sweep,return_name=True)
+        if full_gap<.28:
+            raise ValueError(f"{name} narrows at {part}, {full_gap:.3f} mm")
         gap=3.
         closest=None
         for distance in travel:
@@ -99,7 +117,9 @@ def display_trial(reg):
                         closest=(a.id,b.id,round(float(distance),2))
                     if d<.28:
                         raise ValueError(f"{name} binds at {closest}, {d:.3f} mm")
-        report.append(dict(test=name,samples=len(travel),directionY=direction,travelMm=35,
+        report.append(dict(test=name,samples=len(travel),directionY=direction,travelMm=reach,
+                           endSeparationMm=round(first+reach-far,3),continuousGapMm=round(float(full_gap),3),
+                           continuousClosest=part,
                            minGapMm=round(gap,3),nearest=closest))
 
     for side in ("L","R"):

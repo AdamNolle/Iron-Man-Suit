@@ -1,0 +1,18 @@
+{
+  "gcodeBoundsMm": [
+    [
+      55.911,
+      50.411,
+      0.2
+    ],
+    [
+      194.089,
+      159.589,
+      52.4
+    ]
+  ],
+  "estimatedSeconds": 13578,
+  "filamentGrams": 42.71,
+  "verifiedPartCount": 6,
+  "warnings": []
+}

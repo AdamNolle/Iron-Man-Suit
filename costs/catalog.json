@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 2,
+  "reviewDate": "2027-01-01",
+  "currency": "USD",
+  "assumptions": {
+    "salesTaxRate": 0.0825,
+    "nonFilamentSpareRate": 0.1,
+    "contingencyRate": 0.15,
+    "printAverageKw": 0.1,
+    "electricityUsdPerKwh": 0.18,
+    "shippingUsd": {
+      "single": 35,
+      "sharedSkins": 50,
+      "twoSets": 65
+    },
+    "petgRollKg": 1,
+    "petgWasteRate": 0.1,
+    "petgUsdPerRoll": {
+      "low": 25.49,
+      "budget": 25.49,
+      "high": 32.29
+    }
+  },
+  "lines": [
+    {
+      "id": "petg-roll",
+      "name": "1 kg 1.75 mm PETG by printed color group",
+      "scope": "derived per color and scenario",
+      "unit": "whole roll",
+      "low": 25.49,
+      "budget": 25.49,
+      "high": 32.29,
+      "sourceStatus": "observed retail snapshots",
+      "url": "https://www.prusa3d.com/product/prusament-petg-carmine-red-1kg/?country=US&currency=usd",
+      "urlsByColor": {
+        "Red": "https://www.prusa3d.com/product/prusament-petg-carmine-red-1kg/?country=US&currency=usd",
+        "Gold": "https://www.prusa3d.com/product/prusament-petg-yellow-gold-1kg/?country=US&currency=usd",
+        "Silver": "https://www.prusa3d.com/product/prusament-petg-urban-grey-1kg/?country=US&currency=usd",
+        "Black": "https://www.prusa3d.com/product/prusament-petg-jet-black-1kg/?country=US&currency=usd",
+        "Translucent": "https://www.prusa3d.com/en/product/prusament-petg-clear-1kg/"
+      },
+      "evidence": "Prusament PETG US listing snapshot $25.49; high case uses a $32.29 Printed Solid listing snapshot as a conservative all-color proxy. Per-color roll quantities are computed from current plate grams plus 10% spool allowance. All groups remain 1.75 mm PETG."
+    },
+    {
+      "id": "shirt",
+      "name": "Under Armour HeatGear men's pull-on long sleeve base layer",
+      "scope": "per wearer",
+      "unit": "top",
+      "low": 30,
+      "budget": 40,
+      "high": 55,
+      "sourceStatus": "retail listing; variant/size check at purchase",
+      "url": "https://www.underarmour.com/en-us/p/heatgear_mens_compression_long_sleeve/1361524.html",
+      "evidence": "Manufacturer page listed $40 on 2027-01-01 and describes a pull-on, long-sleeve polyester/elastane baselayer. No garment buckle or hard closure. Low/high are range allowances."
+    },
+    {
+      "id": "leggings",
+      "name": "32 Degrees men's lightweight baselayer leggings, functional fly",
+      "scope": "per wearer",
+      "unit": "pair",
+      "low": 6,
+      "budget": 6.99,
+      "high": 12,
+      "sourceStatus": "retail listing; current 2 for $12 offer observed",
+      "url": "https://www.32degrees.com/products/mens-lightweight-baselayer-legging",
+      "evidence": "Product listing identifies a functional fly and 2 for $12 offer; $6.99 single item displayed at review."
+    },
+    {
+      "id": "trainers",
+      "name": "RBX Active mesh lace-up trainers",
+      "scope": "per wearer",
+      "unit": "pair",
+      "low": 25,
+      "budget": 30.99,
+      "high": 55,
+      "sourceStatus": "retail listing; actual size and sole fit required",
+      "url": "https://www.walmart.com/ip/RBX-Active-Men-s-Sneaker-Air-Mesh-Lightweight-Training-Shoe/5045972695",
+      "evidence": "Walmart listing example $30.99, in stock at review; product page describes mesh upper, lace closure and rubber outsole."
+    },
+    {
+      "id": "gloves",
+      "name": "Soft stretch knit touchscreen gloves",
+      "scope": "per wearer",
+      "unit": "pair",
+      "low": 4.98,
+      "budget": 10,
+      "high": 24,
+      "sourceStatus": "retail listing; actual hand/printed finger fit required",
+      "url": "https://www.walmart.com/ip/George-Men-s-Stretch-Knit-Touch-Tech-Gloves-Black/20187417793",
+      "evidence": "Walmart listing $4.98 in stock at review; 97% polyester/3% spandex, pull-on stretch knit. Test printed finger keepers and palm module over actual glove."
+    },
+    {
+      "id": "textile-kit",
+      "name": "Finished no-buckle torso carrier, keepers and peel closures",
+      "scope": "per wearer",
+      "unit": "prefinished support set",
+      "low": 55,
+      "budget": 125,
+      "high": 300,
+      "sourceStatus": "planning allowance; exact custom cut/finished quote required",
+      "url": "https://www.hookandloop.com/converting/custom-straps",
+      "evidence": "Finished no-buckle C1 carrier, K4/K5 keepers, 12/25 mm red peels, fabric guards and shaped body layers. Include the stretch elbow sleeves and hip textile yoke when requesting the custom textile quote. The allowance is not a vendor quote."
+    },
+    {
+      "id": "soft-hip-belt",
+      "name": "Two-section 50 mm adjustable soft hip belt",
+      "scope": "per wearer",
+      "unit": "two-piece prefinished belt set",
+      "low": 15,
+      "budget": 35,
+      "high": 70,
+      "sourceStatus": "planning allowance; fit-length and finished custom quote required",
+      "url": "https://www.hookandloop.com/converting/custom-straps",
+      "evidence": "Two prefinished 50 mm soft belt sections per wearer. Quote the finished pair after standing and seated adjustments with both overlap tails reserved. Budget independently of the fixed textile carrier."
+    },
+    {
+      "id": "carrier-cord",
+      "name": "Prefinished 2 mm carrier ties, OPEN/CLOSE cords and smooth guide sleeves",
+      "scope": "per wearer",
+      "unit": "finished carrier cord set",
+      "low": 10,
+      "budget": 22,
+      "high": 50,
+      "sourceStatus": "planning allowance; supplier preparation quote required",
+      "url": "https://beadworld.com/red-2mm-braided-polyester-cord-sold-by-the-foot/",
+      "evidence": "Prepared carrier, pull and pose-control ties. Panel eyelet/stitch laces use separate counts and are charged once."
+    },
+    {
+      "id": "panel-lace-2mm",
+      "name": "2 mm pre-cut soft panel lacing",
+      "scope": "derived from Common and selected variant eyelet pairs",
+      "unit": "supplier-prepared tie",
+      "low": 0.29,
+      "budget": 0.42,
+      "high": 0.6,
+      "sourceStatus": "continuous cord retail source plus explicit pre-cutting allowance",
+      "url": "https://beadworld.com/red-2mm-braided-polyester-cord-sold-by-the-foot/",
+      "evidence": "Counts come from manifest details.eyeletPairs joined to verified C1 plate part IDs; no finished 150-200 mm SKU was found. Each tie is a soft length without a hard clip."
+    },
+    {
+      "id": "panel-stitch-1mm",
+      "name": "1 mm pre-cut soft registered overlay ties",
+      "scope": "derived from Common and selected variant stitches",
+      "unit": "100-piece supplier-prepared pack",
+      "low": 20,
+      "budget": 35,
+      "high": 60,
+      "sourceStatus": "continuous cord retail source plus explicit pre-cutting allowance",
+      "url": "https://fancysangerman.com/products/korean-polyester-cord-1mm-black-per-yard",
+      "evidence": "Counts come from manifest details.stitches.length. Pack quantity rounds up by 100; finished soft lengths and ends are quote/allowance, not a verified stock pack."
+    },
+    {
+      "id": "soft-dots",
+      "name": "Low-profile pre-cut mated hook-and-loop cosmetic tabs",
+      "scope": "derived from stitch-free overlays and printed digits",
+      "unit": "140-mated-set pack",
+      "low": 16,
+      "budget": 20.32,
+      "high": 30,
+      "sourceStatus": "retailer listing price snapshot; cosmetic retention only",
+      "url": "https://www.amazon.com/VELCRO-Brand-Adhesive-Classroom-Organization/dp/B0D4VVG1X3",
+      "evidence": "Three mated sets per eligible stitch-free overlay or digit part. Not a structural/support closure. No separate dot line is added."
+    },
+    {
+      "id": "test-supplies",
+      "name": "Soft fit, peel and wear-test sample consumables",
+      "scope": "per fitting/person; no tools",
+      "unit": "test pack",
+      "low": 8,
+      "budget": 18,
+      "high": 35,
+      "sourceStatus": "planning allowance",
+      "url": "",
+      "evidence": "Small replacement textile scraps, soft peel coupons and spare comfort patches for repeated bench and gloved wear checks. Printed fit kit and finish coupon plate mass/time are calculated separately as Generic plate groups."
+    },
+    {
+      "id": "usb-meter",
+      "name": "Reusable USB-A inline power/current meter for bench acceptance",
+      "scope": "one shared bench instrument",
+      "unit": "meter",
+      "low": 28.99,
+      "budget": 34.99,
+      "high": 42.99,
+      "sourceStatus": "retail listing; not a costume component",
+      "url": "https://www.amazon.com/Voltmeter-Multimeter-Charging-Protocol-Capacity/dp/B08QMWFQ2H",
+      "evidence": "Optional bench-only example. Baseline assumes an owned or borrowed meter."
+    },
+    {
+      "id": "lmb-kit",
+      "name": "Light My Bricks 2.0 three-branch plug-in kit",
+      "scope": "per wearer/suit",
+      "unit": "ordered kit",
+      "low": 156.49,
+      "budget": 173.88,
+      "high": 226.04,
+      "sourceStatus": "Manufacturer six-line price snapshot; current basket stock recheck blocked",
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-usb-power-bank-3350-mah",
+      "evidence": "Seven factory leads in three independent branches. Parts subtotal at the last complete US check was $173.88. The later stock refresh was rate-limited. Physical fit, runtime and release rehearsal remain pending."
+    },
+    {
+      "id": "headset",
+      "name": "Shokz OpenComm2 UC 2025 open-ear headset with boom mic",
+      "scope": "per wearer",
+      "unit": "headset",
+      "low": 130,
+      "budget": 199.95,
+      "high": 230,
+      "sourceStatus": "Optional manufacturer listing snapshot; sold out at review",
+      "url": "https://shokz.com/products/opencomm2uc-2025-upgrade",
+      "evidence": "Manufacturer page lists $199.95, DSP noise-canceling swivel boom mic, USB-A wireless adapter and 16h talk time, but current page showed sold out. Keep removable and out of faceplate sweep."
+    },
+    {
+      "id": "hid-optional",
+      "name": "Optional Bluetooth HID foreground Enter/PTT control",
+      "scope": "optional; excluded from baseline",
+      "unit": "device",
+      "low": 15,
+      "budget": 24.99,
+      "high": 40,
+      "sourceStatus": "optional category estimate; availability and foreground Enter behavior unverified",
+      "url": "https://www.8bitdo.com/micro/",
+      "evidence": "Baseline quantity zero. Manufacturer Micro keyboard mode can map buttons; only add after current stock and Jarvis foreground push-to-talk behavior pass."
+    },
+    {
+      "id": "finish-kit",
+      "name": "Optional DIY 1K paint, sanding and PPE system",
+      "scope": "optional whole wardrobe finish package",
+      "unit": "finish kit",
+      "low": 297,
+      "budget": 407.93,
+      "high": 749,
+      "sourceStatus": "planning cost from existing reviewed SKU list; swatch compatibility gate",
+      "url": "https://farmstore.com/product/home-outdoor-living/tools-hardware-diy/paint-coating/rust-oleum-209460-specialty-plastic-primer-spray-paint-plastic-primer-white-12-oz-aerosol-can-15643",
+      "evidence": "Optional single-component 1K color/clear stack, putty, abrasive, masking, clean-up and PPE package. Sample the same PETG and finish process off body first. Metallic Pure Gold requires special care with clear."
+    }
+  ],
+  "solidPrintTickets": [
+    {
+      "id": "fit-calibration-kit",
+      "name": "Hand-assembly gauge set",
+      "color": "Black",
+      "scope": "wearer",
+      "copies": 1,
+      "source": "Verified C1 auxiliary plate"
+    },
+    {
+      "id": "finish-test-kit",
+      "name": "Color, fit and finish coupons",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Verified C1 auxiliary plate"
+    },
+    {
+      "id": "engraving-coupon-mk3s",
+      "name": "Two detail and coating coupons",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Separate verified MK3S+ PETG coupon slice"
+    },
+    {
+      "id": "dead-fit-gauges",
+      "name": "Inert electrical fit gauges",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Separate verified MK3S+ PETG dead-fit slice",
+      "standalone": {
+        "partCount": 6,
+        "filamentGrams": 42.71,
+        "estimatedSeconds": 13587,
+        "plateCount": 1
+      }
+    }
+  ]
+}

@@ -77,7 +77,7 @@ function notice() {
     "Support the belt · release P17 and take the front straight off",
     "Spread both rear belt ends 28° at the soft P08 folds",
     "Keep the folds open · lower the rear section 12 mm",
-    "Draw the belt back 360 mm · check seat clearance with paper first"
+    model.belt?.seatedHold?"Belt off · seated fit is on hold. Stay upright.":"Draw the belt back 360 mm · check seat clearance with paper first"
   ][s.step];
   if(s.view==="entry")return [
     "Put on the bib and abdominal band first · support the open shell",

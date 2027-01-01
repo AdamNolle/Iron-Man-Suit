@@ -17,9 +17,9 @@ from recess import Pen, _clean, _polygons, _read, _record
 # receiver stem, height above the face, shoulder run in mm.
 SINGLE = {
     "H08": ("H02", .97, 1.55),
-    "H15": ("H10", 1.72, 2.72),
-    "H11": ("H10", 1.55, 2.82),
-    "H13": ("H10", 1.31, 1.97),
+    "H15": ("H10", .74, 2.46),
+    "H11": ("H10", .58, 2.43),
+    "H13": ("H10", .68, 1.84),
     "H24": ("H23", 1.26, 2.30),
     "H25": ("H23", .91, 1.55),
     "H22": ("H20", 1.54, 2.45),
@@ -165,7 +165,7 @@ def arrange(reg, design, pierced):
                 feature.update(trimFinish=p.finish,trimMark=BOTH)
             if p.id.endswith("-H15"):
                 face=pierced(host.mesh.metadata["outline"],record)
-                mark_color(record,p,shape.intersection(face.buffer(-.55,quad_segs=3)))
+                mark_color(record,p,shape.intersection(face.buffer(-1.52,quad_segs=3)))
         return record,area
 
     removed=set()
@@ -176,6 +176,22 @@ def arrange(reg, design, pierced):
             record.setdefault("integratedTrim",[]).append(p.id)
             removed.add(p.id)
         design[host.id]=record
+
+    # Matte reveal beneath the two shelf-only eye lands. Keep its outer
+    # edge clear of the split at the gold visor. The single stencil runs
+    # across the open slit. Apply color to the face only, with the white
+    # insert removed. No coating, light or insert belongs in the sight slot.
+    for pane in reg.parts.values():
+        if pane.id.split("-")[1]!="H18":
+            continue
+        from shapely.geometry import Polygon
+        shell=pane.mesh.metadata["outline"]
+        slit=max(shell.interiors,key=lambda r:Polygon(r).area)
+        reveal=Polygon(slit).buffer(4.35,quad_segs=3)
+        if not Polygon(shell.exterior).buffer(-1.45).contains(reveal):
+            raise ValueError("Eye-reveal stencil escapes "+pane.id)
+        design[pane.id].setdefault("paintTrims",[]).append(
+            dict(meshLoops=_record(reveal),finish="Carbon",mark=BOTH,sampleOnly=True))
 
     candidates=defaultdict(list)
     for p in reg.parts.values():

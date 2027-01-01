@@ -218,9 +218,14 @@ def build_layers(reg):
         reg.group("Boots",sign=sign,matrix=transform_matrix((foot_center*sign,cy,-f.a["sole_rise"]),side=sign),mount="shoe")
         def trainer(u,v,t):
             reach=length
-            stations=np.array([0,25,70,.48*reach,.75*reach,.91*reach,reach])
+            # Use the same two measured stations as the hard instep and the
+            # folding tongue, including when the crease is ahead of three quarters.
+            peak=f.mm["instep_set_"+side]
+            crease=f.mm["bend_set_"+side]
+            toe=f.mm["toe_height_"+side]
+            stations=np.array([0,25,70,peak,crease,.91*reach,reach])
             width=np.interp(v,stations,[heel*.16,heel*.48,heel*.5,w*.527,w*.518,w*.46,w*.24])
-            top=np.interp(v,stations,[57,h-16,h-12,f.mm["instep_height_"+side]-6,80,64,44])
+            top=np.interp(v,stations,[57,h-16,h-12,f.mm["instep_height_"+side]-6,toe+15,toe,44])
             # The top patch curves down to the middle of the sidewall.
             return np.column_stack([width*u/60,-v,np.maximum(24,26+(top-26)*np.maximum(0,1-(abs(u)/60)**2.45)**.46)+t])
         reg.panel("O08","Trainer upper · envelope","Carbon",trainer,
@@ -228,11 +233,15 @@ def build_layers(reg):
         sole=rounded_box(w-1,length-2,f.a["sole_rise"],heel/2-4,(0,-length/2,f.a["sole_rise"]/2))
         reg.add("O09","Trainer sole · envelope","Liner",sole,printable=False)
         # These foam spats stay on the shoe and terminate below the shin.
-        gaiter = Sweep([(89,58,63,0,-61),(130,61,65,0,-65),(176,58,62,0,-70)],61)
+        # Tuck the soft rear hem under the counter and blend into the side rails.
+        gaiter=Sweep([(72,50,59,foot_center-sec["cx"],-52),
+                         (89,52,61,(foot_center-sec["cx"])*.76,-53.5),
+                         (104,56,62,(foot_center-sec["cx"])*.42,-57),
+                         (121,60,64,0,-63),(130,61,65,0,-65),(176,58,62,0,-70)],61)
         reg.group("Boots",sign=sign,matrix=transform_matrix((sec["cx"]*sign,cy,-f.a["sole_rise"]),side=sign),mount="textile")
         from boot_rails import ribbing, ankle_rails
         knit=reg.panel("O12","Ribbed ankle wrap","Garnet",gaiter,
-                  [(62,92),(123,99),(155,114),(209,116),(243,104),(312,91),
+                  [(62,87),(97,77),(131,74),(165,72),(205,72),(235,74),(278,79),(312,87),
                    (312,158),(215,174),(145,171),(70,156)],wall=2.2,area=8,printable=False)
         ribbing(knit,99.,168.,9.,.38)
         ankle_rails(reg,gaiter)

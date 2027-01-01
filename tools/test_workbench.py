@@ -213,6 +213,21 @@ class WorkbenchContractTests(unittest.TestCase):
             self.assertEqual(result["state"], "review")
             self.assertIn("tab / C-C01", result["result"])
             self.assertEqual(result["part"], "C-C01")
+            # A completed standing removal must not clear a separate seated hold.
+            phases = {k:dict(samples=list(range(0,n+1,step)),passed=True,first={})
+                      for k,n,step in (("apron",260,2),("bridge",260,2),
+                                       ("splay",28,1),("lower",12,1),("withdraw",360,2))}
+            hold = dict(passed=False, removal=phases, bodyTested=True, coarse=False,
+                        views=dict(frames=[{}]*6), revision=manifest["revision"],
+                        thigh=dict(passed=True,stations=list(range(91))),
+                        seated=dict(states=dict(beltOff={"43":dict(first=dict(a="C-C01",b="C-KF03"))})))
+            chart("belt",**hold)
+            self.assertTrue(view()["belt"]["seatedHold"])
+            self.assertEqual(check("Belt and apron")["state"],"review")
+            self.assertIn("C-KF03",check("Belt and apron")["result"])
+            phases["withdraw"]["samples"].pop()
+            chart("belt",**hold)
+            self.assertNotIn("belt",view())
             chart("Helmet-entry", passed=True, method="vertical", tests=[
                 {"mark": "43", "samples": [{"collision": False}], "sample_count": 1}])
             self.assertEqual(check("Putting the helmet on and taking it off")["state"], "review")

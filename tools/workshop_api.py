@@ -13,13 +13,13 @@ from threading import Lock
 from urllib.parse import unquote, urlsplit
 
 if __package__:
-    from .fit_evidence import summarize, helmet_path
+    from .fit_evidence import summarize, helmet_path, standing_belt_path
 else:
-    from fit_evidence import summarize, helmet_path
+    from fit_evidence import summarize, helmet_path, standing_belt_path
 
 # Explicit local review mode keeps in-progress geometry separate from the
 # verified print package. A single local build log survives every export.
-REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "alloy": "AlloyReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
+REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "alloy": "AlloyReview", "aster": "AsterReview", "figure": "FigureReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
 REVIEW = bool(REVIEW_ROOT)
 WORKSHOP = Path(__file__).resolve().parents[1] / "private" / (REVIEW_ROOT or "Workshop")
 
@@ -137,9 +137,9 @@ def public_view(manifest,report):
             and (path:=helmet_path(helmet))):
         payload["helmet"]=path
     belt=reviewed("belt.json")
-    if (belt.get("passed") and not belt.get("coarse") and belt.get("bodyTested") and
-            belt.get("revision")==manifest["revision"] and len(belt.get("views",{}).get("frames",[]))==6):
-        payload["belt"]=belt["views"]
+    if (manifest.get("shapeId") and belt.get("shapeId")==manifest["shapeId"] and
+            belt.get("revision")==manifest["revision"] and (path:=standing_belt_path(belt))):
+        payload["belt"]=path
     # Only expose the seven demonstrated positions for a current, complete
     # fitted assembly. Keep all coordinates on the loopback server.
     if trial:=reviewed("Cap-reach.json"):

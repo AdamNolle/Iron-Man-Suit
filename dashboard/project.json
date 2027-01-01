@@ -1,19 +1,19 @@
 {
-  "updated": "2027-01-01T14:04:33Z",
+  "updated": "2027-01-01T14:26:49Z",
   "next": {
-    "title": "Check the new glove and helmet templates",
-    "detail": "Start with paper. Use a supported head form for the two-section lift. Keep a helper available for later physical trials. Hold the full print queue until fit and release checks pass."
+    "title": "Start with the paper set",
+    "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
   },
   "workstreams": [
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "402 shared prints, 115 Mark 43 parts and 140 Mark 46 parts. Use Coverage to see the soft panels between the plates."
+      "detail": "373 shared prints, 99 Mark 43 parts and 106 Mark 46 parts. Inspect the formed trim in each mark, or select Coverage to see the layers beneath."
     },
     {
       "name": "Rear entry & releases",
       "state": "fitting",
-      "detail": "Try Helmet removal, Rear pickup and Belt removal on screen. Practice the peels on a head form before any supervised fitting. Solo removal remains unproven."
+      "detail": "The helmet front lifts off before the nape. All 485 standing belt-removal positions cleared. The seated knee fold needs work. Keep rehearsal on the bench."
     },
     {
       "name": "Prusa i3 MK3S+",
@@ -27,6 +27,22 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T14:26:49Z",
+      "name": "Verified 459 paper outlines and 122 finish-placement cards. Check the scale on paper before using a template."
+    },
+    {
+      "date": "2027-01-01T14:26:49Z",
+      "name": "The same knee folds meet in the sitting and stride tests. Stop at the standing belt sequence."
+    },
+    {
+      "date": "2027-01-01T14:26:49Z",
+      "name": "Verified the front-first helmet path on 24 sweeps and all 1,378 modeled tie pairs."
+    },
+    {
+      "date": "2027-01-01T14:26:49Z",
+      "name": "Changed the hand, temple and hip accents to follow the shell. The 3D part list now shows the finish of each mark."
+    },
     {
       "date": "2027-01-01T14:04:33Z",
       "name": "Registered both reactor surrounds to a shared OpenSCAD socket. The eight tie openings clear the light and bezel."
@@ -74,22 +90,6 @@
     {
       "date": "2027-01-01T12:38:45Z",
       "name": "Checked all 18 fit links, both gloved grip sequences and the removable belt on desktop and phone."
-    },
-    {
-      "date": "2027-01-01T12:29:34Z",
-      "name": "Integrated the knee louvers into the printed face and checked the fasteners through each frame."
-    },
-    {
-      "date": "2027-01-01T12:29:34Z",
-      "name": "All 28 finger plate ribbons fit through both slots in each model. The revised hands cleared the control study."
-    },
-    {
-      "date": "2027-01-01T12:29:34Z",
-      "name": "Lowered the edge of the battery cradle beside the USB plug. Larger glove and plug gauges cleared in the bench model."
-    },
-    {
-      "date": "2027-01-01T12:11:40Z",
-      "name": "Each faceplate cleared 103 hinge positions on both forms. The narrow display inserts come out before wear."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "The front-first helmet lift now clears both forms in the next revision. The current step view still shows the earlier nape-first study.",
-  "previewRevision": "lustre-793-r1"
+  "news": "Both suits now show formed trim and matching finishes. The seated knee fold is under review.",
+  "previewRevision": "alloy-716-r1"
 }

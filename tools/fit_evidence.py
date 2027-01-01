@@ -67,6 +67,23 @@ def helmet_path(report):
     return views
 
 
+def standing_belt_path(report):
+    """The standing doff frames have their own sample set, independent of sitting."""
+    if not report.get("bodyTested") or report.get("coarse", True):
+        return None
+    path=report.get("removal", {})
+    for name, end, step in (("apron",260,2),("bridge",260,2),("splay",28,1),
+                            ("lower",12,1),("withdraw",360,2)):
+        phase=path.get(name,{})
+        if (not phase.get("passed") or phase.get("first") or
+                phase.get("samples")!=list(range(0,end+1,step))):
+            return None
+    view=report.get("views",{})
+    if len(view.get("frames",[]))==6:
+        return dict(view, seatedHold=not report.get("passed"))
+    return None
+
+
 def summarize(manifest, read):
     """Hide statistics until the fit, revision and report identity agree."""
     identity = manifest.get("shapeId")
@@ -162,14 +179,21 @@ def summarize(manifest, read):
     first = [(stage, name) for stage, sequence in belt.get("removal", {}).items()
              for name in (sequence.get("first") or {})]
     detail = f"{steps} removal positions · {len(loft.get('stations', []))} leg angles per side"
+    off=belt.get("seated",{}).get("states",{}).get("beltOff",{})
+    seated=next((trial["first"] for trial in off.values() if trial.get("first")),None)
+    trouble="C-P11-R"
     if first:
         detail = f"{first[0][1]} · contact during {first[0][0]} removal"
     elif loft and not loft.get("passed"):
         detail = "Thigh clearance needs review before a paper trial."
+    elif seated:
+        trouble=seated["a"]
+        detail=(f"{steps} standing positions clear · {trouble} touches "
+                f"{seated['b']} in the seated test with the belt off")
     record("Belt and apron", bool(belt.get("passed") and loft.get("passed")) if loft else None,
            detail,
            "Find both pulls by feel. Remove the apron while standing. Take both belt sections off before sitting.",
-           first[0][1].split(" / ")[-1] if first else "C-P11-R", "Belt.pdf")
+           first[0][1].split(" / ")[-1] if first else trouble, "Belt.pdf")
 
     hands = current("Hand-controls")
     probes = hands.get("controls", [])

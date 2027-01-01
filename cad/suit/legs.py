@@ -341,8 +341,8 @@ def build_boot(reg, sign, measure, sec):
         angle = u/61
         width = np.interp(v,[0,70,peak,flex,length-28,length+gap],
                           [heel,heel,foot*.93,foot,foot*.91,foot*.61])
-        ceiling = np.interp(v,[0,70,peak,flex,length-48,length,length+gap],
-                            [collar,collar,instep,toe+16,toe+4,toe,38])
+        ceiling = np.interp(v,[0,70,peak,flex,length-48,length-15,length+gap],
+                            [collar,collar,instep,toe+16,toe+4,toe+1,toe-13])
         # Rounded box cross section with the sole-contacting surface left clear.
         x = np.sign(angle) * np.abs(np.sin(angle))**.82*(width+gap+t)
         z = 28 + (ceiling+gap-28+t+np.interp(v,[90,135,170,200],[2,5,5,0]))*np.abs(np.cos(angle))**.83
@@ -354,23 +354,38 @@ def build_boot(reg, sign, measure, sec):
                (57,length-7),(0,length+5),(-57,length-7),(-82,length-21)],area=16,wall=2.45)
     reg.trim("O02","Toe bezel","Scarlet",shoe,
              [(-19,flex+44),(-12,flex+37),(0,flex+40),(12,flex+37),(19,flex+44),
-              (16,length-22),(0,length-8),(-16,length-22)],area=5,offset=3.1)
-    # Close the toe visually without covering the outsole or crossing
-    # the shoe crease. The end of this cap rolls back at both corners.
+              (16,length-22),(0,length-8),(-16,length-22)],area=5,offset=3.38)
+    # Constant-width return measured along the rolled front and both corners.
+    # O13 ends ahead of the flexible gusset. Leave the actual tread exposed.
+    from scipy.interpolate import CubicSpline
+    wing=foot+gap
+    stations=np.array([[0,-length-6.55],[wing*.29,-length-5.],[wing*.53,-length-1.5],
+                       [wing*.76,-length+6],[wing*.89,-length+13],[wing*.974,-length+22],
+                       [wing*1.014,-length+33],[wing*1.015,-flex-33.5]])
+    span=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(stations,axis=0),axis=1))]
+    rib=CubicSpline(span,stations,bc_type=((1,[1.,0.]),(1,[0.,1.])))
     def lip(u,v,t):
-        arc=(u/foot)**2
-        contour=4.1*np.clip((v-52)/18.,0.,1.)
-        return np.column_stack((u,-length-gap+16.4*arc+contour-t,v))
-    reg.panel("O13","Toe return","Garnet",lip,
-              [(-foot*.92,36),(-foot*.80,58),(-foot*.60,66),(-foot*.35,68),
-               (0,69),(foot*.35,68),(foot*.60,66),(foot*.80,58),(foot*.92,36),
-               (foot*.67,31),(foot*.25,32),(0,35),(-foot*.25,32),(-foot*.67,31)],
-              area=6,wall=2.3)
+        axis=np.abs(u)
+        xy=rib(axis)
+        tangent=rib(axis,1)
+        out=np.column_stack((tangent[:,1],-tangent[:,0]))
+        out/=np.linalg.norm(out,axis=1)[:,None]
+        rock=1.55*np.clip((v-33)/11,0.,1.)-1.35*np.clip((v-54)/15,0.,1.)
+        xy+=out*(rock+t)[:,None]
+        return np.column_stack((np.sign(u)*xy[:,0],xy[:,1],v))
+    shoulder=toe+gap-7.
+    high=[(span[i],shoulder-z) for i,z in enumerate((0.,.4,2.1,6.,11.,12.,13.))]
+    end=span[-1]
+    half=high+[(end-5,shoulder-14),(end,45),(end-5.,33),(end-12.,30.),
+               (span[4],29),(span[3],30),(span[2],31),(span[1],31),(0,33)]
+    reg.panel("O13","Rolled toe return","Garnet",lip,
+              half+[(-x,y) for x,y in reversed(half[1:-1])],
+              area=4.7,radius=2.7,wall=2.4)
     reg.trim("O14","Toe edge","Crimson",lip,
              [(-foot*.78,44),(-foot*.67,56),(-foot*.36,63),(-foot*.15,62),
               (0,57),(foot*.15,62),(foot*.36,63),(foot*.67,56),(foot*.78,44),
               (foot*.56,51),(foot*.25,47),(0,42),(-foot*.25,47),(-foot*.56,51)],
-              area=6,offset=2.92,wall=2.0)
+              area=6,offset=3.19,wall=2.0)
     from boot_rails import ribbing, shoe_rails, shoe_apron
     shield=reg.panel("O03","Lace shield","Crimson",shoe,
               [(-86,98),(-47,111),(-22,peak-4),(-14,peak-1.55),(-7,peak+1.04),
@@ -381,14 +396,15 @@ def build_boot(reg, sign, measure, sec):
     reg.trim("O04","Instep step","Garnet",shoe,
              [(-35,170),(-19,peak+7),(0,peak+2),(19,peak+7),(35,170),
               (24,188),(0,183),(-24,188)],offset=6.0,area=14,wall=2.4)
-    guard = Sweep([(39,heel+gap,53+gap,0,-49),(collar-18,heel+gap+5,59+gap,0,-49)],
+    guard = Sweep([(39,heel+gap,49+gap,0,-49),(collar-34,heel+gap+4,52+gap,0,-49),
+                   (collar-18,heel+gap+5,49+gap,0,-49)],
                   54,start=180)
     reg.panel("O06","Heel counter","Crimson",guard,
               [(-99,44),(0,40),(99,44),(96,collar-38),(60,collar-21),(0,collar-16),
                (-60,collar-21),(-96,collar-38)])
     reg.trim("O07","Heel cap","Garnet",guard,
-             [(-56,66),(-36,collar-26),(36,collar-26),(56,66),(19,78),(-19,78)])
+             [(-56,66),(-36,collar-26),(36,collar-26),(56,66),(19,78),(-19,78)],offset=3.10)
     shoe_rails(reg,shoe,guard,collar,foot,peak,flex)
     shoe_apron(reg,foot,heel,flex,shoe,length)
     reg.group("Boots","46",sign,matrix=center,mount="lace")
-    reg.trim("O11","Heel reflector","Ice",guard,circle(0,87,6),offset=4.5,radius=0)
+    reg.trim("O11","Heel reflector","Ice",guard,circle(0,87,6),offset=5.19,radius=0)

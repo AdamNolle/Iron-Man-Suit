@@ -11,7 +11,7 @@ SKIP = {
     "T09", "T15", "T16", "T18",
     "K02", "K03", "K12",
     "L04", "L05", "L07", "L09", "L13", "L14",
-    "O11", "O13", "O14",
+    "O11", "O14",
 }
 
 
@@ -218,6 +218,14 @@ def _boot(pen):
     if c == "O02":
         _path(pen,[(.20,.20),(.33,.32),(.50,.37),(.67,.31),(.80,.20)],1.45,.34,"Toe bezel inner line")
         _path(pen,[(.27,.14),(.41,.23),(.58,.24),(.72,.15)],1.15,.28,"Bezel return")
+        return
+    if c == "O13":
+        for flip in (False,True):
+            def trace(line):
+                return [(1.-x if flip else x,y) for x,y in line]
+            _path(pen,trace([(.04,.34),(.085,.49),(.22,.49),(.29,.68)]),1.64,.39,"Toe return shoulder")
+            _path(pen,trace([(.13,.20),(.24,.28),(.30,.48)]),1.34,.35,"Toe corner rebate")
+            _bolts(pen,trace([(.078,.29)]),3.3)
         return
     if c == "O03":
         if classic:

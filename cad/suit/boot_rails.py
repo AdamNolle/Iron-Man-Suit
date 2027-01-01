@@ -53,7 +53,7 @@ def ankle_rails(reg,spat):
 def shoe_apron(reg,foot,heel,flex,shoe,length):
     gap=reg.fit.a["shoe_gap"]
     # Short heel-to-instep returns. Keep the real trainer outsole clear and
-    # stop behind the crease. The separate toe wraps move with the toe box.
+    # stop behind the crease. The one-piece return moves with the toe box.
     end=flex-21
     for index,side in enumerate((-1,1),1):
         def quarter(u,v,t):
@@ -74,24 +74,23 @@ def shoe_apron(reg,foot,heel,flex,shoe,length):
         reg.trim(f"O22{index}","Heel bridge accent","Garnet",quarter,
                  [(66,67),(81,54),(138,54),(162,61),(121,65),
                   (91,89),(83,89),(92,70),(74,69)],offset=2.98,area=6,wall=1.9)
-        def toe_edge(u,v,t):
-            edge=np.interp(u,[flex+24,flex+38,length-29,length-14,length+5,length+gap],
-                           [foot+4,foot+7,foot+6,foot,foot-9,foot-19])
-            slope=np.interp(v,[23,31,39,57],[-4,-1,1,2])
-            return np.column_stack((side*(edge+gap+slope+t),-u,v))
-        reg.panel(f"O23{index}","Toe box corner","Crimson",toe_edge,
-                  [(flex+30,40),(flex+37,30),(length-5,30),(length+6,35),
-                   (length+7,43),(length+3,58),(length-10,66),(flex+34,59)],
-                   area=5,wall=2.18,radius=2.5)
 
     # A ribbed stretch gaiter dresses the toe crease; no rigid panel spans
     # that hinge. The textile follows the trainer and has to fold at toe-off.
     def hinge(u,v,t):
-        r=np.sin((v-flex-3)*np.pi/8.)**2
-        return shoe(u,v,t+2.2+2.3*r)
+        # Both ends of the stretch knit drop under adjoining plates. Keep the
+        # three free ridges in the gap, clear of the rigid sole and side returns.
+        x=np.abs(u)
+        aft=np.interp(x,[0,35,61,88],[0,-6,-4,5])
+        toe=np.interp(x,[0,36,65,88],[35,30,29,37])
+        band=(v-flex-aft)/(toe-aft)
+        fold=np.clip((band-.02)*4.9,0.,1.)*np.clip((.97-band)*5.2,0.,1.)
+        fold=fold*fold*(3.-2.*fold)
+        crest=.5+.5*np.cos((band-.5)*6.*np.pi)
+        return shoe(u,v,t-3.6+fold*(3.7+2.7*crest)+2.*np.clip(1.-band*4.,0.,1.))
     reg.panel("O24","Accordion above shoe flex","Garnet",hinge,
-              [(-88,flex+8),(-66,flex+2),(-33,flex-2),(0,flex+3),
-               (34,flex-2),(64,flex+2),(88,flex+8),(84,flex+32),
-               (61,flex+26),(33,flex+27),(0,flex+25),
-               (-35,flex+27),(-63,flex+26),(-86,flex+31)],
-              area=2.4,wall=1.65,mount="toe-knit",printable=False)
+              [(-88,flex-5),(-66,flex-12),(-33,flex-15),(0,flex-10),
+               (34,flex-15),(64,flex-12),(88,flex-5),(85,flex+42),
+               (61,flex+38),(33,flex+40),(0,flex+44),
+               (-35,flex+40),(-63,flex+38),(-86,flex+42)],
+              area=1.04,wall=1.48,mount="toe-knit",printable=False)

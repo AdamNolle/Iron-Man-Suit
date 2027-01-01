@@ -255,6 +255,91 @@ def face_trials(b,reg,vis):
     b.txt(13,253,"Review with a spotter in a clear space. Keep both hands available to take the helmet off.",9.7,BOLD,RED)
 
 
+def ear_trials(b,reg):
+    """Plot true side projections against two measured rear and crown datums."""
+    from helmet import head_envelope
+    f=reg.fit
+    m=f.mm
+    rear=head_envelope(f)[1]-f.a["head_liner"]
+    crown=f.eye+m["eye_drop"]
+    records={}
+    for side in SIDES.values():
+        tag=side[0].upper()
+        origin=np.array([36.,41.])
+        outline={}
+        for code in ("H02","H05"):
+            mesh=reg.parts[f"C-{code}-{tag}"].mesh
+            shape=silhouette(mesh,[1,2],[0.,rear,crown])
+            outline[code]=scale_shape(shape,xfact=-1.,yfact=-1.,origin=(0.,0.))
+        rail=outline["H02"]
+        holes=[shapely.Polygon(loop) for p in shapely.get_parts(rail)
+               if isinstance(p,shapely.Polygon) for loop in p.interiors]
+        port=max(holes,key=lambda p:p.area)
+        # Keep every projected opening. This is only a straight ray through
+        # the two print layers. Actual sound, trim and hair need a bench test.
+        openings=port.difference(outline["H05"])
+        drop=m["ear_drop_"+side]
+        inset=m["ear_set_"+side]
+        target=shapely.Point(inset,drop)
+        shift=target.distance(port.centroid)
+        if not port.contains(target) or openings.is_empty or openings.area<1.:
+            raise ValueError("Reposition "+side+" acoustic grille for the measured ear center")
+        records[side]=dict(portCenterOffsetMm=round(shift,3),openProjectionMm2=round(openings.area,2),
+                           nearestUncoveredRayMm=round(openings.distance(target),3),
+                           verticalOffsetFromEyeMm=round(drop-m["eye_drop"],2))
+        b.start("03 / Sound path / "+side,side.capitalize()+" temple and ear",
+                "Trace on the bench at 100%. The same orientation applies on both sides. Front is to the right.",scale=True)
+        x,y=origin
+        here=origin+[inset,drop]
+        eye=y+m["eye_drop"]
+        if here[0]>W-34 or here[1]>234:
+            raise ValueError("Tile the temple target at full size for the new landmarks")
+        b.begin_clip(13,40,W-26,214)
+        for p in shapely.get_parts(rail):
+            if p.area>.25:
+                b.poly(origin+np.asarray(p.exterior.coords),RULE,.28,True,MIST)
+        b.poly(origin+np.asarray(port.exterior.coords),RED,.42,True,WHITE)
+        for p in shapely.get_parts(openings):
+            if isinstance(p,shapely.Polygon) and p.area>.5:
+                b.poly(origin+np.asarray(p.exterior.coords),COOL,.18,True,COOL)
+        for p in shapely.get_parts(outline["H05"]):
+            if p.area>1.:
+                b.poly(origin+np.asarray(p.exterior.coords),INK,.24,True)
+        b.line(x,y,W-13,y,.24,INK)
+        b.line(x,y,x,249,.24,INK)
+        b.line(x,eye,W-13,eye,.24,SOFT,True)
+        b.line(x,here[1],here[0]-4,here[1],.25,RED,True)
+        b.line(here[0],y,here[0],here[1]-4,.25,RED,True)
+        b.cross(*here,RED,4,.42)
+        b.circle(*here,2.8,RED,None,.25)
+        for i in range(10,201,10):
+            b.line(x-2.2 if i%50==0 else x-1,y+i,x+1,y+i,.19,INK)
+            if i%50==0:
+                b.txt(x-4,y+i+.8,i,8,BOOK,SOFT,"right")
+            if i<=160:b.line(x+i,y,x+i,y+(2.2 if i%50==0 else 1.),.2,INK)
+        b.end_clip()
+        b.txt(x,49,"CROWN",8,BOLD,INK)
+        b.txt(x+4,eye-2,"Eye line",8.5,BOLD,INK)
+        b.txt(16,56,"Back",8.4,BOLD,INK)
+        b.txt(16,60,"plane",8.4,BOLD,INK)
+        b.rect(43,57,101,80,WHITE,RULE,.18)
+        b.txt(47,64,"Check the two landmarks",11,BOLD,INK)
+        b.txt(47,71,f"Crown to eye line   {m['eye_drop']:.1f} mm",9,BOOK,SOFT)
+        b.txt(47,77,f"Crown to ear center   {drop:.1f} mm",9,BOLD,RED)
+        b.txt(47,83,f"Back plane to ear center   {inset:.1f} mm",9,BOLD,RED)
+        b.para(47,92,"Use the same level crown and rear planes as the workbook. Mark the ear center again on paper with an adult helper. Check both diagrams separately.",91,9.1,4.6)
+        b.para(47,117,"The cross marks the tape target. The red oval is the H02 port. Blue shows the straight openings through H05.",91,9.1,4.6,COOL)
+        b.rect(42,eye+4,73,39,WHITE)
+        b.txt(45,eye+10,"Measured again in mm",9.6,BOLD,INK)
+        for i,label in enumerate(("From crown","From rear","Eye to ear")):
+            by=eye+18+8*i
+            b.txt(45,by,label,8.8,BOOK,INK)
+            b.line(76,by+1,109,by+1,.22,RULE)
+        b.rect(42,here[1]+4,73,31,WHITE)
+        b.para(45,here[1]+9,"Keep fabric and wires clear. Check speech and awareness with the helmet off first. Stop if sound is muffled or the shell presses on an ear.",67,8.9,4.3,INK)
+    return records
+
+
 def helmet_sections(b,reg):
     f=reg.fit
     level=f.eye+22.
@@ -730,6 +815,7 @@ def packet(reg,cells,vis,destination):
     preflight(b,reg,span,cells)
     tape_contours(b,reg.fit)
     face_trials(b,reg,vis)
+    vis["earProjection"]=ear_trials(b,reg)
     helmet_sections(b,reg)
     shoulder_sheets(b,reg)
     extremities(b,reg)

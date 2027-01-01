@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","AsterReview","FigureReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
@@ -111,7 +111,7 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     elif lacquered:
         metal,rough,coat=.735,.327,.38
     if fabric:
-        metal,rough,coat=(.09,.48,.08) if name.startswith("Knit ") else (0.,.79,0.)
+        metal,rough,coat=(.018,.64,.018) if name.startswith("Knit ") else (0.,.79,0.)
     nodes=material.node_tree.nodes
     links=material.node_tree.links
     weights={"Base Color":rgba,"Metallic":metal,"Roughness":rough,
@@ -120,6 +120,11 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     for label,value in weights.items():
         if label in bsdf.inputs:
             bsdf.inputs[label].default_value=value
+    if fabric:
+        bsdf.inputs["IOR"].default_value=1.32
+        bsdf.inputs["Sheen Weight"].default_value=.038
+        bsdf.inputs["Sheen Roughness"].default_value=.66
+        bsdf.inputs["Specular IOR Level"].default_value=.32
     if name=="Opal display insert":
         for label,value in {"Transmission Weight":.18,"IOR":1.48,"Subsurface Weight":.035}.items():
             if label in bsdf.inputs:
@@ -392,9 +397,10 @@ def tailor(ob,web=False):
     if not tex.image.packed_file:
         tex.image.pack()
     shader=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
-    shader.inputs["Sheen Weight"].default_value=.18
+    shader.inputs["Sheen Weight"].default_value=.086
+    shader.inputs["Specular IOR Level"].default_value=.28
     shader.inputs["Sheen Roughness"].default_value=.63
-    shader.inputs["Roughness"].default_value=.49
+    shader.inputs["Roughness"].default_value=.61
     bump=nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value=.00013 if web else .00072
     bump.inputs["Strength"].default_value=.55
@@ -668,13 +674,13 @@ def create_scene():
     render_studio(scene)
     metal={"Gold","Champagne","Pewter","Steel"}
     textile={"Liner","Carbon","Matte"}
-    colors=dict(catalog["colors"],Crimson="8e1217",Garnet="5b0e12",Scarlet="ae231f",Gold="c0975b",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
+    colors=dict(catalog["colors"],Crimson="8e1217",Garnet="5b0e12",Scarlet="ae231f",Gold="b78d4a",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
     finishes={k:paint(k,v,.05 if k in textile else .8 if k in metal else .62,
                        .74 if k in textile else .245 if k in metal else .26,.0 if k in textile else .58,
                        .22 if k=="Ice" else 0., k not in textile) for k,v in colors.items()}
-    finishes["Opal"]=paint("Opal display insert","d4f1ff",.04,.31,.18,.69)
+    finishes["Opal"]=paint("Opal display insert","97dcff",.04,.31,.18,1.32)
     knit={name:paint("Knit "+name,col,.09,.52,bevel=False) for name,col in
-          {"Garnet":"720e1c","Crimson":"9d1723","Steel":"60626e","Pewter":"969699","Scarlet":"9d1723"}.items()}
+          {"Garnet":"520e16","Crimson":"851620","Steel":"60626e","Pewter":"969699","Scarlet":"9d1723"}.items()}
     base=paint("Base layer","1b2028",.0,.83,bevel=False)
     stock=paint("Reference","817d76",0.,.86,bevel=False)
     mechanics=group("01  •  Manual pivots")
