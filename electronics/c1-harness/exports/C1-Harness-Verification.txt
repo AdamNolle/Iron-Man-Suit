@@ -1,0 +1,8 @@
+C1 stock harness verification
+KiCad CLI 10.0.9
+** ERC messages: 0  Errors 0  Warnings 0
+10 factory modules, 7 stock links and 3 explicitly unused Belt terminals.
+Exported schematic graph matches the three independent catalog branches.
+Schematic terminals represent complete factory connectors.
+Fitted C1 route cross-check: all 7 endpoint and length records match. 7/7 paths fit nominal stock after clearance and slack checks.
+Physical checks pending: plug seating and access, low-load runtime, cable flex, and release clearance.

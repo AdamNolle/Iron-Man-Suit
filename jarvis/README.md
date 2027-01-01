@@ -54,7 +54,7 @@ The local commands below do not go to Ollama and do not enter the Ollama convers
 | `/part C-H10` | Local name, progress state, and plate IDs for that part if it exists |
 | `/part 46-H10` | Same lookup for a Mark 46 part |
 
-Voice status commands: “suit status Mark forty three”, “suit status Mark forty six”, and “status for Mark forty three/four six”. For part lookups, say “where is Mark forty six H ten?” or “where is C C zero one?” Progress states are `pending`, `made`, `checked`, and `installed`; parts with no saved progress entry report `pending`. A part ID absent from the current manifest gets a local no-match response. The current workshop manifest includes `46-H10` and common `C-C01`; `C-H10` is accepted as a valid ID form but is not present.
+Voice status commands: “suit status Mark forty three”, “suit status Mark forty six”, and “status for Mark forty three/four six”. For part lookups, say “where is Mark forty six H ten?” or “where is C C zero one?” Progress states are `pending`, `made`, `checked`, and `installed`; parts with no saved progress entry report `pending`. A part ID absent from the current manifest gets a local no-match response. The C1 stage manifest has `46-H10` and common `C-C01`; `C-H10` is a valid ID shape but is not in that manifest. At runtime Jarvis reads `private/Workshop/manifest.json` through the local workshop API, so install the C1 Workshop bundle there before treating these examples as present. Part lookup plate IDs are shown only when the local plate index revision matches the manifest.
 
 For a local no-mic/no-speaker check of these commands against the workshop JSON:
 

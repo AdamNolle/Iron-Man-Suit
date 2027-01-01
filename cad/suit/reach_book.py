@@ -21,27 +21,22 @@ def layout(book,reg,checks):
     book.txt(13,51,"WEARER RIGHT",8.7,BOLD,SOFT)
     book.txt(W-13,51,"WEARER LEFT",8.7,BOLD,SOFT,"right")
     items=reg.parts
-    for key in ("C-A03","C-A02","C-A01","C-P01","C-P02","C-P03","C-Q06","C-Q01","C-Q02"):
+    for key in ("C-A03","C-A02","C-A01","C-P01","C-P02","C-P03","C-G46-L","C-G46-R","C-G47-L","C-G47-R"):
         if key in items:image_hull(book,items[key],xy)
     for lr in ("L","R"):
         for base in ("P04","P05","P11"):
             image_hull(book,items[f"C-{base}-{lr}"],xy)
     book.line(108,56,108,177,.23,SOFT,True)
     book.line(20,103.5,196,103.5,.15,SOFT,True)
-    sequence=[("G53","R",RED,"Squeeze"),("G54","P",RED,"Peel"),("G51","O",GOLD,"Open"),
+    sequence=[("G53","R",RED,"Upper"),("G54","P",RED,"Peel"),("G51","O",GOLD,"Open"),
               ("G52","C",INK,"Close"),("P16","F",COOL,"Fly"),("P17","B",COOL,"Belt"),
-              ("Q07","X",RED,"Off"),("Q08","M",INK,"Mode")]
+              ("G49","T",INK,"Carry")]
     for j,(code,letter,color,label) in enumerate(sequence):
-        ids=["C-"+code] if code.startswith("Q") else ["C-"+code+"-"+s for s in ("L","R")]
+        ids=["C-"+code+"-"+s for s in ("L","R")]
         for key in ids:
             part=items[key]
             image_hull(book,part,xy,MIST,color)
             x,y=xy(part.mesh.bounds).mean(axis=0)
-            if code.startswith("Q"):
-                # Label off the pouch, where projected controls otherwise overlap.
-                x0,y0=x,y
-                x,y=(62 if code=="Q07" else 44,110.8)
-                book.line(x,y,x0,y0,.3,color)
             book.circle(x,y,3.1,color,color)
             book.txt(x,y+1.05,letter,8.5,BOLD,WHITE,"center")
         x=17+j%4*47
@@ -54,32 +49,32 @@ def layout(book,reg,checks):
     for x in (150,175):book.line(x,205.5,x,208.5,.3,INK)
     book.txt(178,208,"100 mm",8.3,BOLD)
     book.note(217,"Emergency route · independent of power and rear pulls",
-        "Support the torso. Squeeze both upper red R releases and peel both lower red P ends. Free the front carrier. Practice on a dummy with a jammed rear leaf first. If anything retains the wearer, do not wear it. Never rely on a cord or voice command for escape.",37)
+        "Support the torso. Peel both lower P tabs and both upper R tabs. Move the front forward. Raise arms forward, let each side escape outward. Test on a dummy with a jammed door first. Never rely on a cord or voice command to escape.",37)
 
 
 def templates(book):
-    book.start("02  /  Paper   /   1:1","Leave space for a pinch",
-        "Print at actual size. Check the 100 mm line below. Trace both buckle bodies, lay the real hardware over the outlines, and leave both blue finger zones open.",scale=True)
-    for x,y,name,w,h,hip in [(67,97,"G53",58.5,77.5,False),(161,97,"P17",55,33,True)]:
-        book.rect(x-w/2,y-h/2,w,h,MIST,INK,.4)
-        book.txt(x,y-2,name,13,BOLD,RED,"center")
-        book.txt(x,y+4,"25 mm" if hip else "50 mm",10,BOLD,INK,"center")
-        for s in (-1,1):
-            xx=x if hip else x+s*(w/2+11)
-            yy=y+s*(h/2+11) if hip else y
-            book.circle(xx,yy,11,COOL,None,.4)
-            book.cross(xx,yy,COOL,2.7)
-        book.txt(x,145,f"{w:g} × {h:g} × {12 if hip else 18} mm",9.4,BOLD,INK,"center")
-        book.txt(x,151,"World SR "+("25" if hip else "50")+" · single adjust",8.6,BOOK,SOFT,"center")
-        book.txt(x,156,"304456 / 304359" if hip else "306602 / 306580",8.6,BOOK,SOFT,"center")
-    book.txt(13,169,"PAIRED P16 APRON TABS    /    ONE MOCK-UP PER SIDE",9.2,BOLD,RED)
-    book.rect(23,176,160,25,None,INK,.3)
-    for x in (53,143):
-        book.line(x,176,x,201,.25,RED,True)
-    for x,s in ((38,"Anchor"),(98,"90 mm trial run"),(163,"Fold back")):
-        book.txt(x,189.6,s,9.2,BOLD,INK,"center")
-    book.para(13,209,"Trial cut 160 × 25 mm. Sew the first 30 mm to the removable apron backing. Shape the run toward the top outer corner. Fold and stitch the final 40 mm flat for a tactile lip. Keep the back open to the fingertips and leave no closed loop.",W-26,9.5,4.4)
-    book.note(226,"Confirm on actual hardware","The blue circles are Ø22 mm probes, not hand measurements. Test with bare and gloved hands. Both ears must fully depress without catching the cable or trapping skin. Verify current ITW Nexus World SR dimensions on the stock in hand.",29)
+    book.start("02  /  Paper   /   1:1","Match the four front grips",
+        "Print at actual size. Match the scale line below and place the raw prints over the outlines. Thread only finished soft webbing. Check the two raised lips with gloves.",scale=True)
+    for i,(w,key,label,web) in enumerate(((59,"G53","Upper peel",50),(34,"G54","Lower peel",25),
+                                         (22,"P16","Apron",12),(34,"P17","Belt",25))):
+        x=60+94*(i%2)
+        y=79+60*(i//2)
+        book.rect(x-w/2+4,y-16,w-8,32,MIST)
+        book.rect(x-w/2,y-12,w,24,MIST)
+        for xx in (x-w*.5+4,x+w*.5-4):
+            for yy in (y-12,y+12):book.circle(xx,yy,4,MIST,MIST)
+        for j in (1,9):
+            book.line(x-w*.5+6,y-j,x+w*.5-6,y-j,4.1,WHITE)
+            for sx in (x-w*.5+6,x+w*.5-6):book.circle(sx,y-j,2.05,WHITE,WHITE)
+        for sx in (x-w*.5+6,x+w*.5-6):book.circle(sx,y+9,3,RED,RED)
+        book.line(x-w*.5+6,y+9,x+w*.5-6,y+9,6,RED)
+        book.txt(x,y-21,key+"  /  "+label,11,BOLD,INK,"center")
+        book.txt(x,y+22,f"{w} × 32     •     {web} mm web",9.5,BOOK,SOFT,"center")
+    book.txt(13,178,"WEAR THE TAIL FLAT",10,BOLD,RED)
+    book.para(13,185,"Bring the end up through one slot and down the other. Leave a flat 25 mm grip beyond the raised lip on the shoulder, lower and belt releases. Keep the apron pull short and accessible at its bottom edge. Cover stiff edges with the soft backing.",W-26,10,4.7)
+    book.note(211,"Feel the difference",
+              "The red emergency pairs sit above and outside the door pulls. The two-tone door controls stay on the side modules. Neither cord nor either web end belongs around a wrist, finger or neck. Replace a frayed tab before reuse.",34)
+
 
 def audit(book,mark,data):
     book.start("03  /  Numerical study",f"Mark {mark} · reach trials",
@@ -100,7 +95,7 @@ def audit(book,mark,data):
             book.txt(x+.6,y,label,9.2,BOLD,RED if test["flags"] else INK)
         book.txt(cols[-1]+.5,y,"—" if a["flags"] else f"{a['maxAngle']:.1f}°",9.1,BOOK)
     book.para(13,224,"Base uses the CAD shoulder. Inset uses a narrower provisional shoulder axis. Sleeve adds clearance for arm armor at the CAD shoulder. Bend is the base case’s largest elbow angle. Samples use fitted, provisional segments.",W-26,9.2,4.3,SOFT)
-    book.para(13,242,"Right hand only for power and mode in this study. Use the low outer mask edge with bare hands or the low center with a cuff. If a release or sight line is unreliable, remove that assembly before wear.",W-26,9.2,4.3,RED,BOLD)
+    book.para(13,242,"Lift the mask at the low soft fold with either hand. Check each battery plug separately with the lights off. If release or sight lines prove unreliable, remove the assembly before wear.",W-26,9.2,4.3,RED,BOLD)
 
 
 def stroke_page(book,reg,items):
@@ -129,23 +124,23 @@ def stroke_page(book,reg,items):
             book.txt(W-14,y,value,10,BOLD,INK,"right")
         book.txt(103,top+60,"Measured travel  __________________",9.4,BOOK,SOFT)
     book.note(203,"Let the return line run freely",
-        "Use a different keeper for each loose end. With the torso on the stand, pull one side at a time with the opposite line free to pay out. Check the fabric guards. Let the webbing stop limit travel. Keep the line and fabric unloaded at the stop. Test both directions. Recheck release access after adding pads.",34)
-    book.para(13,245,"The model shows parked pulls. The lead may bow as the wearer takes up the free end. Use a string mock-up to check line rub, force and actual stroke before cutting.",W-26,9.6,4.4,SOFT)
+        "Use a different keeper for each loose end. With the torso supported on a dummy, pull one side at a time with the opposite line free to pay out. Check the fabric guards. Let the webbing stop limit travel. Keep the line and fabric unloaded at the stop. Test both directions. Recheck release access after adding pads.",34)
+    book.para(13,245,"The model shows parked pulls. The lead may bow as the wearer takes up the free end. Use a string mock-up to check line rub, force and actual stroke before selecting finished lengths.",W-26,9.6,4.4,SOFT)
 
 def checklist(book,checks):
     book.start("05  /  Assisted trial","Prove the way out first",
-        "Use a helper and an unloaded mock-up. Test the soft releases again under representative weight on a stand. Never deliberately jam a worn assembly. Stop for any pain, pressure, heat, dizziness, snag or loss of vision.")
+        "Use a helper and an unloaded mock-up. Test the soft releases again under representative weight on a dummy. Never deliberately jam a worn assembly. Stop for any pain, pressure, heat, dizziness, snag or loss of vision.")
     y=54
     for group,items in [
         ("On the bench",[
-            "Actual buckles match the outlines. Both ears squeeze fully, with and without gloves.",
+            "All four grips match the outlines and peel cleanly, bare and gloved.",
             "Every red pull stays visible and clears guards, LEDs, wires and the moving leaves.",
             "With an immobile rear leaf on a dummy, front releases still free the torso."]),
         ("Supported, unpowered fitting",[
             "I can work the ribbed and smooth tabs, with the return paying out freely.",
-            "I can squeeze both upper buckles and peel the lower red tabs without looking.",
+            "I can peel both lower and both upper red tabs without looking.",
             "I can lift either apron fold, pull the panel away and reach the base-layer fly.",
-            "I can free the belt, power, and seat plates before sitting. I can reach the switch on my right.",
+            "I can unplug three banks, then free the belt and seat plates before sitting.",
             "I can remove the faceplate immediately and lift the complete cap free."]),
         ("Repeat on both marks",[
             "Try the same checks with the final padding and the real headset, still unpowered.",
@@ -160,9 +155,8 @@ def checklist(book,checks):
     book.txt(13,190,"FITTING DATE  ______________________        WITNESS  _______________________        MARK   43    /    46",8.9,BOLD,SOFT)
     book.line(13,202,W-13,202,.2,RULE)
     book.para(13,210,"How to read the study",W-26,10.5,5,INK,BOLD)
-    book.para(13,217,"The two-link model tries elbow directions at 5° increments, with hand stations at most 10 mm apart. Balls along the links sample distances to suit surfaces. Trial bend limits are 125° bare and 105° with sleeve. A 3 mm reserve is a screening choice. Fingers, shoulder seats, other arm motion, soft tissue, grip force and the actual stand still need a physical test.",W-26,9.2,4.25,SOFT)
-    pinch=[row["ears"]["gap"] for data in checks.values() for row in data if "ears" in row]
-    book.para(13,243,f"Separate fingertip test · {len(pinch)} buckle positions across both variants. Closest sampled gap to surrounding parts {min(pinch):.1f} mm. Actual hardware can differ. Recheck both ears, especially above the belt.",W-26,9.3,4.25,COOL,BOLD)
+    book.para(13,217,"The two-link model tries elbow directions at 5° increments, with hand stations at most 10 mm apart. Balls along the links sample distances to suit surfaces. The trial bend limit is 125° with and without shells. The 3 mm reserve is a design choice. Fingers, shoulder seats, other arm motion, fabric, grip force and fit still need physical tests.",W-26,9.2,4.25,SOFT)
+    book.para(13,243,"Confirm G51 by touch on its ribs and G52 on its smooth face. Keep four short red front peels distinct from both cord pulls. Repeat with sleeves and gloves, under supervision.",W-26,9.3,4.25,COOL,BOLD)
 
 
 def main():

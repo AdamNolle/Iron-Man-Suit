@@ -9,10 +9,10 @@ import json
 import numpy as np
 import trimesh
 
-from assembly import VIEW, movement, build_chest, build_back, build_waist, build_helmet, build_arms, build_legs, build_hardware, build_layers
+from assembly import VIEW, movement, finish_form, build_chest, build_back, build_waist, build_helmet, build_arms, build_legs, build_hardware, build_layers, build_banks
 from geometry import Registry,COLORS
 from fitting import ROOT, DESIGN, SIDES, transform_matrix
-from build import style, drawing, scene_export, PROCESS
+from build import style, drawing, scene_export, PROCESS, FILAMENT
 
 DEST=ROOT / "dashboard" / "reference"
 
@@ -23,7 +23,7 @@ class DisplayForm:
         self.a=json.loads(DESIGN.read_text())
         self.scale=1
         self.eye=1670
-        self.head_y=0
+        self.head_y=-12
         self.waist=1150
         self.joint=950
         self.reactor=1330
@@ -31,7 +31,7 @@ class DisplayForm:
         self.growth=25
         self.mm=dict(chest_width=400,chest_depth=260,waist_width=330,waist_depth=210,
               hip_width=410,hip_depth=280,head_width=170,head_depth=220,ear_span=190,
-              eye_drop=120,nose_depth=235,chin_depth=261,talk_height=280,pupil_distance=64)
+              eye_drop=120,nose_depth=235,chin_depth=261,talk_height=300,pupil_distance=64)
         self.arm_info={}
         self.arm={}
         for sign,side in SIDES.items():
@@ -40,9 +40,9 @@ class DisplayForm:
                   ring_length=85,index_length=80,little_length=70,thumb_length=65,thigh_length=450,shin_length=405,
                   knee_height=500,lower_thigh=440,thigh_loop=560,seated_thigh=600,knee_width=125,
                   knee_bent=400,calf_loop=360,calf_peak=165,ankle_loop=235,heel_width=95,instep_height=150,
-                  collar_height=125,shoe_length=305,shoe_width=110,toe_height=70,instep_set=145,bend_set=230)
+                  collar_height=125,shoe_length=320,shoe_width=110,toe_height=62,instep_set=145,bend_set=226)
             self.mm.update({f"{k}_{side}":v for k,v in keys.items()})
-            self.arm_info[side]={"upper_mockup":295,"lower_mockup":230}
+            self.arm_info[side]={"upper_mockup":360,"lower_mockup":280}
             self.arm[sign]=transform_matrix((275*sign,10,1500),math.radians(10),sign)
 
     def section(self,z,segment="trunk",side=1):
@@ -60,17 +60,17 @@ class DisplayForm:
             piece.apply_translation(center)
             if matrix is not None:piece.apply_transform(matrix)
             shapes.append(piece)
-        append([0,0,1680],[93,109,110])
+        append([0,self.head_y,1680],[93,109,110])
         append([0,32,1545],[68,73,135])
         append([0,0,1320],[187,119,236])
         append([0,0,1160],[146,95,229])
         append([0,18,959],[201,135,158])
         append([0,10,1480],[279,92,84])
         for sign in SIDES:
-            append([0,0,-120],[63,65,200],self.arm[sign])
-            append([0,0,-384],[50,49,200],self.arm[sign])
-            append([0,0,-584],[43,23,86],self.arm[sign])
-            for x,z in [(-56,-628),(-30,-683),(0,-690),(30,-683),(59,-627)]:
+            append([0,0,-155],[63,65,225],self.arm[sign])
+            append([0,0,-485],[50,49,195],self.arm[sign])
+            append([0,0,-699],[43,23,86],self.arm[sign])
+            for x,z in [(-56,-743),(-30,-798),(0,-805),(30,-798),(59,-742)]:
                 append([x,0,z],[12,13,41],self.arm[sign])
             append([sign*122,19,748],[87,101,292])
             append([sign*138,19,319],[57,61,249])
@@ -81,15 +81,14 @@ class DisplayForm:
 def main():
     DEST.mkdir(exist_ok=True)
     form=DisplayForm()
-    reg=Registry(form)
-    for fn in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_hardware,build_layers):
-        fn(reg)
+    reg=finish_form(form)
     scene=trimesh.Scene()
     poses={}
     items=[]
     for p in reg.parts.values():
         scene.add_geometry(drawing(p.mesh,p.finish),node_name=p.id,geom_name=p.id)
         items.append({k:getattr(p,k) for k in ("id","name","mark","side","region","movement","mount","printable","finish")})
+        if p.printable:items[-1]["filament"]=FILAMENT[p.finish]
         if p.movement and p.movement!="cord":
             key=p.movement+("-"+p.side if p.movement=="wing" else "")
             poses[key]=(VIEW@movement(reg,p)@np.linalg.inv(VIEW)).round(8).tolist()
@@ -99,7 +98,7 @@ def main():
     open_cords(reg,DEST)
     scene_export(forms,DEST/"stock.glb")
     scene_export(scene,DEST/"shells.glb")
-    data=dict(parts=items,poses=poses,colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="B4")
+    data=dict(parts=items,poses=poses,colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
     (DEST/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     print(len(items),"mannequin items")
 

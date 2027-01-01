@@ -1,5 +1,7 @@
 # Pico lighting firmware
 
+This is the firmware for the **archived A0 KiCad lighting alternate**. For the active **C1** wearable build, follow the [tool-free lighting guide](../../electronics/TOOL-FREE.md). C1 uses matched commercial USB banks and steady white modules with independent local controls.
+
 The original Raspberry Pi Pico runs this MicroPython application on the [A0 lighting carrier](../../electronics/README.md). GP2 drives the 16-pixel chest ring. GP3 and GP4 each address eight RGB slots, starting with one dark Flora v3 repeater followed by seven visible pixels in the wearer’s left or right Jewel. GP6 reads the mode button. GP28 monitors the lamp rail through the carrier’s divider.
 
 ## Install and run

@@ -1,7 +1,7 @@
 """Provisional solo-control reach study. Write fitted coordinates only to the local workshop.
 
 This screens a family of elbow positions and clearance envelopes. It cannot establish
-what the wearer can reach, how much force a buckle takes or whether the rig will release.
+what the wearer can reach, how much force a peel takes or whether the rig will release.
 """
 import json
 import math
@@ -43,12 +43,11 @@ def controls(reg,sign,mark):
     letter=SIDES[sign][0].upper()
     f=reg.fit
     for key,title,yaw,travel in [
-            ("G53","Shoulder buckle",24,0),("G54","Red lower peel",33,35),
+            ("G53","Upper peel",24,55),("G54","Red lower peel",33,35),
             ("G51","Ribbed OPEN",29,1),("G52","Smooth CLOSE",29,1),
-            ("P16","Apron tab",9,40),("P17","Belt buckle",75,0),
-            ("Q07","Power off",-49,0),("Q08","Mode button",-49,0),
+            ("P16","Apron tab",9,40),("P17","Belt peel",75,55),
             ("H10","Peel visor",0,30)]:
-        twin=key not in ("Q07","Q08","H10")
+        twin=key!="H10"
         pid=(mark if key=="H10" else "C")+"-"+key+("-"+letter if twin else "")
         mesh=reg.parts[pid].mesh
         theta=math.radians(yaw*(sign if twin else 1))
@@ -56,7 +55,11 @@ def controls(reg,sign,mark):
         center=mesh.bounds.mean(axis=0)
         center_grip=None
         if key=="P16":
-            center=mesh.vertices[mesh.vertices[:,2]>=mesh.bounds[1,2]-15].mean(axis=0)+direction*1.5
+            center=mesh.vertices[mesh.vertices[:,2]<=mesh.bounds[0,2]+10].mean(axis=0)+direction*1.5
+        elif key in ("G53","G54","P17"):
+            # The free textile extends 25 mm below the raised hand stop.
+            center+=direction*((mesh.vertices-center)@direction).max()
+            center[2]=mesh.bounds[0,2]-12
         elif key=="H10":
             # Lowest mask edge. Hands work on the rim, clear of eye openings.
             rim=mesh.vertices[mesh.vertices[:,2] < mesh.bounds[0,2]+14]
@@ -65,8 +68,10 @@ def controls(reg,sign,mark):
                 return rim[distance.argmin()]-[0.,5.,0.]
             # The inner shoulder axis makes crossing toward midline difficult.
             # Test lateral rim with bare hands and a central lift with the cuff on.
-            center=position(52)
-            center_grip=position(7)
+            # A short, broad low-center fold on the removable face. No
+            # neck loop or connection to the stationary chin cup.
+            center=position(20)+direction*78
+            center_grip=position(20)+direction*78
         else:
             center+=direction*((mesh.vertices-center)@direction).max()
         stroke=0.
@@ -131,7 +136,7 @@ def sweep(f,space,sign,target,case):
     in_reach=(d<upper+lower_grip-1)&(d>abs(upper-lower_grip)+1)
     flags=[]
     if not in_reach.all(): flags.append("span")
-    if angle.max()>(105 if glove else 125):flags.append("bend")
+    if angle.max()>125:flags.append("bend")
     if not usable.all(axis=0).any():flags.append("posture")
     # Closely spaced balls along each link. The upper shoulder seat and
     # fingertips are omitted. Radii are design probes, not body measurements.
@@ -159,34 +164,14 @@ def sweep(f,space,sign,target,case):
         elbow=np.round(E[:,idx],1).tolist(),grip=np.round(grip,1).tolist(),shoulder=S.round(1).tolist(),flags=flags)
 
 
-def pinch(reg,space,control):
-    """22 mm fingertip probes at the two theoretical squeeze ears, without the buckle itself."""
-    hip=control.code=="P17"
-    box=reg.parts[control.key].mesh
-    center=box.bounds.mean(axis=0)
-    normal=control.normal
-    side=np.array([0.,0.,1.]) if hip else np.array([-normal[1],normal[0],0.])
-    radius=11
-    half_span=16.5 if hip else 29.25
-    probes=np.array([center+side*(half_span+radius)*k+normal*d
-                     for k in (-1,1) for d in range(0,41,2)])
-    gap,objects=space.gaps(probes,radius)
-    return dict(gap=round(float(gap.min()),2),nearest=str(objects[gap.argmin()]),
-                probe=radius*2,samples=len(gap))
-
-
 def examine(reg):
     result={}
     for mark in MARKS:
         space=Surfaces(reg,mark)
-        fingers=Surfaces(reg,mark,omit=("hip-release","squeeze"))
         rows=[]
         for sign in SIDES:
             for target in controls(reg,sign,mark):
                 results=[sweep(reg.fit,space,sign,target,case) for case in ("plain","inset","sleeves")]
-                if target.code in ("P17","G53"):
-                    results[0]["ears"]=pinch(reg,fingers,target)
-                    print(target.key,"pinch",results[0]["ears"])
                 rows.extend(results)
                 print(mark,target.key,SIDES[sign]," ".join(f"{r['gap']} at {r['near']} ({r['maxAngle']}) {','.join(r['flags']) or 'ok'}" for r in results),flush=True)
         result[mark]=rows

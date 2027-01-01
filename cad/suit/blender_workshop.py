@@ -16,13 +16,14 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--check",action="store_true")
 parser.add_argument("--only-save",action="store_true")
 parser.add_argument("--samples",type=int,default=36)
 parser.add_argument("--renders",nargs="+",default=["Front","Back"])
 opts=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
-home=ROOT/"dashboard"/"reference" if opts.demo else ROOT/"private"/"Workshop"
+home=ROOT/"dashboard"/"reference" if opts.demo else ROOT/"private"/opts.workshop
 draft_dir=ROOT/"build"/"studio"/("demo" if opts.demo else "fitted")
 draft_dir.mkdir(exist_ok=True,parents=True)
 catalog=json.loads((home/("catalog.json" if opts.demo else "manifest.json")).read_text(encoding="utf-8"))
@@ -82,12 +83,36 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
              "Coat Weight":coat,"Coat Roughness":.2,"Emission Color":rgba,"Emission Strength":glow}
     for label,value in weights.items():
         if label in bsdf.inputs:bsdf.inputs[label].default_value=value
+    # Spatial texture in object metres, independent of UV seams. Tiny variations
+    # in gloss keep the large curved highlights legible without faking grooves.
+    if not glow:
+        nodes=material.node_tree.nodes
+        links=material.node_tree.links
+        coord=nodes.new("ShaderNodeTexCoord")
+        coord.location=(-1040,260)
+        flake=nodes.new("ShaderNodeTexNoise")
+        flake.location=(-805,250)
+        flake.inputs["Scale"].default_value=460 if metal<.1 else 1060
+        flake.inputs["Detail"].default_value=2.5
+        links.new(coord.outputs["Object"],flake.inputs["Vector"])
+        band=nodes.new("ShaderNodeMapRange")
+        band.location=(-485,280)
+        band.inputs["To Min"].default_value=max(.05,rough-.075)
+        band.inputs["To Max"].default_value=rough+.065
+        links.new(flake.outputs["Fac"],band.inputs["Value"])
+        links.new(band.outputs["Result"],bsdf.inputs["Roughness"])
+        bump=nodes.new("ShaderNodeBump")
+        bump.location=(-210,-235)
+        bump.inputs["Distance"].default_value=.000115 if metal<.1 else .000029
+        bump.inputs["Strength"].default_value=.22
+        links.new(flake.outputs["Fac"],bump.inputs["Height"])
+        links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
     if bevel and bpy.context.scene.render.engine=="CYCLES":
         b=material.node_tree.nodes.new("ShaderNodeBevel")
         b.location=(-460,0)
-        b.inputs["Radius"].default_value=.00047
+        b.inputs["Radius"].default_value=.00023
         b.samples=3
-        material.node_tree.links.new(b.outputs["Normal"],bsdf.inputs["Normal"])
+        material.node_tree.links.new(b.outputs["Normal"],bsdf.inputs["Normal"] if glow else bump.inputs["Normal"])
     return material
 
 
@@ -131,7 +156,7 @@ def build_rig(handles):
         basis[index][index]=1
         pivot=basis.inverted()@frame.translation
         if key!="visor":
-            p=parts["C-G01-L"]
+            p=parts["C-G03-L"]
             pivot[2]=sum(bound[2] for bound in p["bounds"])*.0005 if "bounds" in p else 1.26
         angle=frame.to_quaternion().angle
         obj=bpy.data.objects.new(label+"  "+str(round(math.degrees(angle)))+"°",None)
@@ -203,7 +228,7 @@ def create_scene():
     textile={"Liner","Carbon","Matte"}
     colors=dict(catalog["colors"],Crimson="a70e21",Gold="e4ae5c",Matte="33333a")
     finishes={k:paint(k,v,.05 if k in textile else .8 if k in metal else .62,
-                       .74 if k in textile else .27 if k in metal else .295,.0 if k in textile else .42,
+                       .74 if k in textile else .245 if k in metal else .26,.0 if k in textile else .58,
                        .22 if k=="Ice" else 0., k not in textile) for k,v in colors.items()}
     finishes["Light"]=paint("Illuminated diffuser","bcf4ff",.08,.33,.08,2.4)
     base=paint("Base layer","2e3037",.0,.83,bevel=False)
@@ -225,11 +250,12 @@ def create_scene():
         obj["Inventory"]=key
         obj["Name"]=p["name"]
         obj["Surface"]=p["finish"]
-        obj["Process"]="Print" if p["printable"] else "Buy or cut"
+        if p.get("filament"):obj["PETG"]=p["filament"]
+        obj["Process"]="Print" if p["printable"] else "Soft good or lamp module"
         obj["Mount"]=catalog["installation"][p["mount"]]
         obj.data.name=key+"  •  "+p["name"]
         obj.data.materials.clear()
-        obj.data.materials.append(finishes["Light"] if key in {"C-R03","46-R11","C-D12-L","C-D12-R"} else finishes[p["finish"]])
+        obj.data.materials.append(finishes["Light"] if key in {"C-R03","C-D12-L","C-D12-R"} else finishes[p["finish"]])
         if p["movement"] in ("wing","visor"):
             pivot=controls["wing-"+p["side"] if p["movement"]=="wing" else "visor"]
             obj.parent=pivot

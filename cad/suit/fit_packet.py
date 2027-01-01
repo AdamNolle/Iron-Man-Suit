@@ -1,19 +1,23 @@
 """Create full-size bench gauges and the traceable measurement recheck packet."""
 from __future__ import annotations
 
+from argparse import ArgumentParser
 import json
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import trimesh
 import shapely
+from shapely.affinity import scale as scale_shape
 from PIL import Image
 
 from assembly import assembly, movement
 from controls import route
+from entry import ANCHOR, HOLD, START, grip_path
 from fitting import PRIVATE, OUT, SIDES
-from geometry import MARKS
-from hardware import RAIL
+from geometry import BOTH, MARKS
+from hardware import hand
 from paper import Book, W, INK, RED, COOL, GOLD, RULE, BOOK, BOLD, SOFT, MIST, PINK, WHITE
 from visibility import inspect
 
@@ -64,17 +68,17 @@ def preflight(b,reg,span,cells):
     m=f.mm
     report=f.report()
     b.start("00   /   First fitting","Start with a paper fitting",
-            "Both marks use the same provisional body and openings. These bench sheets keep recorded dimensions, scan estimates and design allowances separate.",scale=True)
+            "C1 paper-first fitting for both marks. Use the workbook to set the fit. Scan estimates and CAD allowances stay separate.",scale=True)
     b.note(51,"Print one sheet first",
            "Use US Letter at actual size. Disable Fit, Shrink and borderless expansion. Measure the 100 mm scale in both directions. Reprint if either is off by more than 0.5 mm.",25)
     b.line(16,86,16,186,.34,INK)
     for k in range(11):b.line(16,86+10*k,20 if k%5==0 else 18.5,86+10*k,.22,INK)
     b.txt(13,192,"100 mm",8,BOLD)
     for i,(title,note) in enumerate([
-        ("01   Check the fitting record","Update conflicting values in a new copy of the workbook. Keep the original. Record a second reading with the actual base layer, then repeat while moving."),
-        ("02   Make soft trials","Trace the head, arms, hands and shoes. Build an open cardboard torso. Check sight, breathing, hearing, seated access and quick removal before printing wearable sections."),
-        ("03   Try the hinges and releases","Use the small MK3S+ samples first. Take measurements from the purchased hardware. Test an empty, securely anchored stand and a loaded dummy with a helper."),
-        ("04   Commit one region at a time","Complete one raw section, move through its useful range, remove it, then check both neighbors. Resolve rubs before painting. Recheck every joint after the coating cures.")
+        ("01   Check the fitting record","Keep the original workbook. Record repeat readings on the base layer in a separate copy. Hold the seated waist size open until measured again."),
+        ("02   Make the paper and soft trials","Check shoulder, arm and ankle sheets before printing armor or joint samples. Trace head, hands and shoes. Check sight, breath, hearing and seated reach in the open paper torso."),
+        ("03   Try the tool-free closures","Use card and removable fabric first. With a helper, rehearse the folded carry tabs and four front peels on a padded dummy. Then check the small printed joint gauges by hand."),
+        ("04   Fit one raw region at a time","Check motion and removal with both neighboring pieces. Keep ports, sliding faces and outlines free of finish. Repeat the hand-release checks after finishing.")
     ]):
         y=89+i*30
         b.txt(31,y,title,12,BOLD)
@@ -112,7 +116,7 @@ def preflight(b,reg,span,cells):
         b.line(114,y+.25,132,y+.25)
         b.para(136,y-1.1,detail,65,8.1,3.5,SOFT)
         b.line(13,y+8.9,W-13,y+8.9,.17,RULE)
-    b.note(235,"Do not size from the seated waist cell","Keep the belt independently adjustable. Resolve arm segments before choosing permanent cuff and elbow positions.",21)
+    b.note(235,"Hold the seated waist size","Keep the hip belt adjustable with usable tails. Resolve the shoulder and arm landmarks before fixing cuff and elbow positions.",21)
     b.start("02   /   Cross-check","Tape, shape and scan",
             "Compare like levels in the same posture. Scan hulls are convex outlines from narrow height bands. A tape can follow softer tissue and different contours.")
     labels=["Zone","Tape","W × D","Ellipse","Scan W × D","Scan hull","Est. pts*"]
@@ -132,7 +136,7 @@ def preflight(b,reg,span,cells):
         a=f.arm_info[side]
         b.txt(13,148+i*8,side.title(),10,BOLD)
         b.txt(36,148+i*8,f"Sheet sum  {a['reported_segment_sum']}       Scan proxy  {a['scan_shoulder_to_wrist_proxy']:.1f}       Trial  {a['upper_mockup']} + {a['lower_mockup']}",10,BOOK)
-    b.para(13,166,"The wrist proxy subtracts hand length from the measured reach of the scan. The paper elbow splits that length in the proportion of the sheet segments. It does not establish joint locations.",W-26,9.5,4.8,SOFT)
+    b.para(13,166,"Both trial segments use the workbook directly. Use the scan to compare body shape. The neutral display registers the wrist to the two workbook lengths. Confirm both landmarks and shoulder placement on paper before printing.",W-26,9.5,4.8,SOFT)
     b.txt(13,188,"Allowances used in CAD",13,BOLD)
     for i,(title,keys) in enumerate([
         ("Shell / trim",["shell","detail"]),("Liner / ear",["head_liner","ear_gap"]),
@@ -154,7 +158,7 @@ def face_trials(b,reg,vis):
         front=silhouette(mesh,[0,2],[0,0,f.eye])
         if front.bounds[2]-front.bounds[0]>W-21:raise ValueError("Face trial exceeds Letter width")
         b.start("03   /   Front sight   /   1 : 1",f"Mark {mark}  ·  eye and mouth trial",
-                "Flat front projection. Cut the outline and openings in thin card. Red crosses are the provisional pupil centers. Hold in front of the face without touching the eyes.",scale=True)
+                "Flat front projection for the no-glasses fit. Cut the outline and openings in card. Red crosses mark pupil centers. Hold the sheet in front of the face and clear of the eyes.",scale=True)
         center=np.array([W/2,128.])
         show_shape(b,front,center)
         b.line(center[0],46,center[0],252,.15,SOFT,True)
@@ -209,9 +213,9 @@ def helmet_sections(b,reg):
     # Four quadrants meet at X=0, Y=head center. Both seams have a 16 mm overlap.
     for row in range(2):
         for col in range(2):
-            tag=f"{'AB'[row]}{col+1}"
+            tag=("Top " if row==0 else "Bottom ")+("left" if col==0 else "right")
             b.start("05   /   Head band   /   "+tag,"Head section  ·  "+tag,
-                    "Arrange A1 and A2 above B1 and B2. Align the crosses in both seams. Blue is the scan, charcoal is the shared shell and red is the closed Mark 46 plate. Front is down.",scale=True)
+                    "Arrange the four tiles by position and align their crosses. Blue is the scan, charcoal is the shared shell and red is the closed Mark 46 plate. Front is down.",scale=True)
             center=np.array([173.-col*130,193.-row*136])
             y0=49
             # A2 and B2 extend to the inner registration marks at x = 43.
@@ -229,8 +233,8 @@ def helmet_sections(b,reg):
             b.end_clip()
             b.txt(23,244,tag,12,BOLD,RED)
             b.txt(W-17,252,"Eye line + 22 mm   /   Trace the shell, then mock up the padded inner face.",8.3,BOOK,SOFT,"right")
-    b.start("06   /   Brow hardware   /   1 : 1","Brow hinge and peel pads",
-            "Both suits use the same supports. The left assembly is shown. Mirror the right. Use a straight 3 mm alignment rod on the bench, then remove it and fit two short axles.",scale=True)
+    b.start("06   /   Brow joint   /   1 : 1","Printed brow and peel pads",
+            "Shared left profiles shown. Check the right side independently. Use the printed pin and fork on a loose bench sample after the paper fit.",scale=True)
     origin=np.asarray(reg.visor_axis)
     for c,angle in enumerate([0,f.a["visor_open_degrees"]]):
         base=np.array([46+110*c,86.])
@@ -243,20 +247,61 @@ def helmet_sections(b,reg):
         b.line(base[0]-8,base[1],base[0]+7,base[1],.18,RED,True)
     b.txt(86,118,"H31   /   fixed to H04",9,BOLD)
     b.txt(86,124,"H32   /   detachable H10 seat",9,BOLD,COOL)
-    b.txt(86,130,"H33   /   two separate M3 × 20 pivots",9,BOLD,RED)
+    b.txt(86,130,"H33   /   printed hand pin",9,BOLD,RED)
+    b.txt(86,136,"H34   /   tethered side-loading fork",9,BOLD,RED)
     b.txt(86,140,"Side profiles, front toward left",8.7,BOOK,SOFT)
-    b.txt(13,166,"Axial stack at the brow centerline",12,BOLD)
-    for sign in SIDES:
-        for a,d,col in [(8,15,INK),(15.05,15.55,GOLD),(15.6,22.6,COOL),(4,8,SOFT),(22.6,25.1,SOFT)]:
-            x=W/2+sign*a
-            b.rect(min(x,W/2+sign*d),177,d-a,7,col)
-    b.line(W/2-30,180.5,W/2+30,180.5,.27,RED,True)
-    b.cross(W/2,180.5,RED,7)
-    b.txt(13,180,"Wearer right",9,BOOK,SOFT)
-    b.txt(W-13,180,"Wearer left",9,BOOK,SOFT,"right")
-    b.para(13,196,"At each side, insert the head from outboard. Stack the 7 mm moving link, 0.5 mm nylon thrust washer and 7 mm fixed cheek. Retain with a low-profile M3 locknut. A 0.6 mm modeled space accepts the washer. The pads face opposite directions.",W-26,9.8,4.7)
-    b.para(13,215,"Place the fixed seat across X = 8 to 28 mm from center, from 8 below to 8 above the pivot. Moving seat spans 3 to 22.6 mm from center, 43 to 65 below the pivot. Keep the fitted pad stack compliant. Verify both leaves release together.",W-26,9.8,4.7)
-    b.note(232,"No positive latch","Cap the threads. Hold the mask as you lift or peel it. Remove it before moving. If it binds, stop and refit the mock-up. Never use the alignment rod on a person.",23)
+    b.txt(13,157,"H33 and H34 at the left pivot",12,BOLD)
+    side=np.array([54.,178.])
+    face=np.array([138.,178.])
+    for code,color,fill in [("C-H33-L",INK,MIST),("C-H34-L",RED,PINK)]:
+        mesh=reg.parts[code].mesh
+        show_shape(b,silhouette(mesh,[0,2],origin),side,(color,fill))
+        show_shape(b,silhouette(mesh,[1,2],origin),face,(color,fill))
+    b.txt(49,191,"Axial profile",8.7,BOOK,SOFT)
+    b.txt(125,191,"End profile",8.7,BOOK,SOFT)
+    b.para(13,200,"Mate fixed H31 and moving H32. Slide the smooth H33 journal in from outboard. Seat H34 from the side into its neck and secure the fork's soft tether. Check the full hand lift on both sides and verify the faceplate peels free with the hinge assembled.",W-26,9.8,4.7)
+    b.note(229,"Support the mask by hand","The lift has no stay. Wear no glasses for this fit. Remove the faceplate before moving, and keep its sight openings and manual peel points clear.",25)
+
+
+def shoulder_sheets(b,reg):
+    f=reg.fit
+    extent=f.arm_root+105
+    stride=170
+    first=-extent
+    tiles=int(np.ceil((2*extent-18)/stride))
+    sample=[p for p in reg.parts.values() if p.region=="Shoulders" and p.mark in (BOTH,"46")]
+    for tile in range(tiles):
+        lower=first+tile*stride
+        x0=16-lower
+        y0=130
+        b.start("07   /   Trial shoulder   /   1 : 1",f"Shoulder line  ·  {tile+1} of {tiles}",
+                "Join the crosses on the printed sheets. Mark the same shoulder-joint landmarks in the workbook and on the wearer. Use this paper check before printing armor.",scale=True)
+        b.begin_clip(13,50,W-26,155)
+        for p in sample:
+            shape=silhouette(p.mesh,[0,2],[0,0,f.shoulder_height])
+            color=COOL if p.mark==BOTH else INK
+            show_shape(b,shape,np.array([x0,y0]),(color,None),min_area=1.5)
+        b.line(13,y0,W-13,y0,.24,RED,True)
+        b.line(x0,50,x0,205,.2,RULE,True)
+        if lower<=0<=lower+188:
+            b.txt(x0,72,"BODY CENTER",8.4,BOLD,RED,"center")
+        for sign,side in SIDES.items():
+            tape=sign*f.shoulder
+            root=f.arm[sign][0,3]
+            for coord,dy,label,color in ((tape,-11,"Tape landmark",RED),(root,12,"Trial axis",COOL)):
+                x=x0+coord
+                if 25<=x<=W-25:
+                    b.cross(x,y0,color,3.1)
+                    b.line(x,y0,x,y0+dy*.72,.22,color)
+                    b.txt(x,y0+dy,label,8.4,BOLD,color,"center")
+        for j in (tile,tile+1):
+            if 0<j<tiles:
+                x=x0+first+j*stride+8
+                for y in (72,172):b.cross(x,y,SOFT,2.8)
+                b.txt(x,180,f"Join {j}",8.4,BOLD,SOFT,"center")
+        b.end_clip()
+        b.para(13,218,"Hold the open paper band over the base layer. Mark the outer shoulder and the moving joint separately. Raise and lower each arm before fixing where the shell floats. Copy any revised measurement to a new workbook copy.",W-26,9.6,4.7,SOFT)
+        b.txt(13,247,"Rechecked shoulder span _____________    Left rise _____________    Right rise _____________",9.4,BOLD)
 
 
 def extremities(b,reg):
@@ -273,17 +318,18 @@ def extremities(b,reg):
                     f"Provisional joint map. Join matching crosses, then check directly over the sleeve. The red line follows the trial axis. Shoulder to elbow {upper} mm. Elbow to wrist {lower} mm.",scale=True)
             x0,y0=103,52
             b.begin_clip(13,y0-2,W-26,205)
-            for i in range(start,min(start+208,wrist+1),10):
+            for i in range(start,int(min(start+208,wrist+1)),10):
                 y=y0+i-start
                 b.line(16,y,26 if i%50==0 else 21,y,.2,SOFT)
                 if i%50==0:b.txt(28,y+1.2,i,7.9,BOOK,SOFT)
             for tag in ("U01","U10","E01","F01","F10"):
-                key=("46" if tag in ("U10","F10") else "C")+"-"+tag+"-"+side[0].upper()
-                if key not in reg.parts:continue
-                p=reg.parts[key]
-                mesh=p.mesh.copy().apply_transform(np.linalg.inv(f.arm[sign]))
-                shape=silhouette(mesh,[0,2],[0,0,0])
-                show_shape(b,shape,[x0,y0-start],(COOL if tag[0]=="E" else INK,None),(sign,-1))
+                prefix=("46" if tag in ("U10","F10") else "C")+"-"+tag
+                for p in reg.parts.values():
+                    if not p.id.startswith(prefix) or p.side != side:
+                        continue
+                    mesh=p.mesh.copy().apply_transform(np.linalg.inv(f.arm[sign]))
+                    shape=silhouette(mesh,[0,2],[0,0,0])
+                    show_shape(b,shape,[x0,y0-start],(COOL if tag[0]=="E" else INK,None),(sign,-1))
             b.line(x0,y0,x0,y0+end-start,.26,RED,True)
             for h,label in [(0,"Shoulder"),(upper,"Elbow"),(wrist,"Wrist crease")]:
                 if start<=h<=end:
@@ -372,126 +418,178 @@ def extremities(b,reg):
             if not n:
                 b.para(57,151,f"Measured width  {num(width)} mm\nHeel width  {num(get('heel_width'))} mm\nProvisional sole rise  {num(f.a['sole_rise'])} mm",102,9.4,5.4,SOFT)
             else:
-                b.para(57,115,"Shade shows the provisional center gap between O03 and O01. Follow the shoe bend. Keep elastic, adhesive and armor off all tread.",99,9.4,5.2,SOFT)
+                b.para(57,115,"Shade shows the provisional center gap between O03 and O01. Follow the shoe bend. Keep straps and overlay pieces clear of the tread.",99,9.4,5.2,SOFT)
 
 
-def mechanics(b,reg,span):
+def entry_cards(b,reg,span):
     f=reg.fit
-    for i in range(3):
+    tiles=int(np.ceil(span/165))
+    for i in range(tiles):
         start=i*165
-        b.start("11   /   Open back   /   1 : 1",f"Moving leaves  ·  {i+1} of 3",
-                "Join the three sheets horizontally on both pairs of crosses. Trace to board and cut two separate movable card edges. Never put a rigid closed template over a person.",scale=True)
+        b.start("11   /   Open back   /   1 : 1",f"Moving leaves  ·  {i+1} of {tiles}",
+                "Join the sheets by their crosses. Trace separate movable leaf edges. Use soft support and a helper for the opening trial.",scale=True)
         x0=25-start
         y=119
         b.begin_clip(13,56,W-26,117)
         b.rect(x0-16,62,16,102,PINK)
         b.rect(x0+span,62,16,102,PINK)
-        for k in [0,span]:
-            b.line(x0+k,62,x0+k,164,.66,RED)
+        for k in (0,span):b.line(x0+k,62,x0+k,164,.66,RED)
         b.line(x0-13,y,x0+span+12,y,.24,INK)
         for k in range(0,int(span),5):
             x=x0+k
             b.line(x,y,x,y-(8 if not k%50 else 4 if not k%10 else 2),.19,SOFT)
             if not k%50:b.txt(x,y+7,k,8.4,BOLD,INK,"center")
-        for k in [165,330]:
-            for h in [69,159]:
-                b.cross(x0+k,h,COOL,3.8)
-                b.circle(x0+k,h,2.4,COOL)
-            b.txt(x0+k,83,f"Join {k}",8,BOLD,COOL,"center")
+        for k in range(1,tiles):
+            x=x0+165*k+5
+            for h in (69,159):b.cross(x,h,COOL,3.2)
+            b.txt(x,83,f"Join {k}",8,BOLD,COOL,"center")
         b.line(x0+span/2,76,x0+span/2,149,.22,RED,True)
         b.txt(x0+span/2,74,"MIDPLANE",8.4,BOLD,RED,"center")
-        b.txt(x0+span-3,y+7,f"{span:.2f}",8.4,BOLD,RED,"right")
         b.end_clip()
-        b.txt(13,181,f"Open leaves   {span:.2f} mm   /   {f.a['rear_open_degrees']}°",13,BOLD)
-        b.para(13,190,"This is the minimum horizontal separation between the moving left and right assemblies, including the screw envelopes. It excludes fixed hardware, wearer motion and anything soft. It is not the usable width of a complete doorway.",W-26,10,5,SOFT)
-        b.txt(13,214,"After guards __________     After pads __________     Smallest actual passage __________",9.6,BOLD)
-        b.note(225,"Try the entry motion in soft materials first","Keep the rear open. Tape cards to flexible supports at the actual heights. With a spotter and no power, test the shoulder path, a slow turn, a stop midway and the front emergency release.",26)
+        b.txt(13,181,f"Open leaves  /  {span:.2f} mm at {f.a['rear_open_degrees']}°",13,BOLD)
+        b.para(13,190,"This is the modeled horizontal separation of the moving leaves. Check the real passage again with soft guards, slack, chest bib and both side supports in place.",W-26,10,5,SOFT)
+        b.txt(13,214,"After guards __________    After bib and padding __________    Smallest actual passage __________",9.5,BOLD)
+        b.note(226,"Keep the opening free","Test a slow approach and reverse removal without power. Keep the leaves at their intended open setting. Examine every pinch point and the four front peel paths.",25)
 
-    metal=trimesh.load_mesh(RAIL)
-    bb=metal.bounds
-    outline=silhouette(metal,[0,1],bb[0])
-    if not np.allclose(metal.extents[:2],[25,300]):raise ValueError("A1 orientation changed")
-    for i in range(2):
-        d=i*140
-        b.start("12   /   A1   /   1 : 1","Rail template  ·  "+("lower half" if not i else "upper half"),
-                "Use the Fusion A1 drawing as the manufacturing reference. Match the overlap crosses. Paper and the printed jig are checks only. Confirm every hole against the hinges in hand.",scale=True)
-        x0=51.
-        y0=244+d
-        b.begin_clip(13,55,W-26,198)
-        show_shape(b,outline,[x0,y0])
-        for h in (12,32,46.5375,81.4625,218.5375,253.4625):
-            b.cross(x0+12.4625,y0-h,RED,2.8)
-            b.line(x0+25,y0-h,90,y0-h,.16,SOFT)
-            b.txt(92,y0-h+1.15,num(h),9.3,BOLD,RED)
-        for h in (150,278):
-            b.cross(x0+12.5,y0-h,COOL,2.7)
-            b.txt(80,y0-h+1.2,f"Slot  {h}",9.2,BOLD,COOL)
-        for h in [145,175]:
-            b.cross(x0-10,y0-h,RED,3.2)
-            b.txt(x0-15,y0-h+1.2,num(h),8.5,BOOK,RED,"right")
-        b.end_clip()
-        b.txt(116,67,"4 identical strips",13,BOLD)
-        b.para(116,76,"300 × 25 × 3 mm aluminum. Round the outside corners R3.5 and ease all cut edges, holes and slots before threading webbing.",82,9.6,4.7,SOFT)
-        b.txt(116,111,"6 × Ø4.5 mm",11,BOLD)
-        b.para(116,118,"Hole row 12.4625 mm from the barrel-side edge. All Y stations rise from the control end. Place a 5 mm gap from the hinge axis to the nearest rail edge.",82,9.5,4.7,SOFT)
-        b.txt(116,156,"2 × 4.8 × 28 mm",11,BOLD)
-        b.para(116,163,"Slots are centered across the 25 mm strip. Thread 25 mm tongues. Reject any part that cuts, pinches or permanently creases the webbing.",82,9.5,4.7,SOFT)
-        b.para(116,199,"The 12 and 32 holes are at the bottom. Stationary G01 sits outboard and moving G02 sits toward the spine. Mirror on the opposite side.",81,9.5,4.7,SOFT)
-        b.txt(116,237,"Verify 34.925 mm leaf pitch.",9.6,BOLD,RED)
 
+def printed_rear(b):
+    b.start("12   /   Rear joints   /   1 : 1","Printed rear parts and gauge",
+            "The lower stile outlines are half scale. The fit gauge and pin are actual size. After the paper trial, test the printed pin and gauge by hand on the bench.",scale=True)
+    entries=[
+        ("G01","gate-foot",(39,112),"Fixed lower fork and two integral posts",154),
+        ("G02","wing-foot",(112,112),"Moving lower leaf and horn eyes",154),
+        ("G03 / G13","gate-splice",(151,91),"Fixed and moving alignment sleeves",129),
+        ("G31 / G32","pin",(165,176),"Drop-in flags with soft keepers",207),
+    ]
+    for tag,file,org,caption,y in entries:
+        lower=file in ("gate-foot","wing-foot")
+        coords=np.array([0,0,-86]) if lower else np.zeros(3)
+        shape=silhouette(hand(file),[0,2],coords)
+        if lower:shape=scale_shape(shape,xfact=.5,yfact=.5,origin=(0,0))
+        show_shape(b,shape,np.array(org),(COOL,MIST) if file=="wing-foot" else (INK,MIST))
+        b.txt(org[0],y,tag,9,BOLD,RED)
+        b.para(org[0],y+5,caption,min(51,W-13-org[0]),8.5,4.0,SOFT)
+    gauge=hand("pin-gauge")
+    gauge_datum=(gauge.bounds[0]+gauge.bounds[1])/2
+    show_shape(b,silhouette(gauge,[0,1],gauge_datum),np.array([45,222]))
+    b.txt(16,237,"Pin gauge bores  /  6.5, 6.7, 6.9 mm",8.5,BOLD,INK)
+    b.para(78,224,"Use G11 fixed and G12 moving at the top. Join each upper and lower pair with its sleeve. Drop in each printed flag and tether it through its tie port. The fabric backing carries the assembly.",124,9.4,4.4,SOFT)
+    b.txt(13,252,"Confirm every pin moves and withdraws by hand before it is installed.",9.1,BOLD,RED)
+
+
+def pull_routes(b,reg):
+    f=reg.fit
     for opening in (True,False):
-        label="Open" if opening else "Close"
-        b.start("13   /   Actuation   /   1 : 1",label+" line  ·  wearer left",
-                "Plan view from above. The top of this drawing points toward the back. Mirror across the center of the suit for the right door. Use the diagram to mark a bench fixture.",scale=True)
-        x0,y0=112,141
-        pulls=[route(f,opening,angle) for angle in [0,f.a["rear_open_degrees"]]]
-        center=[42,42] if opening else [-42,-48]
-        b.begin_clip(13,49,W-26,190)
-        b.line(x0-84,y0,x0+59,y0,.27,RULE)
-        b.line(x0,y0-87,x0,y0+87,.17,RULE,True)
-        b.circle(x0,y0,4.35,INK,MIST)
-        b.cross(x0,y0,INK,6)
-        b.circle(x0+center[0],y0-center[1],5.5,INK,MIST)
-        b.circle(x0+center[0],y0-center[1],2.3,INK)
-        for p,col in zip(pulls,(RED,COOL)):
-            eye=p.cord[0,:2]
-            end=eye*[1,-1]+[x0,y0]
-            b.line(x0,y0,*end,.5,col,True)
-            b.circle(*end,1.35,col,WHITE)
-            pts=p.cord[:,:2]*[1,-1]+[x0,y0]
-            b.poly(pts,col,.48)
-        b.poly(pulls[0].sleeve[:,:2]*[1,-1]+[x0,y0],INK,.78)
+        label="OPEN" if opening else "CLOSE"
+        b.start("13   /   Rear pulls   /   1 : 1",label+" cord  ·  wearer left",
+                "Plan view from above. Rear points up. Mirror the installed route on the right. The red and blue lines share the same smooth fixed post.",scale=True)
+        x0,y0=108,143
+        pulls=[route(f,opening,angle) for angle in (0,f.a["rear_open_degrees"])]
+        post=np.array([42.,42.] if opening else [-42.,-48.])
+        b.begin_clip(13,49,W-26,147)
+        b.line(x0-84,y0,x0+59,y0,.21,RULE)
+        b.line(x0,y0-87,x0,y0+52,.17,RULE,True)
+        b.circle(x0,y0,3,INK,MIST)
+        b.cross(x0,y0,INK,5)
+        spot=post*[1,-1]+[x0,y0]
+        b.circle(*spot,5.5,INK,MIST)
+        for pull,color in zip(pulls,(RED,COOL)):
+            end=pull.cord[0,:2]*[1,-1]+[x0,y0]
+            b.line(x0,y0,*end,.4,color,True)
+            b.circle(*end,1.4,color,WHITE)
+            b.poly(pull.cord[:,:2]*[1,-1]+[x0,y0],color,.49)
+        b.poly(pulls[0].sleeve[:,:2]*[1,-1]+[x0,y0],INK,.75)
         b.end_clip()
-        b.txt(15,60,"LEAF AT ZERO",8.6,BOLD,RED)
-        b.txt(15,67,"LEAF AT FULL OPEN",8.6,BOLD,COOL)
-        b.txt(15,74,"DASH   /   ARM",8.6,BOLD,SOFT)
-        b.txt(15,81,"Sleeve continues off sheet",8.4,BOOK,SOFT)
-        b.txt(120,149,"Hinge axis",8.6,BOLD,INK)
-        b.txt(15,203,"LOWER TRACK" if opening else "UPPER TRACK",8.6,BOLD,SOFT)
+        b.txt(15,56,"LEAF CLOSED",8.5,BOLD,RED)
+        b.txt(15,63,"LEAF OPEN",8.5,BOLD,COOL)
+        b.txt(15,70,"DASH / HORN OFFSET",8.5,BOLD,SOFT)
+        b.txt(118,150,"Hinge axis",8.5,BOLD,INK)
         travel=abs(pulls[1].length-pulls[0].length)
-        b.txt(15,210,f"Stroke  {travel:.2f} mm",13,BOLD,RED)
         sleeve=np.linalg.norm(np.diff(pulls[0].sleeve,axis=0),axis=1).sum()
-        b.txt(15,217,f"Sleeve  ≈ {sleeve:.1f} mm",9.6,BOOK)
-        b.para(15,225,f"Roller center ({center[0]}, {center[1]}) from the axis. Roller OD 11, bore 4.6. Use {'G05 / G07 and the ribbed G51' if opening else 'G06 / G08 and the smooth G52'}.",68,8.9,4.1,SOFT)
-        b.para(132,197,f"Allow {np.linalg.norm(pulls[0].tail[-1]-pulls[0].tail[0])+6:.1f} mm from sleeve to parked tab. Use the carrier cut list. Give the other line full return travel. Guard every lead and pocket the slack separately.",67,9.1,4.5,SOFT)
+        b.txt(13,205,f"Modeled stroke {travel:.1f} mm    /    Sleeve path {sleeve:.1f} mm",11.2,BOLD,RED)
+        tab="ribbed G51 with its lower G02 eye" if opening else "smooth G52 with its upper G02 eye"
+        b.para(13,214,f"Thread the {tab}. Follow the dedicated smooth post and guide molded into G01. Keep the two cords on separate paths. Fit the soft return housing and keeper clear of the flags and moving fabric.",W-26,9.6,4.7)
+        b.note(232,"Check real draw and return","Pull each side by hand with the shell supported. Confirm the other cord returns freely. Keep its folded slack away from both front peels.",24)
 
-    b.start("14   /   Light covers   /   1 : 1","Opal sheet and face insert",
-            "Cut only from the verified sheet stock. Check the actual pocket and a scrap sample before cutting all pieces. Opal material is 2 mm thick. Keep mating and optical faces bare.",scale=True)
-    b.circle(50,90,27.5,INK,MIST)
-    b.cross(50,90,COOL)
-    b.txt(50,126,"C-R03   /   Ø55   /   1 piece",9.6,BOLD,INK,"center")
-    for j in range(2):
-        b.circle(126+43*j,90,13,INK,MIST)
-        b.cross(126+43*j,90,COOL)
-    b.txt(149,112,"C-D12   /   Ø26   /   2 pieces",9.5,BOLD,INK,"center")
-    p=reg.parts["46-R11"]
-    shape=silhouette(p.mesh,[0,2],[0,0,f.reactor])
-    show_shape(b,shape,[50,173])
-    b.cross(50,173,COOL)
-    b.txt(50,206,"46-R11   /   1 piece",9.5,BOLD,INK,"center")
-    b.txt(96,147,"One shared ring",12,BOLD)
-    b.para(96,156,"The round opal disc remains on both marks. The trapezoid is an additional mask insert, used only on Mark 46. Face its wider edge up. Attach only at the outer lip and leave the service fasteners accessible.",100,9.8,4.8,SOFT)
-    b.note(222,"Bench test with a diffuser installed","Verify cable clearance, retention, brightness and temperature off the body. Separate the power bank before opening a module. Do not shine a bare LED array into anyone’s eyes.",27)
+
+def carry_and_peels(b,reg):
+    b.start("14   /   Stand-free carry","G49 supports the carry tab",
+            "Both hands lift the broad folded fabric cradle during the paper trial. The marked path is a guide for the helper to check from outside the suit.")
+    b.rect(13,49,108,105,MIST,RULE)
+    b.txt(17,56,"WEARER LEFT / TOP VIEW / 1:4",8.6,BOLD,SOFT)
+    base=np.array([43.,118.])
+    b.cross(*base,RED,3)
+    b.txt(base[0]-1,base[1]+8,"G47 exit",8.6,BOLD,RED,"center")
+    stations=np.array([START,300,180,70,0])
+    path=(grip_path(stations,1)-ANCHOR)[:,:2]*[.25,-.25]+base
+    for x,y in path:b.line(*base,x,y,.2,RULE,True)
+    b.poly(path,COOL,.65)
+    for i,(x,y) in enumerate(path,1):
+        b.circle(x,y,.95,COOL,WHITE)
+        b.txt(x+2,y-2,i,8.5,BOLD,COOL)
+    b.para(17,139,"The straight grip radius is 180 mm from the textile exit in the spatial model. The plan projection foreshortens it.",100,8.7,4.2,SOFT)
+    b.txt(130,58,"Set both carry ends",11.4,BOLD,RED)
+    b.para(130,66,"Stow each G49 outside its G47 when idle. Draw the 25 mm continuous soft cradle from both low exits and fold the tabs through the grips. Hold the folded fabric itself with bare hands.",71,9.7,4.7)
+    b.para(130,103,"Keep each hand free to let go. Leave the tab ends open and keep them off the open and close cords. Hold the two sides level as the helper checks the approach.",71,9.7,4.7)
+    b.para(13,167,"Start with an empty padded torso in the intended open position. Rehearse both hands taking the folded cradle, the draw forward, and the seat of the shoulder supports. Confirm control before closing the leaves. Reverse the path once with the helper ready to take the shell.",W-26,10,4.9)
+    b.note(213,"No wrist loops","Use open fabric grips. Check the real lifted weight and both hands' clearance with a helper. Stop if the shell tilts, the hand path binds or a strap tightens across an arm.",36)
+
+    b.start("15   /   Front and apron controls","Find the four front peels",
+            "Front elevation from the fitted assembly. G53 and G54 are the four torso-release ends. P16 and P17 are separate seated-access controls.")
+    b.rect(13,49,W-26,113,MIST,RULE)
+    origin=np.array([W/2,104.])
+    f=reg.fit
+    for code,colour in (("G53",RED),("G54",RED),("P16",COOL),("P17",GOLD)):
+        for suffix in ("L","R"):
+            part=reg.parts[f"C-{code}-{suffix}"]
+            x,_,z=part.mesh.bounds.mean(axis=0)
+            point=origin+np.array([x,-(z-f.waist)])*.30
+            b.circle(*point,2.2,colour,colour)
+            side=1 if suffix=="L" else -1
+            if code=="P17":
+                b.txt(point[0]-side*4,point[1]+1,f"{code}-{suffix}",8.8,BOLD,colour,
+                      "right" if side>0 else "left")
+            else:
+                b.txt(point[0]+side*4,point[1]+1,f"{code}-{suffix}",8.8,BOLD,colour,
+                      "left" if side>0 else "right")
+    b.line(W/2,52,W/2,160,.2,RULE,True)
+    b.txt(17,57,"WEARER RIGHT",8.2,BOLD,SOFT)
+    b.txt(W-17,57,"WEARER LEFT",8.2,BOLD,SOFT,"right")
+    b.para(13,173,"With a helper supporting the shell, peel both upper G53 ends and both lower G54 ends. Try either side first on the dummy. Free the front independently of the rear pulls and all wiring.",W-26,9.8,4.7)
+    b.para(13,194,"P16 lifts the front apron away from the fly. P17 releases the independent hip belt. Test both seated and standing with the base layer. Keep the belt adjustable and hold its final size until the seated waist is remeasured.",W-26,9.8,4.7)
+    b.note(222,"Leave the grip ends in reach","Keep free ends visible and clear of the chest bib and hip overlap. Park the carry tabs at G47 and keep wires on the bib and sleeves. Repeat the whole release with power isolated.",29)
+
+
+def optics_sheet(b,reg):
+    b.start("16   /   Optics   /   1 : 1","Printed optics and independent bib",
+            "Compare the printed translucent discs to the true-size outlines. Verify the mating seats by hand. The garment carries the plug-in lights.",scale=True)
+    part=reg.parts["C-R03"]
+    diameter=float(part.mesh.extents[0])
+    thick=float(part.mesh.extents[1])
+    b.circle(53,90,diameter/2,INK,MIST)
+    b.cross(53,90,COOL)
+    b.txt(53,128,f"C-R03  /  Ø{diameter:.1f} × {thick:.1f} mm",9.4,BOLD,INK,"center")
+    for j,side in enumerate(("L","R")):
+        part=reg.parts[f"C-D12-{side}"]
+        shell=part.mesh.copy().apply_transform(part.mesh.metadata["print_datum"])
+        d=float(shell.extents[0])
+        x=124+j*48
+        b.circle(x,90,d/2,INK,MIST)
+        b.cross(x,90,COOL)
+        b.txt(x,111,f"D12-{side}  /  Ø{d:.1f}",9,BOLD,INK,"center")
+    b.txt(13,148,"Chest",11,BOLD,RED)
+    b.para(13,156,"Seat C-R03 inside C-C01. Twist in the round 43-R02 or trapezoid 46-R10 bezel, then fit its hand-removable keeper. The two Meteor emitters C-R04 and C-R08 stay in the separate C-R05 bib tray under C-R06.",W-26,9.8,4.7)
+    b.txt(13,183,"Palms",11,BOLD,RED)
+    b.para(13,191,"Slide the factory lamp into D10 with the plug end toward the wrist. Seat D12 from the back of detached D11, then lower the stack. The D10 perimeter lands should support the disc before it can press the emitter.",W-26,9.8,4.7)
+    b.note(221,"Wearer-side power and optics check","Use the C1 Harness and Light-and-trim sheets for plug handling and optical fitting. Keep the bib entirely separate from the rigid shell. Unplug the bank before handling a module.",30)
+
+
+def mechanics(b,reg,span):
+    entry_cards(b,reg,span)
+    printed_rear(b)
+    pull_routes(b,reg)
+    carry_and_peels(b,reg)
+    optics_sheet(b,reg)
 
 
 def record(b,reg,cells):
@@ -501,7 +599,7 @@ def record(b,reg,cells):
     for name,entries in groups.items():
         for start in range(0,len(entries),22):
             sub=entries[start:start+22]
-            b.start("15   /   Fitting log",name+("  ·  continued" if start else ""),
+            b.start("17   /   Fitting log",name+("  ·  continued" if start else ""),
                     "These are the original recorded measurements. Use the two blank columns for independent readings. Date and sign each sheet before updating a separate workbook copy.")
             b.rect(13,50,W-26,8,MIST)
             for x,label in zip([14,32,122,150,179],["CELL","DESCRIPTION","ORIGINAL","CHECK 1","CHECK 2"]):
@@ -511,24 +609,25 @@ def record(b,reg,cells):
                 v=reg.fit.mm.get(key)
                 b.txt(14,y,row["address"],9,BOLD,RED)
                 b.txt(32,y,row["label"],9.5,BOOK,INK,maxw=86)
-                b.txt(141,y,num(v) if v or not key.startswith("frame_") else "No glasses",9.4,BOLD,INK if v else SOFT,"right",22)
+                display="No glasses" if key.startswith("frame_") else num(v)
+                b.txt(141,y,display,9.4,BOLD,INK if v and not key.startswith("frame_") else SOFT,"right",22)
                 b.line(148,y+.3,172,y+.3)
                 b.line(177,y+.3,201,y+.3)
                 b.line(13,y+2.25,143,y+2.25,.13,RULE)
             b.txt(13,248,"Date _________________________   Checked by ________________________________   In mm",9.6,BOOK,SOFT)
-    b.start("16   /   Decision record","Release the next stage",
+    b.start("18   /   Decision record","Release the next stage",
             "A completed digital check says where to try the mock-up. Advance only after the actual wearer and helper can repeat the corresponding check without distress or obstruction.")
     for i,(label,checks) in enumerate([
         ("Paper and fabric",["Repeat shoulder, arm, hand and ankle checks. Mark all crease positions on the base layer.",
              "Fit the adjustable belt standing and seated. Reserve its tails until the waist is remeasured.",
              "Check breathing, sight, hearing, scalp pressure and peel-away mask removal."]),
-        ("Stand and manual release",["Test the empty, anchored stand and both doors under dummy load. Cover every pinch point.",
-             "Use a helper for first wear. Try each red escape pull with the other hand occupied.",
-             "Repeat with power disconnected and a simulated jam on a dummy. Exit clear of loose cable."]),
+        ("Carry and manual release",["Test the folded G49 carry cradle and the open leaves on a padded dummy with a helper.",
+             "Peel both upper G53 and both lower G54 ends. Repeat starting at each side.",
+             "Isolate lighting. Simulate a jam only on the dummy. Keep every exit clear of slack."]),
         ("First raw region",["Fit a single region and its neighbors. Mark contact, inspect straps and retest while moving.",
-             "Check the front apron independently. Remove the hip belt and power before a seated trial.",
+             "Check P16 apron and P17 belt removal seated. Keep the independent lighting on the bib and sleeves.",
              "Test finish coupons, clips, hole card and seam gauge. Keep interfaces and vents bare."]),
-        ("After finishing",["Confirm every coating is fully cured. Recheck fasteners, motion, fit and manual release.",
+        ("After finishing",["Confirm every coating is cured. Recheck printed retainers, motion and the four peels.",
              "Bench test lighting and cutoff. Repeat release with full outfit, gloves and a spotter.",
              "Stop for poor visibility, discomfort, heat or snagging. Use a helper until release is reliable."])
     ]):
@@ -539,20 +638,31 @@ def record(b,reg,cells):
     b.txt(13,249,"Next section ____________________________    Witness ________________________    Date __________",9.6,BOOK)
 
 
-def main():
-    reg=assembly()
-    cells=json.loads((PRIVATE/"cell-map.json").read_text(encoding="utf8"))
+def packet(reg,cells,vis,destination):
     span=open_span(reg)
-    vis=inspect(reg)
-    (OUT/"visibility.json").write_text(json.dumps(vis,separators=(",",":")),encoding="utf8")
-    b=Book(OUT/"Fit-check.pdf","Mark 43 and 46 · Local paper fitting","Mark 43 / 46    •    Paper fitting")
+    vis["revision"]="C1"
+    b=Book(destination/"Fit-check.pdf","Mark 43 and 46 · C1 paper fitting","Mark 43 / 46    /    C1 paper fitting")
     preflight(b,reg,span,cells)
     face_trials(b,reg,vis)
     helmet_sections(b,reg)
+    shoulder_sheets(b,reg)
     extremities(b,reg)
     mechanics(b,reg,span)
     record(b,reg,cells)
     b.save()
+    (destination/"visibility.json").write_text(json.dumps(vis,separators=(",",":"))+"\n",encoding="utf-8")
+
+
+def main():
+    cli=ArgumentParser(description=__doc__)
+    cli.add_argument("--output-dir",type=Path,default=OUT,help="Ignored fitting output folder")
+    cli.add_argument("--cells",type=Path,default=PRIVATE/"cell-map.json",help="Real worksheet cell-map JSON")
+    args=cli.parse_args()
+    destination=args.output_dir.resolve()
+    if not destination.is_relative_to(PRIVATE.resolve()):cli.error("Use a private output folder.")
+    reg=assembly()
+    cells=json.loads(args.cells.read_text(encoding="utf-8-sig"))
+    packet(reg,cells,inspect(reg),destination)
 
 
 if __name__=="__main__":

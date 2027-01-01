@@ -1,0 +1,147 @@
+"""Manual breakaway study. No electronic interlocks or driven parts.
+
+The chest carrier and the two independent side modules peel apart. A rear
+module includes its own controls, guard, cords and wing. Keep the abdominal
+scales separate so the rear controls cannot trap the chest. Model both door
+halves at the same sampled stop, open the front, raise the arms, then separate
+the sides. Removal forces, gravity, fabric stretch and fatigue are unmodeled.
+"""
+from pathlib import Path
+import time
+import math
+import argparse
+import trimesh
+import numpy as np
+
+from assembly import assembly,movement
+from controls import cord_mesh
+from check_assembly import solid,overlaps,candidates,matches
+from fitting import OUT,PRIVATE,save_json,SIDES
+from entry import WORN
+
+ARM={"Shoulders","Upper arms","Elbows","Forearms","Hands"}
+
+
+def section(p):
+    if p.id in WORN:return "bib"
+    if p.region in ("Chest","Reactor") or p.id.startswith(("C-G53","C-G54")):return "chest"
+    if p.region in ("Entry","Back"):return "side"
+    if p.region in ARM:return "arm"
+    return "stay"
+
+
+def pitch(f,sign,angle):
+    return trimesh.transformations.rotation_matrix(-math.radians(angle),[1,0,0],f.arm[sign][:3,3])
+
+
+def bounds(m):
+    return np.asarray(m.bounding_box()).reshape(2,3)
+
+
+def objects(reg):
+    return {p.id:solid(p.mesh) for p in reg.parts.values()}
+
+
+def report(reg,quick=False):
+    t=time.time()
+    pieces=list(reg.parts.values())
+    f=reg.fit
+    classes={g:[p for p in pieces if section(p)==g] for g in ("chest","side","arm","stay","bib")}
+    base=objects(reg)
+    # Skin model: pose the same indexed neutral arms used in the CAD rig.
+    neutral=f.body()
+    skin=solid(neutral)
+    points=neutral.vertices.copy()
+    for sign in SIDES:
+        x,_,z=f.aligned.T
+        weight=np.clip((x*sign-f.shoulder+38.)/100.,0.,1.)*np.clip((z-f.shoulder_height+188)/69,0.,1.)
+        a=weight>0
+        w=weight[a,None]
+        points[a]+=w*(trimesh.transform_points(neutral.vertices[a],pitch(f,sign,75))-neutral.vertices[a])
+    arms_up=solid(trimesh.Trimesh(points,neutral.faces,process=False))
+    fixed=classes["stay"]+classes["bib"]
+    vol,tests,near=0.,0,{}
+    body_boxes={id(m):bounds(m) for m in (skin,arms_up)}
+    def trial(stage,group,keep,transform,steps,body=None,compare=False):
+        nonlocal vol,tests
+        first={}
+        boxes=np.array([bounds(parts[q.id]) for q in keep])
+        for d in steps:
+            moved=[]
+            for p in group:
+                delta=transform(p,d)
+                a=parts[p.id].transform(delta[:3]) if np.asarray(delta).shape==(4,4) else parts[p.id].translate(delta)
+                ab=bounds(a)
+                def check(q,shape):
+                    nonlocal vol,tests
+                    key=(p.id,q.id if q is not None else "body")
+                    if key in first:return
+                    if q is not None and not matches(p,q):return
+                    tests+=1
+                    if q is None and a.min_gap(shape,.12)>.11:return
+                    v=overlaps(a,shape)
+                    vol=max(vol,v)
+                    if v>.01:first[key]=int(d)
+                for i in candidates(boxes,ab):
+                    q=keep[i]
+                    check(q,parts[q.id])
+                if body is not None and (not stop or p.movement in ("wing","cord")):
+                    box=body_boxes[id(body)]
+                    if np.all(np.minimum(ab[1],box[1])>np.maximum(ab[0],box[0])):
+                        check(None,body)
+                if compare and p.side=="right":
+                    for j in candidates(np.asarray(left_bounds[d]),ab):
+                        q,b=left_parts[d][j]
+                        check(q,b)
+                if compare and p.side=="left":
+                    left_bounds[d].append(ab)
+                    left_parts[d].append((p,a))
+        print(stage,"pairs",tests,"hits",len(first),list(first.items())[:8],round(time.time()-t,2),flush=True)
+        near[stage]=dict(count=len(steps),end=int(steps[-1]),first=[dict(a=k[0],b=k[1],at=v) for k,v in first.items()])
+
+    def stations(n,delta):
+        return sorted(set(range(0,n+1,delta))|{n})
+    linear=stations(420,20 if quick else 5)
+    angular=stations(75,5 if quick else 1)
+    stops=[0,47,94] if quick else [0,15,31,47,63,79,94]
+    for stop in stops:
+        parts=dict(base)
+        for p in classes["side"]:
+            if p.movement=="wing":parts[p.id]=base[p.id].transform(movement(reg,p,stop)[:3])
+            if p.movement=="cord":parts[p.id]=solid(cord_mesh(f,p,stop))
+        g=classes["chest"]
+        wings=classes["side"]
+        arms=classes["arm"]
+        # Closed armor and skin relations for the front do not depend on
+        # the angle of a stalled leaf. Evaluate those only on the first pass.
+        trial(str(stop)+" front",g,wings+arms+fixed if stop==0 else wings,
+              lambda p,d:[0,-d,0],linear,skin if stop==0 else None)
+        raise_arm=lambda p,d:pitch(f,1 if p.side=="left" else -1,d)
+        trial(str(stop)+" raise",arms,(fixed if stop==0 else [])+wings,raise_arm,angular)
+        for p in arms:parts[p.id]=base[p.id].transform(raise_arm(p,75)[:3])
+        # Move as two units. Only the moving wing and lead change at
+        # different jam angles, but check each whole side against every
+        # neighbor for all stops.
+        left_parts={d:[] for d in linear}
+        left_bounds={d:[] for d in linear}
+        trial(str(stop)+" split",sorted(wings,key=lambda p:p.side),fixed+arms,
+              lambda p,d:[d if p.side=="left" else -d,0,0],linear,arms_up,True)
+    return dict(revision="C1",passed=not any(v["first"] for v in near.values()),
+                assemblies={key:[p.id for p in val] for key,val in classes.items()},stops=stops,
+                legsOfTravel=near,solidPairs=tests,maxOverlap=round(vol,6),armRaise=75,peelTravel=420,
+                maxStep=20 if quick else 5,coarse=quick,
+                limits="Bench study. No fabric, force, slippage, gravity or restraint rating. "
+                "Skin sampled at pre-raise and raised endpoints. Matched stops only. "
+                "Prove physical escape on an unworn mock-up before any wear.")
+
+
+if __name__=="__main__":
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--quick",action="store_true")
+    cli.add_argument("--out",type=Path,default=OUT)
+    args=cli.parse_args()
+    if not args.out.resolve().is_relative_to(PRIVATE.resolve()):
+        cli.error("Use a private output directory")
+    result=report(assembly(detailed=not args.quick),args.quick)
+    save_json(args.out/("escape-preview.json" if args.quick else "escape.json"),result)
+    raise SystemExit(int(not result["passed"]))

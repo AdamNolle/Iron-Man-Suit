@@ -224,7 +224,7 @@ class Check:
                         ("Shoulders","Upper arms","Elbows","Forearms","Hands"),
                         lambda p,d:turn(-d,[1,0,0],arm[:3,3]),range(0,91),mobility=True)
             self.travel(f"{side} elbow",lambda p:p.side==side and p.region in ("Forearms","Hands"),
-                        lambda p,d:turn(-d,[1,0,0],elbow[:3]),range(0,106),mobility=True)
+                        lambda p,d:turn(-d,[1,0,0],elbow[:3]),range(0,126),mobility=True)
             self.travel(f"{side} knee",lambda p:p.side==side and p.region in ("Shins","Boots"),
                         lambda p,d:turn(d,[1,0,0],[s['cx']*sign,s['cy'],knee]),range(0,101),mobility=True)
             self.travel(f"{side} stride",lambda p:p.side==side and p.region in ("Thighs","Knees","Shins","Boots"),

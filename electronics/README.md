@@ -1,5 +1,15 @@
 # Shared chest and palm lights
 
+## Active C1 build
+
+Use the [tool-free lighting guide](TOOL-FREE.md) and its [parts data](tool-free.json). C1 uses three independent Light My Bricks 2.0 branches with commercial USB power banks and plug-in white lights. The rigid torso carries a passive lens and trim. The three powered branches stay on the undersuit and arm sleeves.
+
+The [active C1 KiCad project](c1-harness/c1-harness.kicad_pro), [printable schematic](c1-harness/exports/C1-Harness-Schematic.pdf) and [connection list](c1-harness/exports/C1-Harness-Links.csv) follow the three factory plug-in harnesses. [Project verification](c1-harness/README.md) checks the catalog, KiCad graph and fitted route IDs.
+
+## Archived A0 KiCad alternate
+
+The following circuit, case, firmware and wired harness are retained as a prototype alternate. The generic 8.50 mm Pico sockets combined with standard 2.54 mm male-header shoulders place the USB center at approximately Z=23.9 mm in the case frame. The opening ends at Z=22.3 mm. Before ordering that alternate, prove the actual low-profile socket and USB overmold together or revise the case opening. The modeled direct-header fit is only a reference for the lower datum.
+
 The same lighting assembly fits the Mark 43 and Mark 46 armor. One controller drives the chest ring and two independently wired palm lights. Each armor version can use its own diffuser and housing. The always-accessible master switch cuts light power at the battery harness. The momentary switch cycles the display modes locally.
 
 This is Rev A0, an unbuilt bench prototype. KiCad 10.0.9 passed electrical rules, PCB design rules, connectivity and schematic-to-PCB parity. The board still needs fabrication, electrical bring-up, an enclosure fit check and a supervised wear test.

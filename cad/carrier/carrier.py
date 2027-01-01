@@ -1,5 +1,4 @@
-"""Generate the private rear-carrier sewing, rigging and fit worksheet."""
-
+"""Generate the private C1 soft carrier fitting guide and textile order schedule."""
 from __future__ import annotations
 
 import argparse
@@ -11,563 +10,477 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from reportlab.lib.colors import HexColor, white
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import mm
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph
 from scipy.spatial import ConvexHull
 
-
 ROOT = Path(__file__).resolve().parents[2]
-WORKSHOP = ROOT / 'private' / 'Workshop'
-sys.path.insert(0, str(ROOT / 'cad' / 'suit'))
+sys.path.insert(0, str(ROOT / "cad" / "suit"))
+
 from assembly import assembly, movement
-from controls import route
-import entry
+from controls import frame, route
+from entry import ANCHOR, HOLD, PHASES, grip_path
+from escape import pitch, section
+from fitting import OUT, PRIVATE, SIDES
+from paper import Book, W, BOLD, BOOK, INK, SOFT, MIST, RULE, RED, PINK, COOL, GOLD, WHITE
+from reach import controls as reach_controls
 
 
 @dataclass(frozen=True)
-class Cut:
-    key: str
-    item: str
+class Blank:
+    code: str
+    side: str
+    name: str
     qty: int
-    stock: str
-    routed: float
-    extra: int
-    comment: str
+    material: str
+    width: float | None
+    reference: float | None
+    reserve: float | None
+    note: str
 
     @property
-    def blank(self):
-        return 5 * math.ceil((self.routed + self.extra) / 5)
+    def candidate(self):
+        if self.reference is None:
+            return None
+        return 5*math.ceil((self.reference+(self.reserve or 0))/5)
 
 
 @dataclass(frozen=True)
+class Pull:
+    code: str
+    opening: bool
+    cord: tuple
+    sleeve: np.ndarray
+    tail: np.ndarray
+    stroke: float
+    active: float
+    sleeve_length: float
+    tail_length: float
+    hand_draw: float
+
+
+@dataclass
 class Side:
     letter: str
-    front: np.ndarray
-    side: np.ndarray
-    shoulder: np.ndarray
-    fixed_top: np.ndarray
-    fixed_low: np.ndarray
-    moving_top: np.ndarray
-    moving_low: np.ndarray
-    open_tab: np.ndarray
-    close_tab: np.ndarray
-    release: np.ndarray
-    dock: np.ndarray
-    pivot: np.ndarray
-    stop_fixed: np.ndarray
-    stop_moving: np.ndarray
-    stop_open: np.ndarray
-    guard: tuple[int, int]
-    pulls: tuple[tuple[float, float, float], ...]
-    cuts: tuple[Cut, ...]
+    sign: int
+    part: dict
+    riser: np.ndarray
+    return_path: np.ndarray
+    carry: np.ndarray
+    stops: tuple
+    stop_span: float
+    pulls: list
+    blanks: list
 
 
-def length(points):
-    array = np.asarray(points)
-    return float(np.linalg.norm(np.diff(array, axis=0), axis=1).sum())
+def poly_length(points):
+    return float(np.linalg.norm(np.diff(np.asarray(points),axis=0),axis=1).sum())
 
 
-def at(mesh, height):
-    center = mesh.bounds.mean(axis=0)
-    center[2] = mesh.bounds[0, 2] + (mesh.bounds[1, 2] - mesh.bounds[0, 2]) * height
-    return center
+def transform(matrix, points):
+    return np.asarray(points) @ matrix[:3,:3].T + matrix[:3,3]
 
 
-def apply(matrix, point):
-    return (matrix @ np.r_[point, 1])[:3]
+def center(part):
+    return part.mesh.bounds.mean(axis=0)
 
 
-def around(center, sign, x, y, z):
-    return np.asarray(center) + (x * sign, y, z)
+def nearest(part, point):
+    vv = part.mesh.vertices
+    return vv[np.argmin(np.linalg.norm(vv-point,axis=1))]
 
 
-def near_mount(reg, survey, key, point=None):
-    mesh = reg.parts[key].mesh
-    points = [np.array(row['point'], dtype=float) for row in survey.get(key, {}).get('pads', [])]
-    points = [p for p in points if np.all(p >= mesh.bounds[0] - 1)
-              and np.all(p <= mesh.bounds[1] + 1)] or [mesh.bounds.mean(axis=0)]
-    if point is None:
-        return max(points, key=lambda p: p[2])
-    return min(points, key=lambda p: np.linalg.norm(p - point))
-
-
-def stock_bridge(reg):
-    dock_path = WORKSHOP / 'Dock.csv'
-    put_in_front = min(float(mesh.bounds[0, 1]) for _, mesh in entry.dock_installation(reg)) - 45
-    if dock_path.is_file():
-        with dock_path.open(newline='', encoding='utf-8-sig') as stream:
-            for row in csv.reader(stream):
-                if row and row[0] == 'Bearing surface at rest':
-                    return put_in_front, float(row[3].split()[0]) + entry.DROP
-    return put_in_front, 5 * round((reg.fit.reactor - 88 - entry.DROP) / 5) + entry.DROP
-
-
-def side_plan(reg, survey, sign, letter, dock_datum):
+def build_side(reg, sign):
     f = reg.fit
-    def p(code):
-        return reg.parts[f'C-{code}-{letter}']
+    letter = SIDES[sign][0].upper()
+    codes = ("C02","C04","C05","G01","G02","G03","G11","G12","G13","G31","G32",
+             "G40","G43","G44","G46","G47","G49","G51","G52","G53","G54","P16","P17","B03")
+    p = {code:reg.parts[f"C-{code}-{letter}"] for code in codes}
+    targets = {r.code:r for r in reach_controls(reg,sign,"43")}
+    rear = frame(f,sign)
+    g43 = p["G43"].mesh.bounds
+    # Cloth route stations use exposed mesh landmarks. Check textile surface routing by string.
+    fore = nearest(p["G43"],[sign*210,g43[0,1],g43[1,2]-22])
+    low = nearest(p["G43"],[sign*218,g43[0,1]+15,g43[0,2]+19])
+    root = np.array((sign*(f.shoulder-22),13.,f.shoulder_height+8.))
+    yoke = nearest(p["C05"],root+[0,-45,0])
+    # C05 is on the removable chest. Its outline locates the shoulder only.
+    riser = np.array([targets["G53"].point,yoke,root,fore,transform(rear,[15.5,-6,43])])
+    return_path = np.array([targets["G54"].point,low,center(p["G43"]),transform(rear,[15.5,-6,-43])])
+    slot = ANCHOR*[sign,1,1]+[0,0,f.waist]
+    inner = nearest(p["G43"],slot)
+    parked = center(p["G49"])
+    carry = np.array([inner,slot,parked])
+    stop_fixed = transform(rear,[-15,-55,48])
+    stop_moving = transform(rear,[-72,0,48])
+    angles = np.linspace(0,f.a["rear_open_degrees"],49)
+    stops = tuple(transform(movement(reg,p["G02"],angle),stop_moving) for angle in angles)
+    stop_span = max(float(np.linalg.norm(x-stop_fixed)) for x in stops)
+    if not np.isclose(np.linalg.norm(stops[-1]-stop_fixed),stop_span,atol=.001):
+        raise ValueError(f"Open stop candidate no longer has its longest span at the end ({letter}).")
 
-    front = near_mount(reg, survey, p('C04').id, p('G52').mesh.bounds.mean(axis=0))
-    side = near_mount(reg, survey, p('G40').id, p('G43').mesh.bounds.mean(axis=0))
-    approach = near_mount(reg, survey, p('C02').id, front)
-    shoulder = near_mount(reg, survey, p('C05').id)
-    fixed_top, fixed_low = at(p('G01').mesh, .78), at(p('G01').mesh, .24)
-    moving_top, moving_low = at(p('G02').mesh, .78), at(p('G02').mesh, .24)
-    open_tab, close_tab = at(p('G51').mesh, .5), at(p('G52').mesh, .5)
-    release = at(p('G53').mesh, .5)
-    dock = np.array((155 * sign, dock_datum[0] - 46, dock_datum[1]))
-    pivot = np.array((sign * f.pivot[0], f.pivot[1], f.pivot[2]))
+    def blank(code,name,qty,material,width,reference,reserve,note):
+        return Blank(code,letter,name,qty,material,width,reference,reserve,note)
 
-    # The endpoints refer to soft anchor extensions from each side of the joint.
-    # Physically route beside the pinch plane and adjust on the empty open carrier.
-    stop_fixed = around(pivot, sign, -15, -55, -35)
-    stop_moving = around(pivot, sign, -72, 0, -35)
-    angles = np.linspace(0, f.a['rear_open_degrees'], 49)
-    sampled = [apply(movement(reg, p('G02'), angle), stop_moving) for angle in angles]
-    stop_lengths = [np.linalg.norm(point - stop_fixed) for point in sampled]
-    if not all(a <= b + .001 for a, b in zip(stop_lengths, stop_lengths[1:])):
-        raise ValueError('The stop anchor sketch needs a fresh travel study for this hinge opening')
-
-    guard_mesh = p('G44').mesh
-    boundary = float(guard_mesh.extents[2])
-    guard = (math.ceil((max(stop_lengths) + 55) / 5) * 5, math.ceil((boundary + 36) / 5) * 5)
-
-    cuts = [
-        Cut('R1', 'Shoulder riser', 1, '50 mm polyester webbing', length((release, approach, shoulder, fixed_top)), 200,
-            'Two 50 mm turns plus 100 mm setup/slider tail.'),
-        Cut('R2', 'Red buckle fixed landing', 1, '50 mm polyester webbing', length((front, release)), 120,
-            'Two 50 mm turns plus 20 mm handling.'),
-        Cut('R3', 'Fixed underarm sling tie', 1, '25 mm polyester webbing', length((front, side, fixed_low)), 180,
-            'Two 50 mm turns plus 80 mm for adjustment.'),
-        Cut('R4', 'Rail capture tabs, top/bottom', 2, '25 mm polyester webbing', max(p('G01').mesh.extents[:2]) * 2 + 30, 100,
-            'Envelope for an unloaded mock wrap. Keep clear of pins and roller.'),
-        Cut('R5', 'Moving liner capture tabs', 2, '25 mm polyester webbing', max(p('G02').mesh.extents[:2]) * 2 + 30, 100,
-            'Same wing only; replace after any fabric fray.'),
-        Cut('R6', 'Front waist peel tail', 1, '25 mm polyester webbing', length((front, side)), 115,
-            'Seam turn and 70 mm loose end for fitting.'),
-        Cut('R7', 'Open travel stop', 1, '25 mm nonelastic polyester', float(stop_lengths[-1]), 160,
-            'Two turnbacks and 60 mm at the adjuster. Set bearing length at the open stop on the fixture.'),
-        Cut('R8', 'Dock shoe tether', 1, '50 mm polyester webbing', length((release, dock)), 145,
-            'Two 50 mm turns and 45 mm local fit/seat allowance.'),
-        Cut('R9', 'Red tactile squeeze surround', 1, '50 mm red webbing or twill', 85, 35,
-            'Mount behind release. Both squeeze ears stay exposed.'),
-        Cut('R10', 'Tail keepers', 3, '25 mm soft elastic', 65, 25,
-            'Close over folded excess. One keeper per separate tail.'),
+    captures = max(p[c].mesh.extents[1] for c in ("G03","G13"))*2+24
+    guard_height = p["G44"].mesh.extents[2]
+    blanks = [
+        blank("R1","Padded shoulder riser",1,"Low-stretch polyester webbing",50,poly_length(riser),150,
+              "One per G43. Allow 2 x 40 turns and 70 adjustment. Broad removable padding over shoulder."),
+        blank("R2","Red upper peel tongue",1,"Red polyester and matched fabric closure",50,
+              poly_length((center(p["G53"]),nearest(p["C04"],center(p["G53"]))))+60,75,
+              "Provisional 60 contact. Allow 2 x 25 turns and a 25 free fold. Measure overlap and loaded peel by hand."),
+        blank("R3","Stationary lower sling",1,"Low-stretch polyester webbing",25,poly_length(return_path),140,
+              "Allow 2 x 40 turns and 60 adjustment. Ends at its own G43 and G54 landing."),
+        blank("R4","Fixed stile capture ties",4,"Finished soft braided ties",2,captures,95,
+              "Four separate ties at G01/G11 and G03. Wrap around the soft support, then use printed slots."),
+        blank("R5","Moving stile capture ties",4,"Finished soft braided ties",2,captures,95,
+              "Four separate ties at G02/G12 and G13 on the moving liner. Keep clear of barrel and horn."),
+        blank("R6","Red lower peel tongue",1,"Red polyester and matched fabric closure",25,
+              poly_length((center(p["G54"]),nearest(p["C04"],center(p["G54"]))))+50,75,
+              "Provisional 50 contact. Allow 2 x 25 turns and a 25 free fold. Operates before G53."),
+        blank("R7","Opening travel stop",1,"Low-stretch polyester webbing",25,stop_span,150,
+              "Allow 2 x 45 turns and 60 adjustment. Fix length only after actual opening stops on a supported dummy."),
+        blank("R8","Continuous carry strip",1,"Low-stretch polyester webbing",25,poly_length(carry[:2])+HOLD,125,
+              "Allow 50 captive anchor, 50 folded hand end and 25 trial slack. Keep the grip open to let go."),
+        blank("G1","Flexible hinge guard",1,"Finished fabric with soft liner",85,guard_height,35,
+              "Start with a paper pattern. One edge captures to stationary G43. Other edge freely overlaps moving leaf."),
+        blank("K1","Flag tether",2,"Finished soft braided ties",2,45,75,
+              "Join each G31/G32 flag eye to its fixed capture. Keep the travel gaps open."),
+        blank("K2","Parked-tail keepers",5,"Prefinished soft elastic loops",25,60,20,
+              "Two cord tails, one carry tail and two webbing adjustments. Leave four red peel tabs exposed."),
+        blank("K3","Shoulder pad sleeve",1,"Ready-made padded textile sleeve",75,poly_length(riser[1:3]),25,
+              "Keep removable, broad and supported. Confirm length with wearer, clear throat and armhole."),
+        blank("G43","Padded side sling panel",1,"Prefinished textile with soft lining",g43[1,1]-g43[0,1]+30,
+              g43[1,2]-g43[0,2],30,"Side view bounding blank. Paper-fit curved outline, four capture lands and broad return on the same module."),
     ]
-
     pulls = []
-    for key, opening in (('O', True), ('C', False)):
-        routed = [route(f, opening, angle) for angle in angles]
-        active = [row.length for row in routed]
-        fixed = length(routed[0].sleeve)
-        lead = length(routed[0].tail) + 6
-        stroke = max(active) - min(active)
-        pulls.append((fixed, min(active), max(active)))
-        cuts.extend((
-            Cut(key + '1', ('OPEN' if opening else 'CLOSE') + ' moving cord', 1, '2 mm low-stretch braided cord',
-                max(active) + fixed + lead, 150, f'Includes {lead:.1f} mm to the parked tab. Add two 50 mm terminations and 50 mm fitting reserve.'),
-            Cut(key + '2', ('OPEN' if opening else 'CLOSE') + ' fixed sleeve', 1, 'Separate fabric or smooth cord sheath',
-                fixed, 40, '20 mm folding at each fixed end. Never extend over the moving roller throat.'),
-        ))
-        if stroke <= 0 or min(row.bend for row in routed) <= 0:
-            raise ValueError('The cord path did not produce a valid travel sample')
-
-    return Side(letter, front, side, shoulder, fixed_top, fixed_low, moving_top, moving_low, open_tab, close_tab,
-                release, dock, pivot, stop_fixed, stop_moving, sampled[-1], guard, tuple(pulls), tuple(cuts))
+    for opening in (True,False):
+        code, grip = ("G71","G51") if opening else ("G72","G52")
+        sample = [route(f,opening,angle) for angle in angles]
+        parked_route = sample[0]
+        travel = [r.length for r in sample]
+        static = poly_length(parked_route.sleeve)
+        tail = poly_length(parked_route.tail)+6
+        pulls.append(Pull(code,opening,tuple(transform(rear,r.cord) for r in (sample[0],sample[-1])),
+                          transform(rear,parked_route.sleeve),transform(rear,parked_route.tail),
+                          max(travel)-min(travel),max(travel),static,tail,targets[grip].stroke))
+        blanks.extend((blank(code,"OPEN cord" if opening else "CLOSE cord",1,"Finished low-stretch braid",2,
+                             max(travel)+static+tail,130,"Two 40 mm tie ends and 50 setup reserve. Guide and handle remain on G43 side."),
+                       blank(code+"S","OPEN guide" if opening else "CLOSE guide",1,"Smooth prefinished textile guide sleeve",None,
+                             static,40,"Two 20 mm fabric end returns. Size mouth for 2 mm braid to slide. Keep throat outside the hinge.")))
+    return Side(letter,sign,p,riser,return_path,carry,(stop_fixed,stops[0],stops[-1]),stop_span,pulls,blanks)
 
 
-INK = HexColor('#16293b')
-MUTED = HexColor('#425b6e')
-RULE = HexColor('#aebbc6')
-TINT = HexColor('#f0f4f7')
-PANEL = HexColor('#edf0f2')
-PANEL_EDGE = HexColor('#b8c4cc')
-TEAL = HexColor('#076e68')
-RED = HexColor('#a32632')
-AMBER = HexColor('#97631b')
-SLATE = HexColor('#465a6a')
-PURPLE = HexColor('#6f4a8e')
-LEFT = 42
-INSIDE = 528
+def shared_blanks(reg, mark):
+    f = reg.fit
+    front=np.vstack([p.mesh.bounds for p in reg.parts.values() if section(p)=="chest" and p.id.startswith("C-C")])
+    span=np.ptp(front,axis=0)
+    instructions = [
+        Blank("FC","Common","Removable front backing",1,"Prefinished low-stretch textile",float(span[0]+40),
+              float(span[2]),40,"Flat front reference blank. Verify paper contours, optical opening and four chest-side tongues."),
+        Blank("A1","Band","Removable abdomen/lumbar carrier",1,"Prefinished adjustable soft band",50,
+              f.mm["waist_loop"],200,"Standing tape plus trial overlap only. Order after paper and string route; keep both ends adjustable."),
+        Blank("P1","Belt","Independent hip belt",1,"Prefinished adjustable soft belt",50,None,None,
+              "Hold length for seated remeasurement. Reserve at least 150 mm usable adjustment, captured in a keeper."),
+    ]
+    for code, title, width in (("P16","Apron peel folds",12),("P17","Hip belt peel folds",25)):
+        instructions.append(Blank(code,"Both",title,2,"Red or tactile finished textile",width,75,55,
+                                  "Verify at actual grip and soft landing. Keep apron, hip belt and floating band independent."))
+    parts = [p for p in reg.parts.values() if p.mark in ("Common",mark) and
+             (section(p) in ("chest","side") or p.region=="Abdomen" or p.id.startswith("C-A3"))]
+    base = sum(len(reg.details.get(p.id,{}).get("ports",[])) for p in parts)
+    trim = sum(len(reg.details.get(p.id,{}).get("stitches",[])) for p in parts)
+    # The C-C01 socket is created in Lights.scad with four separate lacing pairs.
+    # Its machined solid has no UV chart, so these do not appear in reg.details.
+    instructions.extend((
+        Blank(f"B-{mark}",mark,"Base lacing ties",base+4,"Soft factory-finished ties",2,150,50,
+              "One tie, two ends per pair. Includes four C-C01 pairs. Check Stitches.pdf and any HOLD calls."),
+        Blank(f"S-{mark}",mark,"Registered trim ties",trim,"Soft factory-finished ties",1,150,0,
+              "One 1 mm strand per registered trim pair. Seat both eyes by hand. Use soft tabs for other trim."),
+    ))
+    return instructions
 
 
-class CarrierPDF:
-    def __init__(self, out, reg, sides, revision):
-        self.c = Canvas(str(out), pagesize=letter, invariant=1)
-        self.c.setTitle('Rear-entry torso carrier fitting worksheets')
-        self.c.setAuthor('Mark 43 and Mark 46 costume build')
-        self.reg = reg
-        self.sides = sides
-        self.revision = revision
-        self.page = 0
-
-    def text(self, x, y, value, size=9.4, bold=False, color=INK):
-        self.c.setFillColor(color)
-        self.c.setFont('Helvetica-Bold' if bold else 'Helvetica', size)
-        self.c.drawString(x, y, str(value))
-
-    def paragraph(self, x, y, string, width=INSIDE, *, size=9.6):
-        style = ParagraphStyle('body', fontName='Helvetica', fontSize=size, leading=size * 1.35,
-                               textColor=INK, spaceBefore=0, spaceAfter=0)
-        text = Paragraph(string, style)
-        _, height = text.wrap(width, 792)
-        text.drawOn(self.c, x, y - height)
-        return y - height
-
-    def line(self, x, y, end_x, end_y, color=RULE, width=0.65, dashed=False):
-        self.c.setStrokeColor(color)
-        self.c.setLineWidth(width)
-        self.c.setDash(4, 3) if dashed else self.c.setDash()
-        self.c.line(x, y, end_x, end_y)
-        self.c.setDash()
-
-    def polyline(self, points, color, width=2.4, dashed=False):
-        for a, b in zip(points, points[1:]):
-            self.line(*a, *b, color=color, width=width, dashed=dashed)
-
-    def box(self, x, y, width, height, *, fill=None, edge=RULE):
-        if fill is not None:
-            self.c.setFillColor(fill)
-        self.c.setStrokeColor(edge)
-        self.c.setLineWidth(.65)
-        self.c.rect(x, y, width, height, stroke=1, fill=fill is not None)
-
-    def start(self, title, subtitle):
-        self.page += 1
-        self.c.setFillColor(INK)
-        self.c.rect(0, 784, 612, 8, stroke=0, fill=1)
-        self.text(LEFT, 753, 'REAR-ENTRY CARRIER  /  MARK 43 + MARK 46', 9.4, True, TEAL)
-        self.text(398, 753, 'PRIVATE FITTED WORKSHEET', 8.5, True, MUTED)
-        self.text(LEFT, 716, title, 28, True)
-        self.text(LEFT, 693, subtitle, 10, color=MUTED)
-        self.line(LEFT, 678, 570, 678)
-
-    def finish(self):
-        self.line(LEFT, 40, 570, 40)
-        self.text(LEFT, 25, f'LOCAL CAD {self.revision}  /  MILLIMETERS  /  BENCH THEN HELPER FIT', 8, True, MUTED)
-        self.text(548, 25, f'{self.page} / 7', 8, True, MUTED)
-        self.c.showPage()
-
-    def legend(self, y, items, step=175):
-        for index, (color, label) in enumerate(items):
-            x = LEFT + index % 3 * step
-            height = y - 22 * (index // 3)
-            self.line(x, height + 3, x + 15, height + 3, color, 3)
-            self.text(x + 21, height, label, 9, True)
-
-    def dot(self, point, label, color):
-        x, y = point
-        self.c.setFillColor(color)
-        self.c.circle(x, y, 7.0, stroke=0, fill=1)
-        self.c.setFont('Helvetica-Bold', 7.5)
-        self.c.setFillColor(white)
-        self.c.drawCentredString(x, y - 2.7, label)
-
-    def shape(self, key, to_screen, axes=(0, 2), transform=None):
-        mesh = self.reg.parts[key].mesh
-        if transform is not None:
-            mesh = mesh.copy().apply_transform(transform)
-        verts = mesh.vertices[:, axes]
-        boundary = verts[ConvexHull(verts).vertices]
-        path = self.c.beginPath()
-        path.moveTo(*to_screen(boundary[0]))
-        for vertex in boundary[1:]:
-            path.lineTo(*to_screen(vertex))
-        path.close()
-        self.c.setFillColor(PANEL)
-        self.c.setStrokeColor(PANEL_EDGE)
-        self.c.setLineWidth(.7)
-        self.c.drawPath(path, fill=1, stroke=1)
-
-    def scale_bar(self, y, fraction, label):
-        x = LEFT + 2
-        span = 100 * mm * fraction
-        self.line(x, y, x + span, y, INK, 1.2)
-        self.line(x, y - 4, x, y + 4, INK)
-        self.line(x + span / 2, y - 3, x + span / 2, y + 3, INK)
-        self.line(x + span, y - 4, x + span, y + 4, INK)
-        self.text(x + span + 10, y - 3, label, 8, True)
-
-    def front_view(self):
-        self.start('Front carrier layout', 'Scaled local CAD locator. Transfer to the padded carrier during a helper fit.')
-        scale = mm / 4
-        z_base = min(side.open_tab[2] for side in self.sides) - 35
-        project = lambda point: (306 + point[0] * scale, 267 + (point[1] - z_base) * scale)
-        onto = lambda point: project(point[[0, 2]])
-        self.text(LEFT, 651, 'WEARER RIGHT', 8.5, True, MUTED)
-        self.text(480, 651, 'WEARER LEFT', 8.5, True, MUTED)
-        self.line(306, 260, 306, 627, RULE, .5, True)
-        self.shape('C-C01', project)
-        for side in self.sides:
-            for code in ('C04', 'C02', 'C05', 'G40'):
-                self.shape(f'C-{code}-{side.letter}', project)
-        for side in self.sides:
-            self.polyline([onto(p) for p in (side.release, side.shoulder, side.fixed_top)], TEAL)
-            self.polyline([onto(p) for p in (side.front, side.side, side.fixed_low)], PURPLE, 2.2, True)
-            self.polyline([onto(side.release), onto(side.dock)], TEAL, 1.7, True)
-            self.dot(onto(side.release), 'R', RED)
-            self.dot(onto(at(self.reg.parts[f'C-G54-{side.letter}'].mesh, .5)), 'P', PURPLE)
-            self.dot(onto(side.open_tab), 'O', AMBER)
-            self.dot(onto(side.close_tab), 'C', SLATE)
-            self.dot(onto(side.dock), 'D', TEAL)
-        self.scale_bar(230, .25, '100 mm in model  /  front elevation 1:4')
-        self.legend(193, ((TEAL, 'Shoulder load and dock'), (RED, 'Emergency squeeze'), (PURPLE, 'Lower peel'),
-                          (AMBER, 'Ribbed OPEN cord'), (SLATE, 'Smooth CLOSE cord')))
-        self.paragraph(LEFT, 139, 'Mount the red emergency squeezes on the two front risers, clear of both cord handles '
-                       'and above the lower peel tabs. Put the red patch behind the actual buckle. Keep the ears visible '
-                       'and reachable with gloves. Set the shoulders before adjusting side restraints. Leave room for breathing '
-                       'and for the front shell to move away when the releases are used.', size=9.1)
-        self.finish()
-
-    def back_view(self):
-        self.start('Rear rail and stop layout', 'The sides are independent. Keep the hinge opening and control routes clear.')
-        scale = mm / 4
-        z_base = min(side.fixed_low[2] for side in self.sides) - 55
-        project = lambda point: (306 - point[0] * scale, 369 + (point[1] - z_base) * scale)
-        onto = lambda point: project(point[[0, 2]])
-        self.text(LEFT, 650, 'WEARER LEFT', 8.5, True, MUTED)
-        self.text(474, 650, 'WEARER RIGHT', 8.5, True, MUTED)
-        for side in self.sides:
-            for code in ('B01', 'B02', 'G43', 'G44'):
-                key = f'C-{code}-{side.letter}'
-                if key in self.reg.parts:
-                    self.shape(key, project)
-            self.polyline([onto(side.fixed_low), onto(side.fixed_top)], TEAL, 3)
-            self.polyline([onto(side.moving_low), onto(side.moving_top)], SLATE, 2, True)
-            self.dot(onto(side.stop_fixed), 'S', PURPLE)
-        self.scale_bar(344, .25, '100 mm in model  /  rear elevation 1:4')
-
-        self.text(LEFT, 306, 'LEFT HINGE, PLAN AT STOP LEVEL', 10, True)
-        s = next(side for side in self.sides if side.letter == 'L')
-        plan = lambda p: (206 + (p[0] - s.pivot[0]) * mm / 2, 185 + (p[1] - s.pivot[1]) * mm / 2)
-        hinge = plan(s.pivot)
-        self.line(*hinge, *plan(s.stop_moving), SLATE, 2, True)
-        self.line(*hinge, *plan(s.stop_open), SLATE, 3)
-        self.line(*plan(s.stop_fixed), *plan(s.stop_open), PURPLE, 3)
-        self.line(*plan(s.stop_fixed), *plan(s.stop_moving), PURPLE, 1.6, True)
-        self.dot(hinge, 'H', INK)
-        self.dot(plan(s.stop_fixed), 'F', PURPLE)
-        self.dot(plan(s.stop_moving), 'C', SLATE)
-        self.dot(plan(s.stop_open), 'O', TEAL)
-        self.paragraph(365, 288, '<b>H</b> fixed hinge axis<br/><b>F</b> stationary sling anchor<br/>'
-                       '<b>C</b> moving anchor closed<br/><b>O</b> moving anchor open<br/><br/>'
-                       'Set the stop with the leaf supported. Dashed lines show the closed reference. '
-                       'The loose stop folds into its own soft keeper.', 198, size=9)
-        self.scale_bar(81, .5, '100 mm in model  /  hinge plan 1:2')
-        self.finish()
-
-    def instructions(self):
-        self.start('Sew and attach the carrier', 'Work on the soft harness and empty armor before fitting it to the wearer.')
-        stages = (
-            ('1. Lay out the two risers', 'Set each 50 mm low-stretch polyester riser against the padded shoulder path. '
-             'Pad the shoulder and underarm with removable spacer mesh. The structural webbing runs from the front '
-             'buckle to the fixed rail sling. Keep the separate hip belt adjustable with at least 150 mm of usable '
-             'tail on each side until the wearer remeasures. Use the seated waist cell for fit review. Set final belt '
-             'length from the actual belt try-on. Keep the throat free.'),
-            ('2. Locate the four rail captures per side', 'Fit two removable wraps on the stationary backing and '
-             'two on the moving door liner. Use the prepared rail or backing seats and keep both exposed ends, '
-             'barrels, axles and control guides free. Put soft isolation under stock clamps. Mount the shell '
-             'with load-spreading sewn loops or broad pads at verified locations rather than drilling the survey dots.'),
-            ('3. Fit actual front emergency buckles', 'Use two compatible 50 mm side-squeeze buckles. Sew the fixed end '
-             'to folded reinforced front webbing. Thread the adjustable side as its maker shows and add a soft folded '
-             'end stop after fitting. Pad the hardware against the wearer. Put a visible red textile surround '
-             'behind each release without covering either squeeze ear. The red pulls on the lower peel patches '
-             'act separately. Keep both gloves able to reach both sides.'),
-            ('4. Fit guards and nonelastic stops', 'Sew a lined hinge guard to its stationary textile backing. '
-             'Let its rounded soft edge slide over the moving lining. Put a light peel-away keeper only where it '
-             'stays out of the joint. Keep the fabric clear of the stop, roller and cord while closing. Fit each '
-             'stop independently with the leaf held at the marked opening. Witness-mark the adjustment.'),
-            ('5. Attach the dock shoes', 'Use two separate front tethers sewn to the risers and enclosing a smooth '
-             'rounded insert. Cover seams and all insert edges with soft cloth. Both feet of the textile interface '
-             'should settle onto the dock seats together. Keep the pads and webbing away from the reactor lens. '
-             'Confirm the shoes lift clear and then stow flat before walking.'),
-            ('6. Sew then proof-test the assemblies', 'Practice on identical scraps. Use durable bonded polyester '
-             'thread and match the needle to the actual layers. Use a perimeter and crossing stitch pattern on '
-             'reinforced long overlaps. Leave generous turnbacks at hardware and seal cut edges away from the wearer. '
-             'Inspect both faces and test the finished seams and attachments on a fixture before putting weight on them.'),
-        )
-        top = 653
-        for heading, body in stages:
-            self.text(LEFT, top, heading, 12, True, TEAL)
-            top = self.paragraph(LEFT, top - 9, body) - 22
-        self.finish()
-
-    def table(self, y, headings, widths, rows, height=31):
-        self.box(LEFT, y - 22, INSIDE, 22, fill=INK, edge=INK)
-        x = LEFT
-        for title, width in zip(headings, widths):
-            self.text(x + 7, y - 14, title, 8, True, white)
-            x += width
-        y -= 22
-        for index, row in enumerate(rows):
-            if index % 2 == 0:
-                self.box(LEFT, y - height, INSIDE, height, fill=TINT, edge=TINT)
-            x = LEFT
-            for item, width in zip(row, widths):
-                if item is None:
-                    self.line(x + 7, y - height + 7, x + width - 7, y - height + 7)
-                else:
-                    bottom = self.paragraph(x + 7, y - 6, str(item), width - 14, size=8.25)
-                    if bottom < y - height + 2:
-                        raise ValueError('A worksheet row needs more height')
-                x += width
-            self.line(LEFT, y - height, 570, y - height)
-            y -= height
-        return y
-
-    def cut_sheet(self):
-        self.start('Webbing and textile cut sheet', 'Starter lengths include turnbacks and fitting allowance. String-check before cutting.')
-        planned = {side.letter: {cut.key: cut for cut in side.cuts} for side in self.sides}
-        rows = []
-        for i in range(1, 11):
-            tag = f'R{i}'
-            a, b = planned['L'][tag], planned['R'][tag]
-            rows.append((tag, f'<b>{a.item}</b><br/>{a.stock}', a.qty, f'{a.blank}', f'{b.blank}', None, None))
-        y = self.table(651, ('ID', 'STOCK / FUNCTION', 'EA / SIDE', 'L PLAN', 'R PLAN', 'L CUT', 'R CUT'),
-                       (39, 211, 57, 55, 55, 56, 55), rows, 32)
-        self.text(LEFT, y - 24, 'Guard blanks and replaceable backing', 12, True, TEAL)
-        row = next(side for side in self.sides if side.letter == 'L')
-        other = next(side for side in self.sides if side.letter == 'R')
-        y = self.table(y - 36, ('ITEM', 'LEFT PLAN', 'RIGHT PLAN', 'L / R CUT OR NOTES'), (194, 104, 104, 126),
-                       [('Guard face and liner, each', ' x '.join(map(str, row.guard)), ' x '.join(map(str, other.guard)), None),
-                        ('Hook-and-loop peel patches', '2 × 50 mm', '2 × 50 mm', None)], 27)
-        self.paragraph(LEFT, y - 12, 'Record real lengths in the blank spaces and note the change. Measure the loaded '
-                       'path with string and the actual buckle already in place. Keep seam returns and working tail '
-                       'out of the fitted span. Transfer seam lines onto the padded textile, not the armor.', size=9)
-        self.finish()
-
-    def controls(self):
-        opened = self.reg.fit.a['rear_open_degrees']
-        self.start('Cord and stop adjustment', 'Use four separate paths. The cord lengths carry motion, and the stops set travel.')
-        rows = []
-        for side in self.sides:
-            for index, code in enumerate(('O', 'C')):
-                part = next(cut for cut in side.cuts if cut.key == code + '1')
-                sleeve = next(cut for cut in side.cuts if cut.key == code + '2')
-                _, minimum, maximum = side.pulls[index]
-                rows.append((side.letter, 'OPEN, ribbed' if index == 0 else 'CLOSE, smooth', part.blank,
-                             sleeve.blank, f'{maximum - minimum:.1f}', None))
-        y = self.table(652, ('SIDE', 'ACTION', 'CORD CUT', 'SLEEVE CUT', 'STROKE MM', 'REAL CUT'),
-                       (49, 139, 76, 83, 86, 95), rows, 25)
-        t = self.paragraph(LEFT, y - 13, '<b>Lay routes independently.</b> Thread amber ribbed OPEN and smooth dark CLOSE '
-            'through their corresponding horn, guide, roller and fabric channel. The open and close sleeves end on fixed '
-            'backing and remain free of the moving horn. Start with generous service ends. Avoid knot tails next to axles, '
-            'belt clips and rear latch paths. Use soft keepers for loose ends.')
-        t = self.paragraph(LEFT, t - 11, '<b>Set the two stops on the stand.</b> Support each bare leaf and open it to '
-            f'{opened:g} degrees, using the measured rear-opening fixture mark. Take up the woven stop until it begins '
-            'to bear without forcing the hinge. Witness-mark the setting on both tails, then repeat after cycling. '
-            'The marks and formula lengths are references for the physical setting.')
-        self.text(LEFT, t - 24, 'Stop and guard fit results', 12, True, TEAL)
-        y = self.table(t - 34, ('CHECK', 'LEFT', 'RIGHT'), (240, 144, 144),
-                       [('Open stop angle / measured span', None, None), ('Guard floats clear of hinge', None, None),
-                        ('OPEN / CLOSE line movement', None, None), ('No free loop near rotor or release', None, None)], 25)
-        self.paragraph(LEFT, y - 13, 'Before wearing, run the complete sequence with the shell supported and the real '
-                       'guard in place. Discontinue fitting if a cord crosses or traps the other action, hides a buckle, '
-                       'or drags the hinge guard into the joint.', size=9)
-        self.finish()
-
-    def template(self):
-        self.start('Actual-size sewing guides', 'Print this page at Actual size / 100%. Verify the 100 mm scale before tracing.')
-        for x, title, width in ((68, '50 mm riser overlap', 50), (328, '25 mm tab overlap', 25)):
-            self.text(x, 638, title, 11, True, TEAL)
-            bottom = 462
-            span = 55 * mm
-            w = width * mm
-            self.box(x, bottom, w, span, edge=INK)
-            self.box(x + 4 * mm, bottom + 5 * mm, w - 8 * mm, span - 10 * mm, edge=TEAL)
-            self.line(x + 4 * mm, bottom + 5 * mm, x + w - 4 * mm, bottom + span - 5 * mm, TEAL, .7, True)
-            self.line(x + 4 * mm, bottom + span - 5 * mm, x + w - 4 * mm, bottom + 5 * mm, TEAL, .7, True)
-        self.paragraph(LEFT, 443, 'These are stitch-location guides for reinforced webbing overlaps. Adapt thread, needle '
-                      'and return length to the purchased hardware and checked seam construction. Trace through paper with '
-                      'the material held flat; no shell drilling is specified.', size=8.9)
-        self.text(69, 379, 'Dock landing shoe pocket', 11, True, TEAL)
-        x, y = 69, 114
-        self.box(x, y, 77 * mm, 82 * mm, edge=INK)
-        self.box(x + 8 * mm, y + 8 * mm, 61 * mm, 66 * mm, edge=TEAL)
-        self.box(x + 11 * mm, y + 11 * mm, 55 * mm, 60 * mm, edge=RULE)
-        self.paragraph(330, 349, '<b>Outer line</b> fabric blank, cut two per side.<br/><br/>'
-                      '<b>Teal line</b> stitch line with 8 mm seam allowance.<br/><br/>'
-                      '<b>Inner line</b> 55 x 60 mm stock insert. Round its corners and pad the faces. '
-                      'Sew the tether through a separate reinforced pocket seam. Close the pocket after the test insertion.',
-                      220, size=9)
-        self.scale_bar(76, 1, '100 mm  /  actual size 1:1')
-        self.finish()
-
-    def release_checks(self):
-        self.start('Adjustment and release trial', 'Use a helper and a level anchored stand before trying the transfers solo.')
-        lines = (
-            ('Bench load and stability', 'Support the actual bare torso away from the wearer. Use matching ballast in the '
-             'same positions and test the stop, guards, risers and shoes. Check for sliding adjustment, a seam opening, '
-             'strap migration onto the throat, shell pressure or sudden release.'),
-            ('Normal dressing sequence', 'With the rear leaves held open, enter the lowered dock. Set straps with the '
-             'wearer supported by the floor. Lift clear of both shoes, step clear and stow the soft tethers. '
-             'Close the leaves independently while keeping arms and fabric clear. Recheck breathing, reach and balance.'),
-            ('Ready the emergency escape', 'Turn off the lighting if fitted. Have the helper support the front and '
-             'rear shell weight. Squeeze either red release first, then the other; pull the two lower emergency peel tabs '
-             'if needed. Move the separated front shell away and step clear. Practice without relying on a cord, hinge power or voice command.'),
-            ('Loaded release and snag check', 'With a helper and representative armor weight, operate both red releases '
-             'from standing and seated with gloves. Confirm the released front can move away and that lower seams peel '
-             'cleanly without pulling any cord. Revise if a release cannot work within comfortable reach and load.'),
-            ('Repeat on the two variants', 'Run the exact sequence with each bare torso, with every guard fitted. Check '
-             'front-release reach separately from OPEN/CLOSE reach. Practice keeping feet clear and stepping away '
-             'without using the stand for support. Record the last verified strap settings privately.'),
-        )
-        top = 650
-        for heading, text in lines:
-            self.box(LEFT, top - 10, 10, 10, edge=TEAL)
-            top = self.paragraph(LEFT + 19, top + 1, f'<b>{heading}.</b> {text}', INSIDE - 19) - 17
-        for title in ('Bench mass and date', 'Mark 43 fit / helper outcome', 'Mark 46 fit / helper outcome', 'Rework before next trial'):
-            self.text(LEFT, top, title, 9, True)
-            self.line(222, top - 2, 570, top - 2)
-            top -= 21
-        self.paragraph(LEFT, top - 8, 'Prototype textile and manual release checks only. Moving 3D geometry does not '
-                       'establish seam strength, stop durability, loaded force, control accessibility or a safe automatic release threshold.', size=8.6)
-        self.finish()
-
-    def save(self):
-        for page in (self.front_view, self.back_view, self.instructions, self.cut_sheet, self.controls, self.template,
-                     self.release_checks):
-            page()
-        self.c.save()
+def projector(points, axes, rect, scale=None):
+    xy = np.asarray(points)[:,axes]*[1,-1]
+    lo,hi = xy.min(axis=0),xy.max(axis=0)
+    x,y,w,h = rect
+    if scale is None:
+        divisor=max(1,math.ceil(float(np.max((hi-lo)/[w,h]))))
+        scale=1/divisor
+    def project(points):
+        return (np.asarray(points)[...,axes]*[1,-1]-(lo+hi)/2)*scale+[x+w/2,y+h/2]
+    return project,scale
 
 
-def write_cuts(path, sides):
-    with path.open('w', encoding='utf-8-sig', newline='') as stream:
-        writer = csv.writer(stream)
-        writer.writerow(('ID', 'Side', 'Function', 'Qty', 'Stock', 'CAD or reference mm', 'Allowance mm', 'Candidate mm',
-                         'Measured mm', 'Final cut mm', 'Notes'))
-        for side in sides:
-            for item in side.cuts:
-                writer.writerow((item.key, side.letter, item.item, item.qty, item.stock, round(item.routed, 2),
-                                 item.extra, item.blank, '', '', item.comment))
-            writer.writerow(('G1', side.letter, 'Flexible guard face and lining', 2, 'Nylon fabric with compliant liner',
-                             '', '', f'{side.guard[0]} x {side.guard[1]}', '', '', 'Cut a paper trial and trim away from rollers.'))
-            writer.writerow(('D1', side.letter, 'Padded dock shoe pocket', 2, 'Fabric with 55 x 60 x 5 rounded insert',
-                             '', '', '77 x 82', '', '', 'Two fabric faces per shoe. See the actual-size pattern.'))
+def outline(b, part, project, color=SOFT, fill=None, pose=None):
+    pts=part.mesh.vertices
+    if pose is not None:
+        pts=transform(pose,pts)
+    xy=project(pts)
+    try:
+        hull=ConvexHull(xy)
+    except ValueError:
+        return
+    b.poly(xy[hull.vertices],color,.28,close=True,fill=fill)
+
+
+def dot(b, project, point, text, color, delta=(0,-5)):
+    x,y=project(point)
+    b.circle(x,y,1.25,color,WHITE,.3)
+    b.txt(x+delta[0],y+delta[1],text,8.3,BOLD,color,"center")
+
+
+def scale_bar(b, scale, x, y):
+    b.line(x,y,x+100*scale,y,.55,INK)
+    b.line(x,y-1.2,x,y+1.2,.3,INK)
+    b.line(x+100*scale,y-1.2,x+100*scale,y+1.2,.3,INK)
+    b.txt(x+100*scale+3,y+1,"100 mm model span",8.3,BOLD,SOFT)
+
+
+def list_steps(b, rows, y=52, step=35):
+    for j,(title,copy) in enumerate(rows):
+        pos=y+j*step
+        b.txt(13,pos,title,11.5,BOLD,RED)
+        end=b.para(13,pos+7,copy,W-26,9.8,4.65)
+        if end>pos+step-2:
+            raise ValueError("Text does not fit: "+title)
+
+
+def introduction(b):
+    b.start("01 / First assembly","Three separate torso sections",
+            "Build the removable front and the two side assemblies on a padded dummy. Keep the rear opening and each release seam free.")
+    list_steps(b,[
+        ("Front shell","Lace chest yokes C02 and side carriers C04 to their own removable front backing. Use the four existing C-C01 socket lace pairs and keep the passive optics clear. The powered lamp bib and bank stay with the wearer."),
+        ("Left and right G43 side assemblies","Use one prefinished padded textile sling per side behind G40. One broad 50 mm riser bears each shoulder and one 25 mm sling stabilizes the lower side. Keep shoulder support off the throat. Leave the rear gap open between assemblies."),
+        ("Only the four peels join sections","Thread the chest-side red tongues through G53 and G54. Their matching soft landing faces stay on the corresponding side. Arrange the closure so ordinary support draws along the overlap and the free end peels forward."),
+        ("Separate lower band","Lace the abdominal and lumbar scales to their own earlier-fitted soft backing. Fit this band after picking up the upper shell. Remove it before standard exit. Keep the P16 apron and adjustable P17 hip belt independent."),
+        ("Use factory-finished or made-to-length soft goods","Order finished lengths after an open paper and string trial. Use soft tabs, printed eyes and removable fabric-on-fabric closures. Keep loose tails parked on their own backing and keep every red peel reachable."),
+    ],y=54,step=35)
+    b.note(231,"Check the joints before putting them on",
+           "Lift an empty assembly with a helper. Test with representative printed mass on a padded dummy, then with a helper on the wearer. This packet measures geometry and lays out fabric. It supplies no load or release-force rating.",25)
+
+
+def shoulder_page(b, reg, sides):
+    b.start("02 / Chest and peels","Shoulders carry the load",
+            "Front elevation of the fitted C1 common chest. Blue is the tentative shoulder route and gold is the lower soft sling. The chest can lift straight forward.")
+    points=np.vstack([reg.parts["C-C01"].mesh.vertices,*[s.riser for s in sides],
+                      *[s.return_path for s in sides],*[s.part["C05"].mesh.vertices for s in sides]])
+    project,scale=projector(points,[0,2],(20,49,176,103))
+    for key in ("C-C01",*[s.part[code].id for s in sides for code in ("C02","C04","C05","G40")]):
+        outline(b,reg.parts[key],project,RULE,MIST)
+    for s in sides:
+        b.poly(project(s.riser),COOL,.9)
+        b.poly(project(s.return_path),GOLD,.8)
+        for code,dy in (("G53",5),("G54",6)):
+            dot(b,project,center(s.part[code]),f"{code}-{s.letter}",RED,(0,dy))
+    scale_bar(b,scale,17,159)
+    list_steps(b,[
+        ("Upper pair  /  R1 and R2 through G53","Lay the 50 mm shoulder riser flat over a removable pad. Step its front end to the G53 soft landing. The loose soft tongue and red grip stay with the removable C04 chest backing."),
+        ("Lower pair  /  R3 and R6 through G54","Lay the 25 mm underarm sling independent of the upper riser. Its red peel stays with the chest. Keep fabric clear of the front of the rib shell, armpit, both rear pulls and nearby apron."),
+    ],y=173,step=32)
+    b.note(235,"Prove separation off-body",
+           "Park each side's fabric on its own backing. Peel both lower and both upper tabs with the chest supported. Ensure C05, padding and every tail clear as one assembly moves straight forward.",23)
+
+
+def rear_page(b, reg, side):
+    b.start("03 / Fixed and moving sides","Build each rear module",
+            "Outside view of the wearer-left joint. Match the right side to its own part IDs. Blue shows the fixed textile route and gold identifies the moving mate and its trial stop.")
+    p=side.part
+    pts=np.vstack([p[c].mesh.vertices for c in ("G11","G01","G02","G12","G43","G44","G47")])
+    project,scale=projector(pts,[1,2],(29,51,157,100))
+    for c in ("G43","G47","G44","G11","G01","G03","G02","G12","G13"):
+        outline(b,p[c],project,GOLD if c in ("G02","G12","G13") else COOL if c=="G43" else RULE,
+                MIST if c=="G43" else None)
+    a,closed,_=side.stops
+    b.poly(project([a,closed]),GOLD,.85)
+    for code,delta in (("G43",(-4,3)),("G47",(-9,11)),("G32",(16,-4)),("G31",(15,1)),
+                       ("G03",(13,5)),("G01",(3,9))):
+        dot(b,project,center(p[code]),code,COOL if code=="G43" else INK,delta)
+    scale_bar(b,scale,17,157)
+    list_steps(b,[
+        ("Fixed fork and moving leaf","Fit G01 and G11 into the G03 fixed sleeve. Fit G02 and G12 into G13 on the leaf. Align the existing slots. Use R4 and R5 narrow ties into separate broad textile supports, clear of barrels and the lower horn."),
+        ("Pins, guard and stop","Drop G31 and G32 through the paired journals. Use one short K1 tether per flag on its fixed side. Fit G44 and a soft G1 overlap on the stationary sling. R7 limits opening between fixed and moving backing with the leaf supported."),
+        ("Keep the straps serviceable","Pass ties through existing printed eyes in Stitches.pdf. Keep each decorative fin and fairing on its assigned panel or soft pocket. Keep guard tails, ties and openings separate from the guide mouths and all red grips."),
+    ],y=169,step=29)
+
+
+def pull_page(b, reg, side, opening):
+    pull=next(row for row in side.pulls if row.opening==opening)
+    p=side.part
+    title="OPEN   /   ribbed G51" if opening else "CLOSE   /   smooth G52"
+    b.start("04 / Fixed guide paths",title,
+            "Wearer-left plan view from above, with rear at the top. Mirror the installed path on the right. Red is the closed-leaf run and blue is the fully opened run.")
+    pts=np.vstack([*pull.cord,pull.sleeve,pull.tail,p["G43"].mesh.vertices])
+    project,scale=projector(pts,[0,1],(24,50,161,122))
+    outline(b,p["G43"],project,RULE,MIST)
+    outline(b,p["G01"],project,RULE)
+    for pts,color in zip(pull.cord,(RED,COOL)):
+        b.poly(project(pts),color,.8)
+        q=project(pts[0])
+        b.circle(*q,1.05,color,WHITE)
+    b.poly(project(pull.sleeve),INK,1.1)
+    b.poly(project(pull.tail),GOLD,.65,dash=True)
+    dot(b,project,pull.sleeve[0],"FIXED MOUTH",INK,(17,-2))
+    dot(b,project,pull.tail[-1],"G51" if opening else "G52",GOLD,(-10,0))
+    scale_bar(b,scale,17,172)
+    b.txt(13,189,f"Modeled change {pull.stroke:.1f} mm  /  guide {pull.sleeve_length:.1f} mm  /  hand draw {pull.hand_draw:.1f} mm",11,BOLD,RED)
+    horn="lower" if opening else "upper"
+    b.para(13,198,f"Lead {pull.code} through the {horn} G02 horn eye, around its smooth G01 post and into its own fixed guide. Dress the guide along G43 and the G46/G47 region. Tie it to its own soft backing and stop the guide before the moving throat. Park the tail in a separate soft keeper.",W-26,9.8,4.75)
+    b.note(230,"Check draw and pay-out",
+           "Support the joint and pull the tab through full open and closed motion. Let the other line pay out freely. Check for a snag, sharp bend or cord lifting off a post. The soft R7 stop sets the opening limit.",25)
+
+
+def pickup_page(b, reg, side):
+    b.start("05 / Carry the textile","Deploy both G49 carry ends",
+            "Wearer-left top view from above. The line starts on G43, comes through the G47 slot and ends at the folded free grip on the planned pickup path.")
+    waist=reg.fit.waist
+    anchor=np.array([0,0,waist])
+    back=np.array([z for _,z in PHASES[:-1]])
+    grip=grip_path(back,side.sign)+anchor
+    points=np.vstack((side.carry,grip,side.part["G47"].mesh.vertices,side.part["G43"].mesh.vertices))
+    project,scale=projector(points,[0,1],(23,52,144,101))
+    outline(b,side.part["G43"],project,RULE,MIST)
+    outline(b,side.part["G47"],project,SOFT)
+    b.poly(project(side.carry[:2]),COOL,1)
+    for i,q in enumerate(grip,1):
+        b.poly(project((side.carry[1],q)),GOLD,.4,dash=True)
+        dot(b,project,q,str(i),RED,(2,-4 if i<3 else 5))
+    dot(b,project,side.carry[0],"G43",COOL,(-6,7))
+    dot(b,project,side.carry[1],"G47",SOFT,(0,-7))
+    scale_bar(b,scale,17,158)
+    b.txt(203,158,"1 Approach   /   2 Draw   /   3 Seat",8.8,BOLD,SOFT,"right")
+    b.para(13,170,f"One continuous 25 mm prefinished strip per side. Anchor to its own textile G43, feed one flat thickness through G47, then fold the free end through G49. The pickup picture keeps the hand grip {HOLD:.0f} mm from the slot datum in space.",W-26,9.8,4.7)
+    b.para(13,190,"Grip the folded webbing itself. Keep both bare hands free to let go and keep the folds away from the two rear cords. Lift the bare torso with the leaves open. Move forward into the shoulder supports, then settle and stow each end at its own G47.",W-26,9.8,4.7)
+    b.note(223,"Use helper support for the first full trial",
+           "Keep helmet, shoulder caps, arms, belt and removable abdomen off during pickup. Keep the shirt bib independent. Rehearse backing out before engaging the two closing cords.",29)
+def escape_page(b, reg, sides, study):
+    b.start("06 / Jammed rear","Four peels free the torso",
+            "Plan view of the front and side separation. Side modules include G43, all rear guides and the associated wing. The shirt bib remains on the wearer.")
+    yaw=study["armRaise"]
+    travel=study["peelTravel"]
+    front=reg.parts["C-C01"]
+    marks=[center(front),*[center(s.part["G43"]) for s in sides]]
+    moves=[marks[0]+[0,-travel,0],marks[1]+[sides[0].sign*travel,0,0],marks[2]+[sides[1].sign*travel,0,0]]
+    project,scale=projector(np.vstack((marks,moves)),[0,1],(20,52,176,91))
+    outline(b,front,project,RED,PINK)
+    for side in sides:
+        outline(b,side.part["G43"],project,COOL,MIST)
+        outline(b,side.part["G44"],project,RULE)
+    for i,(a,z) in enumerate(zip(marks,moves)):
+        color=RED if not i else COOL
+        u,v=project((a,z))
+        b.poly([u,v],color,.75)
+        direction=(v-u)/np.linalg.norm(v-u)
+        across=direction[[1,0]]*[-1,1]
+        b.poly([v-direction*5+across*2,v,v-direction*5-across*2],color,.75)
+        b.txt(*(v-direction*12+across*4),("FRONT" if not i else f"{sides[i-1].letter} SIDE"),8.5,BOLD,color,"center")
+    right=sides[1]
+    shoulder=reg.fit.arm[right.sign][:3,3]
+    elbow=shoulder-[0,0,reg.fit.arm_info[SIDES[right.sign]]["upper_mockup"]]
+    raised=transform(pitch(reg.fit,right.sign,yaw),elbow)
+    pose,pose_scale=projector([shoulder,elbow,raised],[1,2],(138,94,58,34))
+    b.rect(131,88,71,52,MIST)
+    b.poly(pose([shoulder,elbow]),RULE,.7)
+    b.poly(pose([shoulder,raised]),COOL,.8)
+    b.circle(*pose(shoulder),1.2,COOL,WHITE)
+    b.txt(134,93,f"ARM FORWARD   /   {yaw} DEGREES",7.9,BOLD,COOL)
+    scale_bar(b,pose_scale,134,136)
+    scale_bar(b,scale,17,149)
+    list_steps(b,[
+        ("1   Peel both lower red G54 grips","Let each lower tongue come completely loose. The apron P16, hip belt P17 and abdomen band have their own soft closures. Keep them out of the front path."),
+        ("2   Peel both upper red G53 grips","Support the chest as its upper connections release. Bring the chest straight forward and free of the bib. Rear cords and the light plugs play no part in releasing the shell."),
+        (f"3   Raise arms forward, about {yaw} degrees","Part the left and right modules horizontally to the sides. Their wings, G43 slings, guards, handles G51/G52 and lines G71/G72 travel with them."),
+    ],y=161,step=29)
+    b.note(235,"Rehearse with the wing jammed",
+           "Test on a padded dummy with both leaf positions varied, then with a helper and the lights isolated. Keep the pull and arm paths free of the release tabs and all loose leads.",23)
+
+
+def cell(value):
+    return "" if value is None else (f"{value:.1f}".rstrip("0").rstrip(".") if isinstance(value,float) else str(value))
+
+
+def cut_page(b, title, items):
+    b.start("07 / Finished goods order",title,
+            "Candidate stock lengths only. Compare with a string on the fitted dummy with pads and guards fitted. Give the supplier your final finished length and end treatment.")
+    b.rect(13,46,W-26,7,MIST)
+    for x,word in ((15,"ID"),(34,"PART"),(116,"QTY"),(137,"WIDTH"),(156,"ROUTE"),(180,"ORDER TRIAL")):
+        b.txt(x,50.5,word,8.1,BOLD,SOFT)
+    for j,record in enumerate(items):
+        y=58+j*9.5
+        b.txt(15,y,record.code,8.7,BOLD,RED)
+        b.txt(34,y,record.name,9.4,BOOK,INK,maxw=76)
+        for x,value in ((127,record.qty),(151,record.width),(173,record.reference),(201,record.candidate)):
+            b.txt(x,y,cell(value),9.1,BOOK,INK,"right")
+        b.line(13,y+2.4,W-13,y+2.4,.17,RULE)
+    y=62+len(items)*9.5
+    b.para(13,y,"All widths and lengths are millimeters. Reserve covers named folds, terminations or setup slack. Use the CSV for material, reserve and actual fit notes. Choose the tie rows for the mark being built. Record finished size after the physical trial.",W-26,9.4,4.6,SOFT)
+
+
+def accept(b, reg, study):
+    b.start("08 / Bench then assisted fit","Test the completed assembly",
+            "Finish each off-body test before the first worn trial. Record the actual materials, settings, mass and result privately.")
+    list_steps(b,[
+        ("Gauge the printed parts and every fabric pass","Seat both flag pins by hand. Inspect both styles of pull and tie eyes for sharp edges. Curve the cloth around the finished guard and fully seat each working fold. Use the printed holes and drawings in Stitches.pdf."),
+        ("Support the assembled torso","Place representative torso mass on the actual side pads and joints on a padded dummy. Lift by the two open fabric grips, checking stretch, slips, torn textile, tilting or hardware cracks. Pull each guide and release separately."),
+        ("Check all red peels under the assembled load","With the dummy supported, test both lower grips before the upper grips. Confirm each front seam clears fully before moving the chest. Part each side with the arms forward. Repeat with one wing obstructed and both obstructed."),
+        ("Rehearse the standard exit","Remove the abdomen/lumbar band and bulky gear. Open the leaves while supported. Redeploy both G49 ends, reverse pickup and stow the textile afterward. Keep battery wiring on the wearer even when the shell comes free."),
+        ("Repeat for both marks with a helper","Check standing and seated breath, throat and underarm room, bare hand grip and exit. Stop if actual textile pinches, bridges a seam, shifts on the shoulder or makes a release hard to reach."),
+    ],y=54,step=33)
+    b.txt(13,227,"Mark 43 outcome ________________________    Mark 46 outcome ________________________",9.5,BOLD,INK)
+    b.txt(13,239,"Mass and date __________________________    Helper and rework _________________________",9.5,BOLD,INK)
+    b.para(13,250,f"The CAD study sampled {len(study['stops'])} matching wing angles. Fabric snag, mixed angles, strap strength and force need physical checks.",W-26,9.1,4.3,SOFT)
+
+
+def write_schedule(path, rows):
+    with path.open("w",encoding="utf-8-sig",newline="") as stream:
+        out=csv.writer(stream)
+        out.writerow(("ID","Applies to","Function","Quantity","Finished soft material","Width mm","Reference route mm",
+                      "Allowance mm","Provisional order length mm","String fit mm","Final finished mm","Notes"))
+        for row in rows:
+            out.writerow((row.code,row.side,row.name,row.qty,row.material,cell(row.width),cell(row.reference),
+                          cell(row.reserve),cell(row.candidate),"","",row.note))
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=WORKSHOP, help='Private Workshop folder for the worksheet and CSV')
-    options = parser.parse_args()
-    output = options.output.resolve()
-    if not output.is_relative_to((ROOT / 'private').resolve()) and not output.is_relative_to((ROOT / 'build').resolve()):
-        parser.error('Fitted worksheets may only be written to the ignored private or build folders')
-    reg = assembly()
-    mounts_path = WORKSHOP / 'mounts.json'
-    survey = json.loads(mounts_path.read_text(encoding='utf-8-sig')) if mounts_path.is_file() else {}
-    revision = json.loads((WORKSHOP / 'manifest.json').read_text(encoding='utf-8-sig')).get('revision', 'LOCAL')
-    dock = stock_bridge(reg)
-    sides = [side_plan(reg, survey, 1, 'L', dock), side_plan(reg, survey, -1, 'R', dock)]
-    output.mkdir(parents=True, exist_ok=True)
-    CarrierPDF(output / 'Carrier.pdf', reg, sides, revision).save()
-    write_cuts(output / 'Carrier.csv', sides)
-    print('Wrote the seven-page private carrier PDF and its fitted cut sheet.')
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output",type=Path,default=OUT,help="Private output directory")
+    args=parser.parse_args()
+    destination=args.output.resolve()
+    if not destination.is_relative_to(PRIVATE.resolve()):
+        parser.error("Use a private output directory.")
+    destination.mkdir(parents=True,exist_ok=True)
+    reg=assembly()
+    def source(stem):
+        return json.loads((OUT/(stem+".json")).read_text(encoding="utf-8"))
+    manifest,study,entry=source("manifest"),source("escape"),source("entry")
+    if any(x["revision"]!="C1" for x in (manifest,study,entry)) or not study["passed"] or not entry["passed"]:
+        raise ValueError("Refresh the C1 manifest and the detailed entry/escape studies first.")
+    sides=[build_side(reg,s) for s in SIDES]
+    fitted={x["id"]:x for x in manifest["parts"]}
+    for side in sides:
+        for part in side.part.values():
+            if not np.allclose(part.mesh.bounds,fitted[part.id]["bounds"],rtol=0,atol=.001):
+                raise ValueError("Fitted export is stale for "+part.id)
+    if not math.isclose(entry["hold"],HOLD) or not math.isclose(entry["opening"],reg.fit.a["rear_open_degrees"]):
+        raise ValueError("Entry study disagrees with the fitted opening geometry.")
+    fixed=shared_blanks(reg,"43")
+    fixed.extend(row for row in shared_blanks(reg,"46") if row.side=="46")
+    b=Book(destination/"Carrier.pdf","C1 soft torso carrier","Mark 43 / 46   /   C1 soft torso carrier")
+    introduction(b)
+    shoulder_page(b,reg,sides)
+    rear_page(b,reg,sides[0])
+    for opening in (True,False):
+        pull_page(b,reg,sides[0],opening)
+    pickup_page(b,reg,sides[0])
+    escape_page(b,reg,sides,study)
+    for side in sides:
+        cut_page(b,f"{SIDES[side.sign].title()} side finished lengths",side.blanks)
+    cut_page(b,"Band, belt and base ties",fixed)
+    accept(b,reg,study)
+    b.save()
+    write_schedule(destination/"Carrier.csv",[*[row for side in sides for row in side.blanks],*fixed])
+    print(f"Wrote C1 Carrier.pdf ({b.page} pages) and Carrier.csv.")
 
 
-if __name__ == '__main__':
+if __name__=="__main__":
     main()

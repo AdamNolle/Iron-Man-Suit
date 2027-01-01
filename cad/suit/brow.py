@@ -1,18 +1,16 @@
 """Hand-held lift yokes, with a peel-away pad against the back of either H10.
 
 The axis is shared with the kinematic study. Each hand has one red fixed
-support, one dark moving strap and one M3 assembly. No detent or powered drive.
+support, one dark moving strap and a printed pin with a removable fork. No detent or powered drive.
 """
 import numpy as np
 import trimesh
 from shapely.geometry import Point, Polygon
 
 from fitting import SIDES, transform_matrix
-from fasteners import stack
 
 BOSS = 5.6
-BORE = 3.5
-SHIM = .5
+BORE = 4.1
 
 
 def footprint(mount, origin, cap):
@@ -71,20 +69,60 @@ def link(mount,origin,cap):
     return result
 
 
+def printed_pin():
+    """A straight journal can actually pass through the pair of 4.1 mm bores."""
+    # Model directly from the shared pivot origin. Head-down printing leaves
+    # only a 0.4 mm radial ledge on the clip groove. No hidden thrust collar.
+    profile=np.array([(0,3.6),(1.18,3.6),(1.75,4.17),(1.75,5.65),
+                      (1.35,5.65),(1.35,7.85),(1.75,7.85),(1.75,22.9),
+                      (4.65,22.9),(5,23.25),(5,25.1),(0,25.1)])
+    pin=trimesh.creation.revolve(profile,sections=64)
+    pin.apply_transform(trimesh.transformations.rotation_matrix(np.pi/2,[0,1,0]))
+    if not pin.is_volume or pin.body_count!=1:
+        raise ValueError("Printed hand pin must be one solid")
+    return pin
+
+
+def printed_retainer():
+    """Radially fitted fork. The throat spreads over the neck, never the shaft."""
+    # A captive soft leash runs through the round hole in the tail, off the
+    # pivot. The free ends with a short ramp ease the 2.7 mm neck into the seat.
+    pad=Polygon([(-3.55,-8),(-2,-9.5),(2,-9.5),(3.55,-8),
+                 (3.55,3.6),(2.1,3.6),(1.22,1.98),(1.22,1.24),
+                 (1.55,.66),(1.55,0),(-1.55,0),(-1.55,.66),
+                 (-1.22,1.24),(-1.22,1.98),(-2.1,3.6),(-3.55,3.6)])
+    pad=pad.buffer(-.32,join_style="mitre").buffer(.32,quad_segs=5)
+    outline=pad.difference(Point(0,0).buffer(1.55,quad_segs=20)).difference(
+            Point(0,-6.15).buffer(1.65,quad_segs=20))
+    clip=trimesh.creation.extrude_polygon(outline,1.6,engine="earcut")
+    clip.apply_translation((0,0,-.8))
+    clip.apply_transform(trimesh.transformations.rotation_matrix(np.pi/2,[0,1,0]))
+    clip.apply_transform(trimesh.transformations.rotation_matrix(np.pi,[1,0,0]))
+    clip.apply_translation((6.75,0,0))
+    if not clip.is_volume or clip.body_count!=1:
+        raise ValueError("Printed hand retainer must be one solid")
+    return clip
+
+
 def build_yokes(reg):
     origin=np.array(reg.visor_axis,dtype=float)
     fixed=link(reg.parts["C-H04-L"].mesh,origin,True)
     moving=link(reg.parts["46-H10"].mesh,origin,False)
-    axle=stack(3,20,(6,2.5),seat=22.6,nut=(4.,8.,6.5),washer=(15.05,15.05+SHIM,7.))
-    axle.apply_transform(trimesh.transformations.rotation_matrix(np.pi/2,[0,1,0]))
+    axle=printed_pin()
+    retainer=printed_retainer()
     for sign in SIDES:
         for code,name,color,move,mount,template in (
             ("H31","Fixed brow support","Garnet","","crown-pivot",fixed),
             ("H32","Peel-away visor arm","Carbon","visor","lift-arm",moving),
-            ("H33","Brow axle · M3 × 20 set","Steel","","bolts",axle)):
+            ("H33","Printed hand pin","Pewter","","hand-pin",axle),
+            ("H34","Tethered fork retainer","Carbon","","hand-pin",retainer)):
             reg.group("Helmet",sign=sign,move=move,mount=mount,matrix=transform_matrix(origin,side=sign))
-            piece=reg.add(code,name,color,template.copy(),printable=template is not axle)
-            if template is not axle:
+            piece=reg.add(code,name,color,template.copy(),printable=True)
+            if template is fixed or template is moving:
                 # H31 builds from local X=8 and H32 from X=22.6. Both bores print vertically.
                 theta=(-1 if template is fixed else 1)*sign*np.pi/2
                 piece.metadata["print_datum"]=trimesh.transformations.rotation_matrix(theta,[0,1,0])
+            elif template is axle:
+                piece.metadata["print_datum"]=trimesh.transformations.rotation_matrix(sign*np.pi/2,[0,1,0])
+            elif template is retainer:
+                piece.metadata["print_datum"]=trimesh.transformations.rotation_matrix(sign*np.pi/2,[0,1,0])

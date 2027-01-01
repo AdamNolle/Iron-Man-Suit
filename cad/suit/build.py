@@ -16,42 +16,57 @@ from fitting import OUT, PRIVATE, ROOT, save_json
 from geometry import BOTH, COLORS, MARKS
 from paintable import prepare,print_metrics
 
+FILAMENT = {
+    "Scarlet": "Red",
+    "Crimson": "Red",
+    "Garnet": "Red",
+    "Gold": "Gold",
+    "Champagne": "Gold",
+    "Pewter": "Silver",
+    "Steel": "Silver",
+    "Carbon": "Black",
+    "Liner": "Black",
+    "Matte": "Black",
+    "Amber": "Gold",
+    "Ice": "Translucent"
+}
+
 PROCESS = {
-    "squeeze": "Stock 50 mm emergency buckle. Sew the red surround behind both ears. Keep thumb and finger access clear with the assembly loaded.",
-    "tear": "Red peel end of R6. Anchor it to the lower side restraint only. Pull forward to open. Do not attach to the rear cords.",
-    "hip-release": "25 mm belt buckle. Place above P05 on each side with both ears clear. Retain at least 150 mm of adjustable tail per side.",
-    "bolts": "Confirm the marked thread and complete stack on the coupon. Check head, washer, nut or insert seating. Cover exposed ends and recheck adjacent moving pieces.",
-    "cord": "Route inside a sewn channel. The ribbed tab opens and the smooth tab closes. Check both tails and guards on a stand through every position.",
-    "repeater": "Use a removable pocket over the outside of the biceps cuff. Cushion both cable tunnels and keep the nearby disconnect accessible.",
-    "carrier": "Attach to the removable front carrier with padded, sewn tabs. Leave both side releases clear.",
-    "bridge": "Keep the central opening clear. Only light passes from the textile bib to the unpowered outer shell.",
-    "bib": "Keep the lamp on its own padded shirt bib. Leave it bare and trial the full entry and rescue motion with all cables on the wearer.",
-    "window": "Cut a 49 mm disc from 1 mm clear plastic. Round its edges. Seat it inside R06 without touching the LED ring.",
-    "overlay": "Check the bare gap with paper. Use a thin removable keeper where a variant meets a shared piece. Never bridge a moving joint.",
-    "wing": "Mount on the matching rear half with a removable textile backing. Keep the hinge axis and centre seam clear.",
-    "flex": "Fix only to the individual fabric band. Leave the adjacent scale free to slide during a bend.",
-    "peel": "Keep on the lift-off front apron only. The release tab and fly must be reachable with either hand.",
-    "belt": "Fit to the separate quick-release belt. Test a seated transfer with seat plates detached.",
-    "cap": "Attach to the padded cap carrier. Keep ear, mouth and rear vents open. No rigid neck closure.",
-    "brow": "Use the peel-away visor arms. Check sight and test the complete lift on a stand. Hold by hand or remove.",
-    "crown-pivot": "Bed against H04 on a compliant pad. Align both axles with the jig and leave the pivot faces bare.",
-    "lift-arm": "Fit the curved seat to H10 with a peel-away pad. Check the bore, shoulder gap and release with the mask in hand.",
-    "float": "Hang from independent elastic tabs. Test the adjacent joint through its full useful range.",
-    "cuff": "Strap the open-backed cuff over the base layer. Pad edges and leave room for a relaxed and flexed limb.",
-    "hand": "Use the open palm strap and a short wrist keeper. Keep every knuckle and fingertip free.",
-    "digit": "Match the paper finger tracing. Use separate soft breakaway tabs, leaving each joint clear.",
-    "thigh": "Hang from a detachable thigh suspender. Check seated thigh size before committing either side.",
-    "lace": "Thread soft tabs through the trainer laces. Leave a gap at the measured toe crease and all tread exposed.",
-    "reactor": "Unpowered front optics. Align with the shirt lamp across an open air gap. Keep the fasteners and rear opening clear.",
-    "diffuser": "Cut from 2 mm opal sheet and ease the edges. Verify the retention lip before installing electronics.",
-    "lighting": "Follow the KiCad A0 assembly and bench checks. Verify polarity with power disconnected.",
-    "palm": "Use the short elastic strap and removable cable. Confirm relaxed grip and unassisted release.",
-    "rail": "Use the A1 rail drawing and pilot jig. Verify actual hinge pitch. Protect all exposed edges and pins.",
-    "controls": "Install on the bench with captive rollers, guarded cords and both mechanical travel stops.",
-    "controller": "Assemble the A0 carrier in the belt tray. Protect cable exits and keep the USB port accessible.",
-    "power": "Seat the intact USB pack in its separate quick-release pouch. Keep the master switch in reach.",
-    "textile": "Trace on paper, then cut from soft webbing, foam or fabric. Adjust on the base layer before sewing.",
-    "shoe": "Reference for the bought trainer. Verify the real outline, flex line and sole height in hand.",
+    "carry": "Feed the 25 mm carry tab out of the low G47 slot. Double it through the G49 grip. Support the webbing itself. Park in the outside pocket, well away from both cord leads.",
+    "upper-peel": "Center the red grip on the free end of the 50 mm shoulder patch. Pull forward to peel in an emergency. Test without power.",
+    "tear": "Thread the lower 25 mm textile return through both grip slots. Keep it completely independent of the door pulls.",
+    "hip-release": "Lead the free 25 mm tail through the belt grip. Preserve 150 mm of adjustment per side. Peel off the hip group before sitting.",
+    "gate-pin": "Align the three knuckles, insert the flag pin from above and tether its head to the small port on the stationary fork. Test freedom before fitting the guard.",
+    "hand-pin": "Assemble H31 and H32 on the bench. Slide the smooth H33 journal in from outside. Fit the keeper from the side and tether the fork tail. Lift by hand.",
+    "pull": "Thread the 2 mm lead through the two ports. Secure a short stopper behind the grip. Ribbed opens and smooth closes. Never wrap a hand or neck.",
+    "cord": "Keep each lead in a separate soft guide. Tie the lower line to OPEN and the upper line to CLOSE. Hand-cycle both before dressing.",
+    "carrier": "Lace the shell to the padded front carrier through its paired ports. Check both shoulder and lower releases.",
+    "bridge": "Seat the translucent disc in the socket. Insert the selected face 32° clockwise from upright. Turn back to upright. Tie the two upper ports. Keep lugs bare.",
+    "bib": "Slide the two light bars into separate channels. Fit the keyed guard and thread the soft ties. Keep the bib and all power leads on the wearer.",
+    "overlay": "Dry-fit on the marked backing. Use low-profile precut removable tabs on clean, bare lands. Trap larger returns on the same textile backing. Keep all joints clear.",
+    "wing": "Use the separate rear half liner and soft laces. Keep the hinge ports and spinal opening free. Put an individual stop strap on each leaf.",
+    "flex": "Attach to its own textile band. Leave the next scale free to slide.",
+    "peel": "Fit only to the removable front apron. Test the base layer fly and each pull with the opposite hand.",
+    "belt": "Fit the separate adjustable peel belt. Check front access and both seat panels before a seated transfer.",
+    "cap": "Tie to the padded removable cap. Keep hearing, eye and airway openings clear. No rigid neck closure.",
+    "brow": "Fit the removable faceplate on the bench. Check sight with a helper. Support the visor by hand or take it off. Remove before walking.",
+    "crown-pivot": "Seat against H04 on a removable soft pad. Align both pivot axes. Leave the bores, shafts and seats bare.",
+    "lift-arm": "Locate on H10 with a peelable pad. Confirm easy removal before any head fitting.",
+    "float": "Use independent soft tabs, allowing free travel of both adjacent pieces through the required motion.",
+    "cuff": "Lace the open cuff to a soft sleeve. Pad contact edges. Check full motion with the adjacent joints.",
+    "hand": "Use the open palm strap and a short wrist keeper. Leave every knuckle and fingertip free.",
+    "digit": "Match the hand tracing. Use a separate soft breakaway tab on the glove. No closed finger rings.",
+    "thigh": "Hang from an independent soft thigh support. Check the seated position with the outer belt off.",
+    "lace": "Tie only to the trainer upper. Clear the toe crease and leave all tread exposed.",
+    "reactor": "Use the same captured disc on both marks. Align the tabs, insert and turn 32° counterclockwise. Tie off at the top.",
+    "diffuser": "Use translucent PETG with a clean sheet. Keep unpainted, check the stepped seat and trial the lamp before wearing.",
+    "lighting": "Install the ready-made Light My Bricks module only after a bench test. Use matching cables. Separate garment and glove branches.",
+    "palm": "Fit the stock bar with its connector toward the cuff. Capture the disc under the keyed bezel with soft side loops.",
+    "rail": "Seat the printed leaves in their keyed sleeves. Locate with soft straps. Align both pivot pins, cover pinch points and check free motion.",
+    "cell": "Fit the intact module and fasten it with soft ties. Keep the plug end accessible. Remove the battery before charging.",
+    "power": "Keep the power leads on the soft layers. Test the reachable plug and the isolated branch before closing the armor.",
+    "textile": "Use flexible garment trim or an undersuit band. Test the edges and motion with the actual garment.",
+    "shoe": "Trainer reference only. Check the shoe outline, flex line and sole height on the real footwear."
 }
 
 
@@ -106,13 +121,9 @@ def selected_pose(p, info, ready, choice):
 
 
 def save_print(p,path,choice=None):
-    ready,info = prepare(p.mesh)
-    # The controller has flat manufacturer-specified bases. Keep the floor and insert faces planar.
-    if "print_datum" in p.mesh.metadata or p.id in {"C-Q01","C-Q02","C-Q03"}:
-        from hardware import rotate
-        direction = p.mesh.metadata.get("print_datum",rotate(-90,[1,0,0]) @ rotate(-49,[0,0,1])).copy()
-        if p.id=="C-Q02":
-            direction=rotate(180,[1,0,0]) @ direction
+    if "print_datum" in p.mesh.metadata:
+        info={}
+        direction = p.mesh.metadata["print_datum"].copy()
         ready=p.mesh.copy().apply_transform(direction)
         delta = -np.r_[ready.bounds.mean(axis=0)[:2],ready.bounds[0,2]]
         ready.apply_translation(delta)
@@ -120,6 +131,8 @@ def save_print(p,path,choice=None):
         info["transform_original_to_print"]=direction.tolist()
         info["extents_mm"]={a:float(b) for a,b in zip("xyz",ready.extents)}
         info["bed_fit"]=bool(np.all(ready.extents<=[236,196,203]))
+    else:
+        ready,info = prepare(p.mesh)
     if not info["bed_fit"]:
         raise ValueError(f"Split required in {p.id} {ready.extents}")
     ready,data,optimized=selected_pose(p,info,ready,choice)
@@ -151,6 +164,7 @@ def open_cords(reg,out):
 def export(reg,out=OUT,*,prints=True,models=True):
     out.mkdir(parents=True,exist_ok=True)
     save_json(out/"fit-review.json",reg.fit.report())
+    save_json(out/"Sew-lines.json",reg.details or {})
     actions = out/"orientations.json"
     choices = json.loads(actions.read_bytes()).get("parts", {}) if actions.exists() and prints else {}
     catalog,scene,poses=[],trimesh.Scene(),{}
@@ -161,6 +175,14 @@ def export(reg,out=OUT,*,prints=True,models=True):
                  mount=p.mount,movement=p.movement,printable=p.printable,
                  bounds=p.mesh.bounds.round(3).tolist(),
                  volume=round(float(p.mesh.volume),2) if p.printable else None)
+        if p.printable:
+            row["filament"]=FILAMENT[p.finish]
+            if p.id in (reg.details or {}):
+                feature=reg.details[p.id]
+                row["details"]=dict(recessMm=feature["depth"],reliefMm=feature["raised"],eyeletPairs=len(feature["ports"]),
+                                    vents=len(feature["vents"]),reveal=feature["groove"],
+                                    stitches=[q["other"] for q in feature["stitches"]],
+                                    landings=[q["other"] for q in feature["landings"]])
         if p.mount not in PROCESS:
             raise KeyError(f"Instructions missing for {p.id} {p.mount}")
         if p.movement and p.movement!="cord":
@@ -185,9 +207,9 @@ def export(reg,out=OUT,*,prints=True,models=True):
     if models:
         scene_export(scene,out/"armor.glb")
         open_cords(reg,out)
-        from entry import entry_arm
+        from entry import entry_arm,PHASES
         body_scene = trimesh.Scene()
-        for obj,mesh in (("Neutral",reg.fit.body()),("Approach",entry_arm(reg.fit)),("Reference",
+        for obj,mesh in (("Neutral",reg.fit.body()),*((name,entry_arm(reg.fit,y)) for name,y in PHASES[:3]),("Reference",
                           trimesh.Trimesh(reg.fit.raw.copy(),reg.fit.faces.copy(),process=False))):
             proxy=mesh.simplify_quadric_decimation(face_count=82000)
             body_scene.add_geometry(style(proxy,"Matte"),node_name=obj,geom_name=obj)
@@ -199,11 +221,11 @@ def export(reg,out=OUT,*,prints=True,models=True):
     if prints:
         with (out/"catalog.csv").open("w",encoding="utf-8-sig",newline="") as handle:
             writer=csv.writer(handle)
-            writer.writerow(["ID","Item","Set","Side","Region","Finish","Method","STL","Instructions"])
+            writer.writerow(["ID","Item","Set","Side","Region","Finish","Method","PETG color","STL","Instructions"])
             for p in catalog:
                 writer.writerow([p["id"],p["name"],p["mark"],p["side"],p["region"],p["finish"],
-                                 "Print" if p["printable"] else "Cut or buy",p.get("file",""),PROCESS[p["mount"]]])
-        save_json(out/"manifest.json",dict(version=1,units="mm",revision="B4",parts=catalog,counts=dict(counts),
+                                 "Print" if p["printable"] else "Garment or electronics",p.get("filament",""),p.get("file",""),PROCESS[p["mount"]]])
+        save_json(out/"manifest.json",dict(version=1,units="mm",revision="C1",parts=catalog,counts=dict(counts),
                   colors=COLORS,installation=PROCESS,poses=poses,opening=reg.fit.a["rear_open_degrees"],
                   visor=reg.fit.a["visor_open_degrees"]))
     return catalog
@@ -211,9 +233,12 @@ def export(reg,out=OUT,*,prints=True,models=True):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--destination",type=Path,default=OUT)
     parser.add_argument("--scan",type=Path)
     parser.add_argument("--fit",type=Path)
     parser.add_argument("--views-only",action="store_true",help="Refresh the private GLBs only")
     parser.add_argument("--stl-only",action="store_true",help="Export private STLs without touching the GLBs")
     opts=parser.parse_args()
-    export(assembly(opts.scan,opts.fit),prints=not opts.views_only,models=not opts.stl_only)
+    if not opts.destination.resolve().is_relative_to(PRIVATE.resolve()):
+        parser.error("Use a private output directory for fitted exports.")
+    export(assembly(opts.scan,opts.fit),out=opts.destination,prints=not opts.views_only,models=not opts.stl_only)

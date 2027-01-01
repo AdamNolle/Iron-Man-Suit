@@ -76,9 +76,10 @@ class Fit:
         self.faces = np.ascontiguousarray(v["face"]["vertex_indices"])
         self.scan = scan.name
         self.arm_info = {}
+        self.aligned = self.raw.copy()
         for sign, side in SIDES.items():
             # In the open-hand scan the elbow and wrist creases are indistinct.
-            # Subtract hand length from the fingertip extent and split by the sheet's proportions.
+            # The workbook owns both segment lengths. The scan supplies an axis and a shape check only.
             xx, yy, zz = xyz.T
             arm = (xx * sign > self.shoulder) & (zz > self.shoulder_height - 125)
             extent = float(np.max(xx[arm] * sign))
@@ -86,7 +87,14 @@ class Fit:
             dist = wrist - self.shoulder
             upper = m["upper_arm_" + side]
             lower = m["forearm_" + side]
-            split = round(dist * upper / (upper + lower))
+            if dist <= 0 or upper <= 0 or lower <= 0:
+                raise ValueError(f"Check the {side} arm landmarks before fitting.")
+            # Translate the hand intact. Along the arm only, register the shoulder and
+            # wrist to the tape length with a smooth transition at the armpit.
+            extra = upper + lower - dist
+            along = np.clip((xx * sign - self.shoulder) / dist, 0., 1.)
+            weight = smoothstep((zz-self.shoulder_height+188)/69)
+            self.aligned[:, 0] += sign * extra * along * weight
             # Record the tip center strictly for display alignment. Do not substitute it for finger lengths.
             tip = xyz[arm & (xx*sign > extent-9)]
             fore = xyz[arm & (abs(xx * sign - wrist)<9),1:]
@@ -95,7 +103,9 @@ class Fit:
                 "tip_drift": np.round(tip[:,1:].mean(0)-[cy,cz],2).tolist(),
                 "scan_shoulder_to_wrist_proxy": round(dist, 2),
                 "reported_segment_sum": upper + lower,
-                "upper_mockup": split, "lower_mockup": round(dist - split),
+                "upper_mockup": upper, "lower_mockup": lower,
+                "source": "workbook · provisional paper trial",
+                "proxy_adjustment": round(extra, 3),
                 "measured_tip_offset": extent
             }
         self.arm = {s: transform_matrix((s*self.arm_root, 13, self.shoulder_height),
@@ -105,8 +115,8 @@ class Fit:
         self.head_y = float((head[:, 1].max() + head[:, 1].min()) / 2)
 
     def body(self):
-        points = self.raw.copy()
-        x, y, z = self.raw.T
+        points = self.aligned.copy()
+        x, y, z = self.aligned.T
         # Recenter the slight head tilt for the helmet study. Source points are immutable.
         points[:, 0] -= self.head_x * smoothstep((z - self.notch - 40) / 125) * (abs(x) < 155)
         for sign in SIDES:
@@ -119,7 +129,7 @@ class Fit:
             centers = []
             for v in sample:
                 band = (np.abs(u - v) < 9)
-                cross = self.raw[keep][band, 1:]
+                cross = self.aligned[keep][band, 1:]
                 centers.append((cross.max(0) + cross.min(0)) / 2)
             cy, cz = np.array(centers).T
             lateral = z[keep] - np.interp(u, sample, cz)
@@ -135,7 +145,7 @@ class Fit:
             rotated = trimesh.transform_points(local, self.arm[sign])
             weight = (smoothstep((u - self.shoulder + 40) / 100)
                       * smoothstep((z[keep] - self.shoulder_height + 188) / 69))[:, None]
-            points[keep] = self.raw[keep] * (1 - weight) + rotated * weight
+            points[keep] = self.aligned[keep] * (1 - weight) + rotated * weight
         return trimesh.Trimesh(points, self.faces, process=False)
 
     def section(self, level, segment="trunk", side=1):
@@ -172,6 +182,7 @@ class Fit:
         return {
             "scan": self.scan, "raw_height_mm": self.raw_height, "reference_scale": self.scale_scan,
             "reference_vertices": int(len(self.raw)), "estimated_vertices": int(self.estimate.sum()),
+            "dimension_basis": "Workbook first. Original stature-scaled reference preserved. Reposed arm lengths from tape. Missing ankle breadth stays provisional.",
             "arm_basis": self.arm_info, "sections": rows, "provisional_axes": {
                 "waist": self.waist, "hip": self.joint, "notch": self.notch, "reactor": self.reactor,
                 "eye": self.eye, "hinge": self.pivot, "shoulder_half_span": self.shoulder,

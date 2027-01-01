@@ -42,7 +42,7 @@ PATH_EDGE = 1.0
 GAP = 12
 BRIM = 3
 MAX_SMALL_COUNT = 8
-REVISION = 'mk3s-snug-preoriented-pack-v2'
+REVISION = 'mk3s-colors-c1-v3'
 VARIANT_ORDER = {'Common': 0, '43': 1, '46': 2}
 PROFILE_EXPECTED = {
     'bed_shape': '0x0,250x0,250x210,0x210', 'max_print_height': '210', 'nozzle_diameter': '0.4',
@@ -73,6 +73,7 @@ class Part:
     digest: str
     height: float
     poses: tuple[Pose, ...]
+    filament: str = "Black"
 
     @property
     def preferred(self):
@@ -137,6 +138,7 @@ class Plate:
     region: str
     sequence: int
     dedicated: bool = False
+    filament: str = "Black"
     items: list[Position] = field(default_factory=list)
     free: list[Rect] = field(default_factory=lambda: [Rect(MARGIN, MARGIN, BED[0] - 2 * MARGIN + GAP,
                                                        BED[1] - 2 * MARGIN + GAP)])
@@ -202,7 +204,9 @@ def load_mesh(path, data=None):
     return mesh
 
 
-def read_part(identifier, mark, region, path, *, expected=None):
+def read_part(identifier, mark, region, path, *, expected=None, filament="Black"):
+    if filament not in ("Red","Black","Gold","Silver","Translucent"):
+        raise ValueError(f"Unexpected filament color for {identifier}")
     data = path.read_bytes()
     digest = sha256(data).hexdigest()
     if expected is not None and digest != expected:
@@ -220,7 +224,7 @@ def read_part(identifier, mark, region, path, *, expected=None):
     height = float(mesh.extents[2])
     if not candidates or height > BED[2] - MARGIN + 1e-5:
         raise ValueError(f'{identifier} cannot fit the MK3S+ with its supplied orientation and required margin')
-    return Part(identifier, mark, region, path, digest, height, tuple(candidates))
+    return Part(identifier, mark, region, path, digest, height, tuple(candidates),filament)
 
 
 def toolpath_margin(bounds):
@@ -231,11 +235,11 @@ def toolpath_margin(bounds):
 def saved_placement(row, parts):
     if 'gcodeBoundsMm' in row and toolpath_margin(row['gcodeBoundsMm']) < PATH_EDGE:
         raise ValueError('Repack for more skirt clearance')
-    plate = Plate(row['id'], row['mark'], row['region'], row['sequence'], row.get('dedicated', False))
+    plate = Plate(row['id'], row['mark'], row['region'], row['sequence'], row.get('dedicated', False),row["filament"])
     for source in row['parts']:
         part = parts[source['id']]
         pose = next(pose for pose in part.poses if pose.angle == source['yawDeg'])
-        if part.digest != source['sha256'] or part.mark != plate.mark or part.region != plate.region:
+        if part.digest != source['sha256'] or part.mark != plate.mark or part.region != plate.region or part.filament != plate.filament:
             raise ValueError('Published source changed')
         plate.items.append(Position(part, pose, float(source['xMm']), float(source['yMm'])))
     if not plate.items:
@@ -247,15 +251,15 @@ def saved_placement(row, parts):
 def plan(parts, prior=()):
     areas = {}
     for part in parts:
-        areas.setdefault((part.mark, part.region), []).append(part)
+        areas.setdefault((part.mark, part.region, part.filament), []).append(part)
     plates = []
-    for (mark, region), batch in sorted(areas.items(), key=lambda p: (VARIANT_ORDER[p[0][0]], p[0][1])):
+    for (mark, region, filament), batch in sorted(areas.items(), key=lambda p: (VARIANT_ORDER[p[0][0]], p[0][1], p[0][2])):
         new = []
         retained = []
         prefix = 'common' if mark == 'Common' else f'mark{mark}'
-        slug = re.sub(r'[^a-z0-9]+', '-', region.lower()).strip('-')
+        slug = re.sub(r'[^a-z0-9]+', '-', region.lower()).strip('-') + '-' + filament.lower()
         current_parts = {part.id: part for part in batch}
-        published_rows = [row for row in prior if row.get('mark') == mark and row.get('region') == region]
+        published_rows = [row for row in prior if row.get('mark') == mark and row.get('region') == region and row.get('filament') == filament]
         for row in published_rows:
             if row.get('status') != 'verified' or not re.fullmatch(rf'{prefix}-{slug}-\d+', row.get('id', '')):
                 continue
@@ -275,7 +279,7 @@ def plan(parts, prior=()):
                 plate, offer = min(offers, key=lambda pair: pair[1][0])
             else:
                 number = last + len(new) + 1
-                plate = Plate(f'{prefix}-{slug}-{number:02}', mark, region, number, part.single)
+                plate = Plate(f'{prefix}-{slug}-{number:02}', mark, region, number, part.single, filament)
                 new.append(plate)
                 offer = plate.offer(part)
             if offer is None:
@@ -370,7 +374,7 @@ def thumbnail(plate):
         draw.text(center, label, fill='#192a39', anchor='mm', font=font)
     for i, item in enumerate(plate.items):
         draw.text((55 + (i % 4) * 140, 521 + i // 4 * 17), f'{i + 1}  {item.part.id}', fill='#283d50', font=small)
-    draw.text((55, 557), 'MK3S+  |  250 x 210 mm  |  PETG  |  Top view', fill='#526777', font=small)
+    draw.text((55, 557), f'MK3S+  |  250 x 210 mm  |  {plate.filament} PETG  |  Top view', fill='#526777', font=small)
     stream = BytesIO()
     image.save(stream, format='PNG', optimize=True)
     return stream.getvalue()
@@ -433,15 +437,15 @@ def make_project(path, plate, profile):
 
 
 def aux_plates():
-    jobs = (('finish-test-kit', 'Finish kit', sorted((FINISH / 'parts').glob('*.stl'))),
-            ('fit-calibration-kit', 'Calibration kit', [ROOT / 'cad' / 'modules' / 'parts' / name
-                                                        for name in ('hole-card.stl', 'rail-jig.stl')]))
-    for key, region, paths in jobs:
-        if len(paths) != (5 if key == 'finish-test-kit' else 2):
+    gauges=ROOT/"cad"/"hand"/"gauges"
+    jobs = (('finish-test-kit','Finish kit','Red',sorted((FINISH/'parts').glob('*.stl'))),
+            ('fit-calibration-kit','Hand assembly trials','Black',sorted(gauges.glob('*.stl'))))
+    for key,region,color,paths in jobs:
+        if len(paths)!=(5 if key=='finish-test-kit' else 7):
             raise ValueError(f'Unexpected input count for {region}')
-        fixture = Plate(key, 'Generic', region, 1)
+        fixture=Plate(key,'Generic',region,1,filament=color)
         for path in paths:
-            part = read_part(path.stem, 'Generic', region, path)
+            part=read_part(path.stem,'Generic',region,path,filament=color)
             choice = fixture.offer(part)
             if choice is None:
                 raise ValueError(f'All required {region} pieces do not fit one plate')
@@ -562,7 +566,7 @@ def validate_plate(exe, profile, version, plate, output, *, force=False, publish
     log = SCRATCH / 'logs' / f'{plate.id}.log'
     project = output / f'{plate.id}.3mf'
     preview = output / f'{plate.id}.png'
-    report = {'id': plate.id, 'mark': plate.mark, 'region': plate.region, 'sequence': plate.sequence,
+    report = {'id': plate.id, 'mark': plate.mark, 'region': plate.region, 'sequence': plate.sequence, 'filament': plate.filament,
               'dedicated': plate.dedicated, 'parts': [item.export() for item in plate.items]}
     try:
         if not force and published and published.get('status') == 'verified' and report['parts'] == published.get('parts'):
@@ -633,7 +637,7 @@ def load_workshop(workshop):
         wanted = Path('Print') / mark / f'{identifier}.stl'
         if Path(row['file']) != wanted:
             raise ValueError(f'Manifest and Print folder disagree for {identifier}')
-        parts.append(read_part(identifier, mark, row['region'], source, expected=row['sha256']))
+        parts.append(read_part(identifier, mark, row['region'], source, expected=row['sha256'],filament=row['filament']))
     if not parts or len({part.id for part in parts}) != len(parts):
         raise ValueError('Workshop manifest has duplicate IDs or no printable parts')
     return manifest['revision'], parts
@@ -673,7 +677,9 @@ def retire_previous(prior, current):
 
 
 def main():
+    global WORKSHOP
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--workshop',type=Path,default=WORKSHOP)
     parser.add_argument('--slicer', help='PrusaSlicer console executable')
     parser.add_argument('--jobs', type=int, choices=(1, 2), default=2)
     parser.add_argument('--force', action='store_true', help='Revalidate instead of using the verified cache')
@@ -682,6 +688,9 @@ def main():
     actions.add_argument('--plan-only', action='store_true', help='Write the private plan without building or slicing')
     actions.add_argument('--extras-only', action='store_true', help='Build and validate only the two generic projects')
     options = parser.parse_args()
+    WORKSHOP=options.workshop.resolve()
+    if not WORKSHOP.is_relative_to((ROOT/"private").resolve()):
+        parser.error("Fitted plates belong in the private workspace.")
     for directory in (SCRATCH, SCRATCH / 'logs', SCRATCH / 'cache'):
         directory.mkdir(parents=True, exist_ok=True)
     exe = discover_slicer(options.slicer)
@@ -704,7 +713,7 @@ def main():
         variants = plan(parts, [] if options.repack else prior)
         print(f'{revision}: {len(parts)} wearable parts in {len(variants)} planned plates', flush=True)
         if options.plan_only:
-            plans = [{'id': plate.id, 'mark': plate.mark, 'region': plate.region, 'sequence': plate.sequence,
+            plans = [{'id': plate.id, 'mark': plate.mark, 'region': plate.region, 'sequence': plate.sequence, 'filament': plate.filament,
                       'parts': [item.export() for item in plate.items], 'dedicated': plate.dedicated} for plate in variants]
             write_json(SCRATCH / 'plan.json', plans)
             return

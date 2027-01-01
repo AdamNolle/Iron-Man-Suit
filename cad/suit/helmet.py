@@ -34,7 +34,14 @@ def build_helmet(reg):
                          [chin+5,chin,nose-10,nose-7,nose+5,nose+11])
         depth = np.interp(v,[-145,-60,15,87],[39,60,57,42])
         scale = np.abs(u)/hw
-        return np.column_stack([u, line + depth*scale**2.2 - t, v])
+        # A shallow center plane, two cheek breaks and a high temple return.
+        # Keep the measured eye openings and the two yoke seats unchanged.
+        cheek=np.interp(v,[-125,-90,-60,-27,0,50,88],[.47,.53,.60,.63,.68,.61,.54])
+        ridge=np.interp(v,[-132,-105,-64,-22,4,26,58,80],[0,.25,.9,1,.46,.24,.30,0])
+        crown=np.clip(1.-abs(scale-cheek)*5.7,0,1)
+        nose_rib=np.clip(1.-scale*2.25,0,1)*np.interp(v,[-94,-64,-35,-15,10],[0,.36,1,.8,0])
+        lift=3.8*crown*ridge+3.6*nose_rib
+        return np.column_stack([u, line + depth*scale**2.2 - lift - t, v])
 
     reg.visor_axis = [0, nose+10, eye+brow+6]
     reg.sight = []
@@ -63,16 +70,16 @@ def build_helmet(reg):
             blade = ([(12,17),(28,26),(37,39),(46,71),(63,66),(71,49),(66,27),
                       (41,23),(35,20)] if classic else
                      [(12,17),(25,22),(35,32),(47,71),(63,68),(78,40),(77,27),(58,25),(42,21)])
-            reg.trim("H11","Brow facet","Champagne",mask,blade,offset=2.8,radius=.75,area=19)
+            reg.trim("H11","Brow facet","Champagne",mask,blade,offset=2.8,radius=.75,area=19,wall=1.76)
             reg.trim("H12","Temple keyline","Garnet",mask,
                      [(hw-15,20),(hw-6,18),(hw-2,4),(hw-6,-10),(hw-15,-16),(hw-12,-3)],
                      offset=2.9,radius=.65,wall=2.1)
             reg.trim("H13","Cheek bevel","Gold" if classic else "Champagne",mask,
                      [(10,-23),(41,-22),(68,-15),(86,-20),(65,-49),(56,-78),
-                      (43,-93),(39,-88),(47,-67),(51,-43),(34,-29)],offset=2.8,radius=.9,wall=1.95)
+                      (43,-93),(39,-88),(47,-67),(51,-43),(34,-29)],offset=3.4,radius=.9,wall=1.95,area=10)
             reg.trim("H14","Eye accent seat","Steel",mask,
                      [(inner+1,9),(outer-9,21 if classic else 17),(outer-4,17 if classic else 14),
-                      (outer-9,24 if classic else 20),(inner+1,12)],offset=2.75,radius=.35,area=12)
+                      (outer-9,24 if classic else 20),(inner+1,12)],offset=2.75,radius=.35,area=12,wall=1.76)
     for sign,side in SIDES.items():
         axis = transform_matrix((0,0,eye),side=sign)
         reg.group("Helmet",sign=sign,matrix=axis,mount="cap")

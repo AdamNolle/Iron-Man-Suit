@@ -1,456 +1,570 @@
-"""Build private revision-aware mass and balance planning sheets.
-
-Mass classes remain distinct: grouped plate totals are batch values, per-part
-slice values are isolated-print estimates, and mesh volume is a solid-material
-calculation. Real assembled masses are intentionally blank until weighed.
-"""
+"""Build a local, revision-aware C1 printed-mass and carry planning sheet."""
 from __future__ import annotations
 
+import argparse
 import csv
 import json
-import math
-import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
+import sys
 
-import numpy as np
 import trimesh
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
+
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paper import Book, W, H, INK, RED, SOFT, RULE, MIST, COOL, GOLD, WHITE, BOOK, BOLD, TITLE  # noqa: E402
-
-PRIVATE = ROOT / "private" / "Workshop"
-BUILD = ROOT / "build" / "weighing"
-PDF = PRIVATE / "Weighing.pdf"
-CSV = PRIVATE / "Weighing.csv"
-JSON = PRIVATE / "Weighing.json"
+DEFAULT_INPUT = ROOT / "private" / "Workshop"
+DEFAULT_OUTPUT = ROOT / "build" / "engineering"
 PETG_DENSITY_G_CM3 = 1.27
-TORSO_REGIONS = {"Chest", "Entry", "Back", "Abdomen", "Reactor"}
-DOCK_EXCLUDED_IDS = {"C-R04", "C-R05", "C-R06", "C-R07", "C-R71", "C-R72", "C-R73"}
-REGION_ORDER = ["Chest", "Entry", "Back", "Abdomen", "Reactor", "Helmet", "Pelvis", "Thighs", "Knees", "Shins", "Boots", "Shoulders", "Upper arms", "Elbows", "Forearms", "Hands"]
+ENTRY_SHELL_REGIONS = ("Chest", "Reactor", "Entry", "Back")
+ENTRY_WORN_IDS = ("C-R04", "C-R05", "C-R06", "C-R08", "C-Q01", "C-Q02", "C-Q05", "C-Q09")
+G49_IDS = ("C-G49-L", "C-G49-R")
+G49_REFERENCE_STL = ROOT / "cad" / "hand" / "parts" / "carry.stl"
 
 
 def read_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def roundn(x, nd=3):
-    return round(float(x), nd)
+def roundn(value, digits=2):
+    return round(float(value), digits)
 
 
-def centroid_from_glb(scene, part):
-    try:
-        transform, geom_name = scene.graph.get(part["id"])
-        mesh = scene.geometry[geom_name].copy().apply_transform(transform)
-        # armor.glb is in metres; exported shop dimensions and manifest are mm.
-        center = np.asarray(mesh.center_mass if mesh.is_watertight else mesh.centroid) * 1000.0
-        if not np.isfinite(center).all():
-            raise ValueError("non-finite mesh centroid")
-        return center, "closed-mesh volume centroid" if mesh.is_watertight else "mesh centroid (not watertight)"
-    except Exception:
-        lo, hi = np.asarray(part["bounds"], dtype=float)
-        # Manifest coordinate order is X, depth, height. The model frame is X,
-        # height, front-depth, matching the GLB conversion in assembly.py.
-        return np.array([(lo[0]+hi[0])/2, (lo[2]+hi[2])/2, -(lo[1]+hi[1])/2]), "manifest bounding-box center fallback"
+def g49_reference(manifest_parts):
+    """Use manifest volumes when available; otherwise report a two-piece STL reference."""
+    ids = {part.get("id"): part for part in manifest_parts}
+    found = [ids.get(part_id) for part_id in G49_IDS]
+    if all(found):
+        if any(row.get("volume") is None for row in found):
+            raise ValueError("Both G49 manifest parts exist but one has no volume")
+        return [{"id": part_id, "volumeMm3": float(row["volume"]), "source": "C1 manifest CAD volume"}
+                for part_id, row in zip(G49_IDS, found)]
+    if any(found):
+        raise ValueError("Only one G49 grip is present in the current manifest")
+    if not G49_REFERENCE_STL.is_file():
+        raise ValueError("Neither G49 manifest volumes nor the documented carry.stl reference is available")
+    # STL exports may store coincident triangle vertices independently. Let
+    # trimesh weld those vertices before judging closure/volume.
+    mesh = trimesh.load_mesh(G49_REFERENCE_STL, process=True)
+    if not isinstance(mesh, trimesh.Trimesh) or not mesh.is_watertight or not mesh.is_volume:
+        raise ValueError("G49 reference carry.stl must be a closed mesh to calculate volume")
+    volume = abs(float(mesh.volume))
+    if volume <= 0:
+        raise ValueError("G49 reference carry.stl has no positive volume")
+    return [{"id": part_id, "volumeMm3": volume, "source": "provisional 1x cad/hand/parts/carry.stl volume"}
+            for part_id in G49_IDS]
 
 
-def pose_point(point_mm, matrix):
-    matrix = np.asarray(matrix, dtype=float).copy()
-    # manifest pose matrices use metre translations; point is in mm.
-    out = matrix @ np.array([point_mm[0]/1000, point_mm[1]/1000, point_mm[2]/1000, 1.0])
-    return out[:3] * 1000.0
+def solid_reference_grams(volume_mm3):
+    return float(volume_mm3) * PETG_DENSITY_G_CM3 / 1000.0
 
 
-def weighted_center(rows, weight_key="remainingGrams", key="centerMm"):
-    masses = [float(r[weight_key]) for r in rows]
-    total = sum(masses)
-    if total <= 0:
-        return None
-    return np.average(np.asarray([r[key] for r in rows], dtype=float), axis=0, weights=masses)
-
-
-def center_summary(rows, weight_key="remainingGrams"):
-    c = weighted_center(rows, weight_key)
-    if c is None:
-        return {"xMm": None, "heightMm": None, "frontMm": None}
-    return {"xMm": roundn(c[0]), "heightMm": roundn(c[1]), "frontMm": roundn(c[2])}
-
-
-def balance(rows, mass_key="remainingGrams"):
-    left = sum(r[mass_key] for r in rows if r["side"] == "left")
-    right = sum(r[mass_key] for r in rows if r["side"] == "right")
-    center = sum(r[mass_key] for r in rows if r["side"] not in ("left", "right"))
-    return {"manifestLeftSideGrams": roundn(left), "manifestRightSideGrams": roundn(right),
-            "centerlineGrams": roundn(center), "leftMinusRightGrams": roundn(left-right),
-            "leftRightAbsoluteDifferencePctOfPair": roundn(100*abs(left-right)/(left+right), 2) if left+right else None}
-
-
-def build_data():
-    manifest = read_json(PRIVATE / "manifest.json")
-    plates = read_json(PRIVATE / "plates.json")
-    slices = read_json(PRIVATE / "slicing.json")
-    revision = str(manifest.get("revision", "unknown"))
+def load_inputs(input_dir: Path):
+    manifest = read_json(input_dir / "manifest.json")
+    plates = read_json(input_dir / "plates.json")
+    slicing = read_json(input_dir / "slicing.json")
+    if manifest.get("units") != "mm":
+        raise ValueError("C1 manifest must use millimeters")
+    revision = manifest.get("revision")
     if revision != plates.get("manifestRevision"):
         raise ValueError("Manifest and grouped plate revisions disagree")
-    if any(x.get("status") != "verified" or x.get("warnings") for x in plates.get("plates", [])):
-        raise ValueError("Grouped plate source contains a non-verified plate or warning")
-    if not slices.get("parts"):
-        raise ValueError("Per-part slicing source has no records")
-    if any(x.get("status") != "estimated" or x.get("slice", {}).get("warnings") for x in slices.get("parts", [])):
-        raise ValueError("Per-piece slice source contains a failed or warned job")
-    slice_by_id = {x["id"]: x for x in slices["parts"]}
-    scene = trimesh.load(PRIVATE / "armor.glb", force="scene", process=False)
-    plate_by_part = {}
-    plate_region_totals = defaultdict(float)
-    plate_seconds = defaultdict(int)
-    for plate in plates["plates"]:
-        plate_region_totals[(plate["mark"], plate["region"])] += float(plate["filamentGrams"])
-        plate_seconds[(plate["mark"], plate["region"])] += int(plate["estimatedSeconds"])
-        for item in plate["parts"]:
-            plate_by_part.setdefault(item["id"], []).append(plate["id"])
+    if not isinstance(manifest.get("parts"), list):
+        raise ValueError("Manifest has no parts list")
+    printable = [part for part in manifest["parts"] if part.get("printable") is True]
+    ids = [part.get("id") for part in printable]
+    if not printable or len(ids) != len(set(ids)):
+        raise ValueError("Printable manifest rows must have unique IDs")
+    if not plates.get("plates"):
+        raise ValueError("No grouped plate estimates are available")
 
-    parts = []
-    missing = []
-    for p in manifest["parts"]:
-        if not p.get("printable"):
-            continue
-        sl = slice_by_id.get(p["id"])
-        if not sl or sl.get("status") != "estimated":
-            missing.append(p["id"])
-            continue
-        if sl.get("stl_sha256") and p.get("sha256") and sl["stl_sha256"] != p["sha256"]:
-            raise ValueError(f"Slice hash differs from fitted printable: {p['id']}")
-        sliced_g = float(sl["slice"]["filament_g"])
-        support_g = float(sl["slice"].get("support_filament_g_estimate", 0.0))
-        if support_g > sliced_g + 0.001:
-            raise ValueError(f"Support estimate exceeds isolated print mass for {p['id']}")
-        center, center_source = centroid_from_glb(scene, p)
-        volume = float(p.get("volume") or 0.0)
-        parts.append({
-            "id": p["id"], "name": p["name"], "mark": p["mark"], "region": p["region"],
-            "side": p.get("side", ""), "movement": p.get("movement", ""),
-            "sliceGrams": sliced_g,
-            "supportFilamentGramsEstimate": support_g,
-            "remainingGrams": sliced_g - support_g,
-            "sliceSeconds": int(sl["slice"]["estimated_seconds"]),
-            "groupedPlateIds": plate_by_part.get(p["id"], []),
-            "modelVolumeMm3": volume,
-            "solidMaterialMassGrams": volume * PETG_DENSITY_G_CM3 / 1000.0,
-            "centerMm": center,
-            "centerSource": center_source,
-        })
-    if missing:
-        raise ValueError(f"Missing {len(missing)} printable per-part slice records; first: {missing[:5]}")
-    if len(parts) != int(manifest.get("counts", {}).get("Common", 0)) + int(manifest.get("counts", {}).get("43", 0)) + int(manifest.get("counts", {}).get("46", 0)):
-        raise ValueError(f"Manifest/sliced printable count mismatch ({len(parts)})")
-    printable_ids = {p["id"] for p in parts}
-    if set(plate_by_part) != printable_ids or any(len(ids) != 1 for ids in plate_by_part.values()):
-        raise ValueError("Every printable must map to exactly one verified grouped plate")
-    if sum(int(x.get("verifiedPartCount", 0)) for x in plates["plates"]) != len(parts):
-        raise ValueError("Grouped plate verified part count does not match fitted manifest")
-
-    groups = {}
-    all_printed = []
-    for variant in ("43", "46"):
-        selected = [p for p in parts if p["mark"] in ("Common", variant)]
-        all_printed.extend(selected)
-        region_names = list(dict.fromkeys(REGION_ORDER + sorted({p["region"] for p in selected})))
-        region_rows = []
-        for region in region_names:
-            items = [p for p in selected if p["region"] == region]
-            if not items:
-                continue
-            region_rows.append({
-                "region": region, "partCount": len(items),
-                "isolatedSliceEstimateGrams": roundn(sum(p["sliceGrams"] for p in items)),
-                "supportFilamentGramsEstimate": roundn(sum(p["supportFilamentGramsEstimate"] for p in items)),
-                "supportAdjustedRemainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in items)),
-                "groupedPlateGrams": roundn(sum(plate_region_totals.get((mark, region), 0) for mark in ("Common", variant))),
-                "modelVolumeMm3": roundn(sum(p["modelVolumeMm3"] for p in items)),
-                "solidMaterialMassAtProfileDensityGrams": roundn(sum(p["solidMaterialMassGrams"] for p in items)),
-                "leftSideSliceGrams": roundn(sum(p["sliceGrams"] for p in items if p["side"] == "left")),
-                "rightSideSliceGrams": roundn(sum(p["sliceGrams"] for p in items if p["side"] == "right")),
-            })
-        torso_closed = [p for p in selected if p["region"] in TORSO_REGIONS and p["id"] not in DOCK_EXCLUDED_IDS]
-        torso_open = []
-        for p in torso_closed:
-            q = dict(p)
-            if p["movement"] == "wing" and p["side"] in ("left", "right"):
-                q["centerMm"] = pose_point(p["centerMm"], manifest["poses"][f"wing-{p['side']}"])
-            torso_open.append(q)
-        all_stats = {
-            "partCount": len(selected),
-            "isolatedSliceEstimateGrams": roundn(sum(p["sliceGrams"] for p in selected)),
-            "supportFilamentGramsEstimate": roundn(sum(p["supportFilamentGramsEstimate"] for p in selected)),
-            "supportAdjustedRemainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in selected)),
-            "groupedPlateGrams": roundn(sum(plate_region_totals.get((mark, region), 0) for mark in ("Common", variant) for region in {p["region"] for p in selected})),
-            "modelVolumeMm3": roundn(sum(p["modelVolumeMm3"] for p in selected)),
-            "solidMaterialMassAtProfileDensityGrams": roundn(sum(p["solidMaterialMassGrams"] for p in selected)),
-            "estimatedMeshCentroidMm": center_summary(selected),
-            "printedOnlySideBalance": balance(selected),
-            "supportIncludedCentroidMm": center_summary(selected, "sliceGrams"),
-            "supportIncludedSideBalance": balance(selected, "sliceGrams"),
-        }
-        torso_stats = {
-            "scopeRegions": sorted(TORSO_REGIONS),
-            "excludedPartIdsFromDockMass": sorted(DOCK_EXCLUDED_IDS),
-            "partCount": len(torso_closed),
-                "isolatedSliceEstimateGrams": roundn(sum(p["sliceGrams"] for p in torso_closed)),
-            "supportFilamentGramsEstimate": roundn(sum(p["supportFilamentGramsEstimate"] for p in torso_closed)),
-            "supportAdjustedRemainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in torso_closed)),
-            "modelVolumeMm3": roundn(sum(p["modelVolumeMm3"] for p in torso_closed)),
-            "solidMaterialMassAtProfileDensityGrams": roundn(sum(p["solidMaterialMassGrams"] for p in torso_closed)),
-            "closed": {"remainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in torso_closed)),
-                       "estimatedMeshCentroidMm": center_summary(torso_closed), "printedOnlySideBalance": balance(torso_closed),
-                       "supportIncludedCentroidMm": center_summary(torso_closed, "sliceGrams"), "supportIncludedSideBalance": balance(torso_closed, "sliceGrams")},
-            "open": {"remainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in torso_open)),
-                     "estimatedMeshCentroidMm": center_summary(torso_open), "printedOnlySideBalance": balance(torso_open),
-                     "supportIncludedCentroidMm": center_summary(torso_open, "sliceGrams"), "supportIncludedSideBalance": balance(torso_open, "sliceGrams")},
-            "lampAndReactorElectronicsMass": None,
-        }
-        groups[variant] = {"regions": region_rows, "completeVariantPrintOnly": all_stats, "dockedTorsoPrintOnly": torso_stats}
-        if sum(r["isolatedSliceEstimateGrams"] for r in region_rows) != roundn(all_stats["isolatedSliceEstimateGrams"]):
-            raise ValueError(f"{variant} region per-piece estimates do not add to its complete-variant total")
-        if torso_stats["closed"]["estimatedMeshCentroidMm"] == torso_stats["open"]["estimatedMeshCentroidMm"]:
-            raise ValueError(f"{variant} open and closed torso centroids unexpectedly match")
-        if torso_stats["isolatedSliceEstimateGrams"] != roundn(sum(p["sliceGrams"] for p in torso_closed)):
-            raise ValueError(f"{variant} torso estimate does not match its included parts")
-
-    # Grouped plate batch totals are retained separately from isolated per-part jobs.
+    manifest_by_id = {part["id"]: part for part in printable}
+    plate_by_id = defaultdict(list)
     grouped = defaultdict(lambda: {"plateCount": 0, "partCount": 0, "filamentGrams": 0.0, "estimatedSeconds": 0})
+    by_filament = defaultdict(lambda: {"plateCount": 0, "partCount": 0, "filamentGrams": 0.0, "estimatedSeconds": 0})
     for plate in plates["plates"]:
-        k = (plate["mark"], plate["region"])
-        grouped[k]["plateCount"] += 1
-        grouped[k]["partCount"] += int(plate["verifiedPartCount"])
-        grouped[k]["filamentGrams"] += float(plate["filamentGrams"])
-        grouped[k]["estimatedSeconds"] += int(plate["estimatedSeconds"])
-    batch = []
-    for (mark, region), x in sorted(grouped.items()):
-        batch.append({**x, "mark": mark, "region": region, "filamentGrams": roundn(x["filamentGrams"]), "printHours": roundn(x["estimatedSeconds"] / 3600, 3)})
-    source_sums = {
-        "groupedWearablePlateMassGrams": roundn(sum(x["filamentGrams"] for x in plates["plates"])),
-        "groupedWearablePrintHours": roundn(sum(x["estimatedSeconds"] for x in plates["plates"]) / 3600, 3),
-        "groupedExtrasMassGrams": roundn(sum(x["filamentGrams"] for x in plates.get("extras", []))),
-        "groupedExtrasPrintHours": roundn(sum(x["estimatedSeconds"] for x in plates.get("extras", [])) / 3600, 3),
-        "isolatedPerPieceMassGrams": roundn(sum(p["sliceGrams"] for p in parts)),
-        "isolatedSupportFilamentEstimateGrams": roundn(sum(p["supportFilamentGramsEstimate"] for p in parts)),
-        "supportAdjustedRemainingPrintMassGrams": roundn(sum(p["remainingGrams"] for p in parts)),
-        "isolatedPerPiecePrintHours": roundn(sum(p["sliceSeconds"] for p in parts) / 3600, 3),
-        "perPartMinusGroupedMassGrams": roundn(sum(p["sliceGrams"] for p in parts) - sum(x["filamentGrams"] for x in plates["plates"])),
-    }
-    data = {
-        "schemaVersion": 1, "revision": revision, "units": {"mass": "g", "length": "mm", "volume": "mm3", "time": "hours"},
-        "classification": {"groupedPlateTotals": "Calculated from verified grouped PrusaSlicer plate summaries; exact at batch level.",
-                           "perPieceSlice": "Estimated isolated per-piece PrusaSlicer jobs; includes each job's support and brim estimate; not additive to grouped plate totals.",
-                           "solidGeometry": "Calculated full-solid mass = manifest mesh volume × installed PrusaSlicer Generic PETG profile density. It is a material-density comparison, not predicted printed mass.",
-                           "balance": "Primary centers and side splits use per-piece slice mass minus that job's estimated support filament, retaining brim and other printed polymer. This can overstate retained material; measured values remain blank. Support-included centers are stored for comparison."},
-        "sources": {"manifest": "private/Workshop/manifest.json", "groupedSlices": "private/Workshop/plates.json",
-                    "perPieceSlices": "private/Workshop/slicing.json", "geometry": "private/Workshop/armor.glb",
-                    "materialDensityProfile": "Installed PrusaSlicer resources/profiles/PrusaResearch.ini [filament:Generic PETG], filament_density=1.27 g/cm3."},
-        "assumptions": {"petgDensityGramsPerCm3": PETG_DENSITY_G_CM3, "modelFrame": "+X is wearer left per cad/suit/fitting.py SIDES; -X wearer right; +Y vertical; +Z forward/front. In a front view, wearer left is on the viewer's right.",
-                        "centerOfMassMethod": "mesh volume centroid when watertight; otherwise mesh centroid; transforms from armor.glb; closed door pose from model; open doors use manifest 94 degree wing matrices.",
-                        "dockTorsoExcludedIds": sorted(DOCK_EXCLUDED_IDS),
-                        "openVsClosedMass": "same support-adjusted remaining print estimate; only wing panel centers and resulting centroid change."},
-        "plateSource": {"plateCount": len(plates["plates"]), "manifestPieceCount": len(manifest["parts"]),
-                        "printableCount": len(parts), "nonPrintableCatalogItemCount": len(manifest["parts"]) - len(parts),
-                        "wearableParts": manifest.get("counts", {}), "warningCount": sum(len(x.get("warnings", [])) for x in plates["plates"]), **source_sums},
-        "variants": groups,
-        "groupedPlateRegions": batch,
-        "perPart": [{k: (roundn(v) if isinstance(v, (int, float, np.floating)) else v.tolist() if isinstance(v, np.ndarray) else v)
-                     for k, v in p.items() if k not in ("centerSource",)} for p in parts],
-        "unweighedPhysical": {"hardwareAndJoining": None, "electronicsAndWiring": None, "undersuitAndSoftGoods": None,
-                              "primerPaintAndClear": None, "temporaryLamp": None, "dockStand": None, "ballast": None,
-                              "note": "No modeled mass is substituted for physical scale readings."},
-    }
-    return data, parts
+        if plate.get("status") != "verified" or plate.get("warnings"):
+            raise ValueError(f"Grouped plate is not verified or has warnings: {plate.get('id')}")
+        mark = plate.get("mark")
+        region = plate.get("region")
+        if mark not in {"Common", "43", "46"}:
+            raise ValueError(f"Unexpected wearable plate mark: {mark!r}")
+        group = grouped[(mark, region)]
+        group["plateCount"] += 1
+        group["partCount"] += int(plate.get("verifiedPartCount", 0))
+        group["filamentGrams"] += float(plate["filamentGrams"])
+        group["estimatedSeconds"] += int(plate["estimatedSeconds"])
+        color_group = by_filament[(mark, str(plate.get("filament", "Unspecified")))]
+        color_group["plateCount"] += 1
+        color_group["partCount"] += int(plate.get("verifiedPartCount", 0))
+        color_group["filamentGrams"] += float(plate["filamentGrams"])
+        color_group["estimatedSeconds"] += int(plate["estimatedSeconds"])
+        for item in plate.get("parts", []):
+            part_id = item.get("id")
+            part = manifest_by_id.get(part_id)
+            if part is None or part.get("mark") != mark or part.get("region") != region:
+                raise ValueError(f"Plate membership disagrees with C1 manifest: {part_id}")
+            if plate.get("filament") != part.get("filament"):
+                raise ValueError(f"Plate filament disagrees with C1 manifest: {part_id}")
+            plate_by_id[part_id].append(plate["id"])
+    if set(plate_by_id) != set(manifest_by_id) or any(len(values) != 1 for values in plate_by_id.values()):
+        raise ValueError("Each printable C1 part must appear on exactly one verified grouped plate")
+    if sum(group["partCount"] for group in grouped.values()) != len(printable):
+        raise ValueError("Grouped plate part counts do not add to the C1 printable count")
+    declared_counts = manifest.get("counts", {})
+    for mark in ("Common", "43", "46"):
+        actual = sum(group["partCount"] for (row_mark, _), group in grouped.items() if row_mark == mark)
+        if mark in declared_counts and int(declared_counts[mark]) != actual:
+            raise ValueError(f"Manifest count and grouped plate count disagree for {mark}")
+
+    slice_by_id = {}
+    slice_statuses = Counter()
+    for row in slicing.get("parts", []):
+        part_id = row.get("id")
+        if part_id not in manifest_by_id:
+            # A slice report may contain extras; these do not belong in wearable mass.
+            continue
+        if part_id in slice_by_id:
+            raise ValueError(f"Duplicate isolated slice record: {part_id}")
+        slice_statuses[row.get("status", "missing-status")] += 1
+        if row.get("status") != "estimated":
+            continue
+        if row.get("slice", {}).get("warnings"):
+            raise ValueError(f"Per-piece slice has warnings: {part_id}")
+        source_hash = row.get("stl_sha256")
+        manifest_hash = manifest_by_id[part_id].get("sha256")
+        if source_hash and manifest_hash and source_hash != manifest_hash:
+            raise ValueError(f"Slice source hash differs from manifest: {part_id}")
+        slice_by_id[part_id] = row
+
+    per_part = []
+    by_region_slices = defaultdict(lambda: {"partCount": 0, "filamentGrams": 0.0, "supportGrams": 0.0, "seconds": 0})
+    for part_id, row in slice_by_id.items():
+        part = manifest_by_id[part_id]
+        grams = float(row["slice"]["filament_g"])
+        support = float(row["slice"].get("support_filament_g_estimate", 0.0))
+        if grams < 0 or support < 0 or support > grams + 0.001:
+            raise ValueError(f"Invalid per-piece slice mass values: {part_id}")
+        seconds = int(row["slice"]["estimated_seconds"])
+        item = {"id": part_id, "name": part.get("name", ""), "mark": part["mark"],
+                "region": part["region"], "side": part.get("side", ""),
+                "filamentGrams": grams, "supportGramsEstimate": support, "seconds": seconds,
+                "plateIds": plate_by_id[part_id],
+                "sourceHashMatched": bool(source_hash and manifest_hash and source_hash == manifest_hash)}
+        per_part.append(item)
+        aggregate = by_region_slices[(part["mark"], part["region"])]
+        aggregate["partCount"] += 1
+        aggregate["filamentGrams"] += grams
+        aggregate["supportGrams"] += support
+        aggregate["seconds"] += seconds
+
+    return manifest, plates, slicing, printable, grouped, by_region_slices, by_filament, per_part, slice_statuses
 
 
-def write_csv(data, parts):
-    rows = []
+def build_data(input_dir: Path):
+    manifest, plates, slicing, printable, grouped, slice_regions, by_filament, per_part, slice_statuses = load_inputs(input_dir)
+    marks = ("Common", "43", "46")
+    grouped_by_mark = {}
+    for mark in marks:
+        rows = [group for (row_mark, _), group in grouped.items() if row_mark == mark]
+        grouped_by_mark[mark] = {
+            "partCount": sum(row["partCount"] for row in rows),
+            "plateCount": sum(row["plateCount"] for row in rows),
+            "filamentGrams": roundn(sum(row["filamentGrams"] for row in rows)),
+            "printHours": roundn(sum(row["estimatedSeconds"] for row in rows) / 3600, 2),
+        }
+    common_grams = grouped_by_mark["Common"]["filamentGrams"]
+    variants = {}
     for mark in ("43", "46"):
-        for row in data["variants"][mark]["regions"]:
-            rows.append({"revision": data["revision"], "scenario": f"Mark {mark}", "configuration": "all wearable print regions",
-                         "region": row["region"], "side": "both / centerline", "part_id": "", "part_name": "", "part_count": row["partCount"],
-                         "isolated_slice_estimate_g": row["isolatedSliceEstimateGrams"], "support_slice_estimate_g": row["supportFilamentGramsEstimate"], "support_adjusted_remaining_g": row["supportAdjustedRemainingPrintMassGrams"], "grouped_plate_mass_g": row["groupedPlateGrams"],
-                         "model_volume_mm3": row["modelVolumeMm3"], "solid_mass_at_profile_density_g": row["solidMaterialMassAtProfileDensityGrams"],
-                         "measured_printed_after_supports_g": "", "removed_supports_g": "", "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "",
-                         "primer_filler_g": "", "color_clear_finish_g": "", "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": ""})
-        for pose in ("closed", "open"):
-            t = data["variants"][mark]["dockedTorsoPrintOnly"]
-            stats = t[pose]
-            rows.append({"revision": data["revision"], "scenario": f"Mark {mark} docked torso", "configuration": f"rear panels {pose}",
-                         "region": "Chest + Entry + Back + Abdomen + Reactor (lamp excluded)", "side": "both / centerline", "part_id": "", "part_name": "", "part_count": t["partCount"],
-                         "isolated_slice_estimate_g": t["isolatedSliceEstimateGrams"], "support_slice_estimate_g": t["supportFilamentGramsEstimate"], "support_adjusted_remaining_g": t["supportAdjustedRemainingPrintMassGrams"], "grouped_plate_mass_g": "",
-                         "model_volume_mm3": t["modelVolumeMm3"], "solid_mass_at_profile_density_g": t["solidMaterialMassAtProfileDensityGrams"],
-                         "measured_printed_after_supports_g": "", "removed_supports_g": "", "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "",
-                         "primer_filler_g": "", "color_clear_finish_g": "", "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "",
-                         "notes": f"model centroid X {stats['estimatedMeshCentroidMm']['xMm']} mm; Y {stats['estimatedMeshCentroidMm']['heightMm']} mm; Z {stats['estimatedMeshCentroidMm']['frontMm']} mm; printed-only"})
-        for side, mass_key in (("manifest left / +X", "manifestLeftSideGrams"), ("manifest right / -X", "manifestRightSideGrams")):
-            bal = data["variants"][mark]["dockedTorsoPrintOnly"]["closed"]["printedOnlySideBalance"]
-            rows.append({"revision": data["revision"], "scenario": f"Mark {mark} docked torso side check", "configuration": "rear panels closed",
-                         "region": "torso printed subset", "side": side, "part_id": "", "part_name": "", "part_count": "", "isolated_slice_estimate_g": "", "support_slice_estimate_g": "", "support_adjusted_remaining_g": bal[mass_key],
-                         "grouped_plate_mass_g": "", "model_volume_mm3": "", "solid_mass_at_profile_density_g": "", "measured_printed_after_supports_g": "", "removed_supports_g": "",
-                         "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "", "primer_filler_g": "", "color_clear_finish_g": "",
-                         "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": "Confirm model left/right orientation against wearer before hanging weights."})
+        variants[mark] = {
+            "partCount": grouped_by_mark["Common"]["partCount"] + grouped_by_mark[mark]["partCount"],
+            "plateCount": grouped_by_mark["Common"]["plateCount"] + grouped_by_mark[mark]["plateCount"],
+            "groupedFilamentGrams": roundn(common_grams + grouped_by_mark[mark]["filamentGrams"]),
+            "groupedPrintHours": roundn(grouped_by_mark["Common"]["printHours"] + grouped_by_mark[mark]["printHours"], 2),
+            "commonBaseGrams": common_grams,
+            "removableOuterKitGrams": grouped_by_mark[mark]["filamentGrams"],
+            "commonBaseParts": grouped_by_mark["Common"]["partCount"],
+            "removableOuterKitParts": grouped_by_mark[mark]["partCount"],
+        }
+    material_by_color = {}
+    for filament in sorted({filament for _, filament in by_filament}):
+        base = by_filament.get(("Common", filament), {})
+        material_by_color[filament] = {
+            "commonBaseGrams": roundn(base.get("filamentGrams", 0.0)),
+            "mark43OuterKitGrams": roundn(by_filament.get(("43", filament), {}).get("filamentGrams", 0.0)),
+            "mark46OuterKitGrams": roundn(by_filament.get(("46", filament), {}).get("filamentGrams", 0.0)),
+            "mark43CompleteGrams": roundn(base.get("filamentGrams", 0.0) + by_filament.get(("43", filament), {}).get("filamentGrams", 0.0)),
+            "mark46CompleteGrams": roundn(base.get("filamentGrams", 0.0) + by_filament.get(("46", filament), {}).get("filamentGrams", 0.0)),
+        }
+    for mark in marks:
+        color_sum = roundn(sum(value["filamentGrams"] for (row_mark, _), value in by_filament.items() if row_mark == mark))
+        if abs(color_sum - grouped_by_mark[mark]["filamentGrams"]) > 0.01:
+            raise ValueError(f"By-color and by-mark grouped mass totals disagree for {mark}")
+    for mark, variant in variants.items():
+        color_sum = roundn(sum(value[f"mark{mark}CompleteGrams"] for value in material_by_color.values()))
+        if abs(color_sum - variant["groupedFilamentGrams"]) > 0.01:
+            raise ValueError(f"By-color and complete Mark {mark} mass totals disagree")
+
+    # Follow cad/suit/entry.py open_torso() for stationary shell selection,
+    # then add both G49 grips separately as pickup load (not static torso).
+    open_torso_parts = [part for part in printable
+                        if part.get("region") in ENTRY_SHELL_REGIONS
+                        and part.get("id") not in ENTRY_WORN_IDS
+                        and part.get("mount") != "carry"]
+    for part in open_torso_parts:
+        if part.get("volume") is None or float(part["volume"]) < 0:
+            raise ValueError(f"Open-torso part has no valid CAD volume: {part.get('id')}")
+    g49_pair = g49_reference(manifest["parts"])
+    g49_volume = sum(row["volumeMm3"] for row in g49_pair)
+    g49_grams = solid_reference_grams(g49_volume)
+    entry_region_groups = defaultdict(lambda: {"partCount": 0, "volumeMm3": 0.0})
+    for part in open_torso_parts:
+        group = entry_region_groups[(part["mark"], part["region"])]
+        group["partCount"] += 1
+        group["volumeMm3"] += float(part["volume"])
+    entry_by_mark = {}
+    for mark in marks:
+        mark_parts = [part for part in open_torso_parts if part["mark"] == mark]
+        volume = sum(float(part["volume"]) for part in mark_parts)
+        entry_by_mark[mark] = {"partCount": len(mark_parts), "openTorsoVolumeMm3": roundn(volume, 3),
+                               "openTorsoSolidReferenceGrams": roundn(solid_reference_grams(volume), 3)}
+    entry_variants = {}
+    for mark in ("43", "46"):
+        torso_parts = [part for part in open_torso_parts if part["mark"] in ("Common", mark)]
+        torso_volume = sum(float(part["volume"]) for part in torso_parts)
+        entry_variants[mark] = {
+            "openTorsoPartCount": len(torso_parts),
+            "openTorsoVolumeMm3": roundn(torso_volume, 3),
+            "openTorsoSolidReferenceGrams": roundn(solid_reference_grams(torso_volume), 3),
+            "g49GripCount": 2,
+            "g49GripPairVolumeMm3": roundn(g49_volume, 3),
+            "g49GripPairSolidReferenceGrams": roundn(g49_grams, 3),
+            "pickupSolidReferenceVolumeMm3": roundn(torso_volume + g49_volume, 3),
+            "pickupSolidReferenceGrams": roundn(solid_reference_grams(torso_volume + g49_volume), 3),
+        }
+    entry_region_rows = [{"mark": mark, "region": region, "partCount": value["partCount"],
+                          "volumeMm3": roundn(value["volumeMm3"], 3),
+                          "solidReferenceGrams": roundn(solid_reference_grams(value["volumeMm3"]), 3)}
+                         for (mark, region), value in sorted(entry_region_groups.items(), key=lambda row: (marks.index(row[0][0]), row[0][1]))]
+    entry_region_rows.append({"mark": "Common", "region": "Entry · G49 pickup pair", "partCount": 2,
+                              "volumeMm3": roundn(g49_volume, 3), "solidReferenceGrams": roundn(g49_grams, 3),
+                              "source": g49_pair[0]["source"]})
+
+    regions = []
+    for (mark, region), plate in sorted(grouped.items(), key=lambda x: (marks.index(x[0][0]), x[0][1])):
+        sliced = slice_regions.get((mark, region), {"partCount": 0, "filamentGrams": 0.0, "supportGrams": 0.0, "seconds": 0})
+        regions.append({
+            "mark": mark, "region": region, "partCount": plate["partCount"], "plateCount": plate["plateCount"],
+            "groupedFilamentGrams": roundn(plate["filamentGrams"]),
+            "groupedPrintHours": roundn(plate["estimatedSeconds"] / 3600, 2),
+            "isolatedSlicePartCount": sliced["partCount"],
+            "isolatedSliceFilamentGrams": roundn(sliced["filamentGrams"]),
+            "isolatedSupportEstimateGrams": roundn(sliced["supportGrams"]),
+        })
+
+    wearable_ids = {part["id"] for part in printable}
+    slice_ids = {part["id"] for part in per_part}
+    extras = plates.get("extras", [])
+    extra_grams = sum(float(row.get("filamentGrams", 0)) for row in extras)
+    full_grouped = roundn(sum(row["filamentGrams"] for row in grouped.values()))
+    data = {
+        "schemaVersion": 2,
+        "revision": manifest.get("revision"),
+        "units": {"mass": "g", "length": "mm", "volume": "mm3", "time": "hours"},
+        "sources": {"manifest": "manifest.json", "groupedPlates": "plates.json", "isolatedSlices": "slicing.json"},
+        "sourceSummary": {
+            "catalogParts": len(manifest["parts"]), "printableParts": len(printable),
+            "groupedPlateCount": sum(row["plateCount"] for row in grouped.values()),
+            "groupedWearablePartCount": len(wearable_ids), "groupedWearableFilamentGrams": full_grouped,
+            "nonWearableExtraFilamentGrams": roundn(extra_grams),
+            "isolatedSliceRecords": len(per_part), "isolatedSliceCoverage": f"{len(slice_ids)}/{len(wearable_ids)}",
+            "isolatedSliceMissingPartCount": len(wearable_ids - slice_ids),
+            "isolatedSliceStatusCounts": dict(slice_statuses),
+            "isolatedSliceMatchingSourceHashCount": sum(bool(row["sourceHashMatched"]) for row in per_part),
+            "isolatedSliceMissingSourceHashCount": sum(not row["sourceHashMatched"] for row in per_part),
+            "isolatedSliceFilamentGramsForCoveredParts": roundn(sum(row["filamentGrams"] for row in per_part)),
+            "isolatedSupportEstimateGramsForCoveredParts": roundn(sum(row["supportGramsEstimate"] for row in per_part)),
+            "platesRevision": plates.get("manifestRevision"),
+            "slicingRevision": slicing.get("manifestRevision") or slicing.get("manifest_revision"),
+        },
+        "groupedByManifestMark": grouped_by_mark,
+        "groupedByFilament": material_by_color,
+        "standFreeEntryProjection": {
+            "definition": "Matches cad/suit/entry.py open_torso(): Chest, Reactor, Entry, Back; excludes listed WORN IDs and mount=carry, then adds both G49 carry grips as a separate pickup contribution. Flexible abdominal/lumbar band is donned after pickup and is not included in this lift projection.",
+            "regions": list(ENTRY_SHELL_REGIONS), "excludedWornIds": list(ENTRY_WORN_IDS),
+            "densityReference": {"gramsPerCm3": PETG_DENSITY_G_CM3,
+                                 "source": "PrusaSlicer Generic PETG [filament:Generic PETG], filament_density=1.27 in PrusaResearch.ini."},
+            "massKind": "Full CAD solid volume × reference PETG density; a 100% solid geometric reference, separate from sliced consumption, not a printed-mass, carried-mass, strength, or load-rating claim.",
+            "markTotals": entry_by_mark, "regionsByMark": entry_region_rows,
+            "g49Source": g49_pair[0]["source"], "g49Pair": g49_pair,
+            "wearablePickupVariants": entry_variants,
+            "g49InCurrentManifest": all(part_id in {part.get("id") for part in manifest["parts"]} for part_id in G49_IDS),
+        },
+        "variants": variants,
+        "regions": regions,
+        "perPartIsolatedSlices": per_part,
+        "carryEstimate": {
+            "nominalPrintedMaterialRangeGramsAcrossAlternativeSuitVariants": [
+                min(row["groupedFilamentGrams"] for row in variants.values()),
+                max(row["groupedFilamentGrams"] for row in variants.values())],
+            "rangeMeaning": "Range across Mark 43 and Mark 46 alternatives, not an uncertainty interval. These are grouped PETG material load estimates and include support/brim as reported by PrusaSlicer.",
+            "estimatedWornMassGrams": None,
+            "actualAssembledMassGrams": None,
+            "softGoodsMassGrams": None,
+            "lightingWiringPowerMassGrams": None,
+            "hardPurchasedHardwareMassGrams": None,
+            "finishMassGrams": None,
+            "unknownsNote": "No unverified clip, battery, anchor, fastener, textile, lighting, or joining mass is assumed. Weigh selected components and completed printed parts before claiming a worn-mass range.",
+        },
+        "massInterpretation": {
+            "groupedPlateEstimate": "Current verified grouped PrusaSlicer project sums. Counts each wearable printable exactly once and includes support and brim filament as reported by the plate G-code. It is a material plan, not retained or worn mass.",
+            "isolatedPerPartEstimate": "Partial per-piece slicer jobs, reported only for current matching hashes. These are not additive to the grouped plate total; do not extrapolate to missing pieces.",
+            "physicalCarry": "Unknown until the assembled and selected removable kits are weighed. Support/brim cleanup, optional finish, textile and hardware change the scale reading.",
+            "extras": "Grouped fit and finish extras are excluded from both wearable variant totals.",
+            "noDock": "No dock, stand, anchor, or ballast is modeled or included.",
+        },
+    }
+    return data
+
+
+def write_csv(data: dict, path: Path):
+    columns = ("revision", "scope", "mark", "region", "part_count", "plate_count",
+               "grouped_filament_estimate_g", "grouped_print_hours", "isolated_slice_part_count",
+               "isolated_slice_filament_g", "isolated_support_estimate_g", "cad_volume_mm3",
+               "solid_reference_g", "notes")
+    rows = []
+    for mark in ("Common", "43", "46"):
+        item = data["groupedByManifestMark"][mark]
+        rows.append({"revision": data["revision"], "scope": "manifest mark group", "mark": mark,
+                     "part_count": item["partCount"], "plate_count": item["plateCount"],
+                     "grouped_filament_estimate_g": item["filamentGrams"], "grouped_print_hours": item["printHours"],
+                     "notes": "Grouped print material estimate; includes supports/brim."})
+    for mark, item in data["variants"].items():
+        rows.append({"revision": data["revision"], "scope": "wearable alternative: common base + removable outer kit", "mark": mark,
+                     "part_count": item["partCount"], "plate_count": item["plateCount"],
+                     "grouped_filament_estimate_g": item["groupedFilamentGrams"], "grouped_print_hours": item["groupedPrintHours"],
+                     "notes": f"Common base {item['commonBaseGrams']} g + Mark {mark} outer kit {item['removableOuterKitGrams']} g; alternative, do not combine 43 and 46."})
+    for filament, item in data["groupedByFilament"].items():
+        rows.append({"revision": data["revision"], "scope": "grouped filament color cost basis", "region": filament,
+                     "grouped_filament_estimate_g": item["commonBaseGrams"],
+                     "notes": f"Common base; Mark 43 outer {item['mark43OuterKitGrams']} g; Mark 46 outer {item['mark46OuterKitGrams']} g. Apply actual color-specific price per kg separately."})
+    for item in data["regions"]:
+        rows.append({"revision": data["revision"], "scope": "mark and region", "mark": item["mark"], "region": item["region"],
+                     "part_count": item["partCount"], "plate_count": item["plateCount"],
+                     "grouped_filament_estimate_g": item["groupedFilamentGrams"], "grouped_print_hours": item["groupedPrintHours"],
+                     "isolated_slice_part_count": item["isolatedSlicePartCount"],
+                     "isolated_slice_filament_g": item["isolatedSliceFilamentGrams"],
+                     "isolated_support_estimate_g": item["isolatedSupportEstimateGrams"],
+                     "notes": "Isolated slice rows are partial and not additive to grouped plates."})
+    projection = data["standFreeEntryProjection"]
+    for item in projection["regionsByMark"]:
+        rows.append({"revision": data["revision"], "scope": "stand-free entry 100% solid reference",
+                     "mark": item["mark"], "region": item["region"], "part_count": item["partCount"],
+                     "cad_volume_mm3": item["volumeMm3"], "solid_reference_g": item["solidReferenceGrams"],
+                     "notes": item.get("source", "CAD volume × PETG reference density; separate from slicing.")})
+    for mark, item in projection["wearablePickupVariants"].items():
+        rows.append({"revision": data["revision"], "scope": "stand-free entry pickup variant",
+                     "mark": mark, "region": "open torso + two G49 grips",
+                     "part_count": item["openTorsoPartCount"] + item["g49GripCount"],
+                     "cad_volume_mm3": item["pickupSolidReferenceVolumeMm3"],
+                     "solid_reference_g": item["pickupSolidReferenceGrams"],
+                     "notes": "100% solid geometric reference only; no printed mass, strength, or load rating."})
     rows.extend([
-        {"revision": data["revision"], "scenario": "Shared fit/finish extras", "configuration": "generic non-wearable test prints", "region": "Extras", "side": "", "part_id": "", "part_name": "", "part_count": sum(int(x.get("verifiedPartCount", 0)) for x in read_json(PRIVATE / "plates.json").get("extras", [])), "isolated_slice_estimate_g": "", "support_slice_estimate_g": "", "support_adjusted_remaining_g": "", "grouped_plate_mass_g": roundn(sum(x["filamentGrams"] for x in read_json(PRIVATE / "plates.json").get("extras", []))), "model_volume_mm3": "", "solid_mass_at_profile_density_g": "", "measured_printed_after_supports_g": "", "removed_supports_g": "", "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "", "primer_filler_g": "", "color_clear_finish_g": "", "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": "Not included in either wearable suit."},
-        {"revision": data["revision"], "scenario": "Custom weighed assembly", "configuration": "", "region": "", "side": "", "part_id": "", "part_name": "", "part_count": "", "isolated_slice_estimate_g": "", "support_slice_estimate_g": "", "support_adjusted_remaining_g": "", "grouped_plate_mass_g": "", "model_volume_mm3": "", "solid_mass_at_profile_density_g": "", "measured_printed_after_supports_g": "", "removed_supports_g": "", "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "", "primer_filler_g": "", "color_clear_finish_g": "", "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": "Log actual scale measurements only; use one row per configuration."},
-        {"revision": data["revision"], "scenario": "Dock trial", "configuration": "empty stand", "region": "dock/stand", "side": "left/right support", "part_id": "", "part_name": "", "part_count": "", "isolated_slice_estimate_g": "", "support_slice_estimate_g": "", "support_adjusted_remaining_g": "", "grouped_plate_mass_g": "", "model_volume_mm3": "", "solid_mass_at_profile_density_g": "", "measured_printed_after_supports_g": "", "removed_supports_g": "", "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "", "primer_filler_g": "", "color_clear_finish_g": "", "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": "Record stand mass, ballast, support readings, placement and observed motion."},
+        {"revision": data["revision"], "scope": "physical scale record", "region": "printed shell after support/brim cleanup", "notes": "Blank until selected physical parts are weighed."},
+        {"revision": data["revision"], "scope": "physical scale record", "region": "soft goods and textiles", "notes": "Blank until actual selected items are weighed."},
+        {"revision": data["revision"], "scope": "physical scale record", "region": "lighting, wiring and power", "notes": "Blank until actual selected items are weighed."},
+        {"revision": data["revision"], "scope": "physical scale record", "region": "hard purchased hardware and joining", "notes": "Blank; no hardware mass is assumed."},
+        {"revision": data["revision"], "scope": "physical scale record", "region": "optional finish", "notes": "Blank until finish coupon and actual scale readings."},
     ])
-    for part in parts:
-        rows.append({"revision": data["revision"], "scenario": f"Mark {part['mark']}", "configuration": "isolated per-piece slice estimate",
-                     "region": part["region"], "side": part["side"], "part_id": part["id"], "part_name": part["name"], "part_count": 1,
-                     "isolated_slice_estimate_g": roundn(part["sliceGrams"]), "support_slice_estimate_g": roundn(part["supportFilamentGramsEstimate"]), "support_adjusted_remaining_g": roundn(part["remainingGrams"]), "grouped_plate_mass_g": "", "model_volume_mm3": roundn(part["modelVolumeMm3"]),
-                     "solid_mass_at_profile_density_g": roundn(part["solidMaterialMassGrams"]), "measured_printed_after_supports_g": "", "removed_supports_g": "",
-                     "hardware_joining_g": "", "electronics_wiring_g": "", "undersuit_softgoods_g": "", "primer_filler_g": "", "color_clear_finish_g": "",
-                     "temporary_lamp_g": "", "ballast_g": "", "actual_combined_g": "", "notes": f"Centroid source: {part['centerSource']}; grouped plate(s): {';'.join(part['groupedPlateIds'])}."})
-    fields = list(rows[0].keys())
-    with CSV.open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader(); writer.writerows(rows)
-    return rows
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
 
 
-def table(book, x, y, widths, headers, rows, row_h=6.3, font=8, aligns=None, header_fill=INK):
-    total = sum(widths)
-    book.rect(x, y, total, row_h, header_fill)
-    cx = x
-    for i, h in enumerate(headers):
-        book.txt(cx + (widths[i]/2 if aligns and aligns[i] == "center" else 2), y+4.4, h, font, BOLD, WHITE,
-                 "center" if aligns and aligns[i] == "center" else "left", maxw=widths[i]-3)
-        cx += widths[i]
-    for ri, row in enumerate(rows):
-        cy = y + row_h * (ri+1)
-        book.rect(x, cy, total, row_h, MIST if ri % 2 == 0 else WHITE)
-        cx = x
-        for i, val in enumerate(row):
-            align = aligns[i] if aligns else "left"
-            book.txt(cx + (widths[i]-1.4 if align == "right" else widths[i]/2 if align == "center" else 2), cy+4.35,
-                     val, font, BOOK, INK, "right" if align == "right" else "center" if align == "center" else "left", maxw=widths[i]-2.5)
-            cx += widths[i]
-    return y + row_h*(len(rows)+1)
+def make_styles():
+    base = getSampleStyleSheet()
+    return {
+        "title": ParagraphStyle("load-title", parent=base["Title"], fontName="Helvetica-Bold", fontSize=21,
+                                leading=24, textColor=colors.HexColor("#142536"), spaceAfter=4),
+        "subtitle": ParagraphStyle("load-subtitle", parent=base["Normal"], fontSize=9, leading=12,
+                                   textColor=colors.HexColor("#3f5668"), spaceAfter=6),
+        "body": ParagraphStyle("load-body", parent=base["BodyText"], fontSize=8.4, leading=11,
+                               textColor=colors.HexColor("#1d2b36"), spaceAfter=5),
+        "small": ParagraphStyle("load-small", parent=base["BodyText"], fontSize=7.2, leading=9.1,
+                                textColor=colors.HexColor("#253542"), spaceAfter=3),
+        "h": ParagraphStyle("load-h", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=11.5,
+                            leading=14, textColor=colors.HexColor("#142536"), spaceBefore=6, spaceAfter=5),
+        "header": ParagraphStyle("load-header", parent=base["BodyText"], fontName="Helvetica-Bold", fontSize=7,
+                                 leading=8.5, textColor=colors.white),
+        "cell": ParagraphStyle("load-cell", parent=base["BodyText"], fontSize=7, leading=8.5,
+                               textColor=colors.HexColor("#1d2b36")),
+        "center": ParagraphStyle("load-center", parent=base["BodyText"], fontSize=7, leading=8.5,
+                                 alignment=TA_CENTER, textColor=colors.HexColor("#1d2b36")),
+    }
 
 
-def fmt_g(x):
-    return f"{x:,.1f}"
+S = make_styles()
 
 
-def draw_pdf(data):
-    b = Book(PDF, "Private suit mass and balance worksheet", "Workshop / weighing")
-    b.start("01 / Overview", "Mass before ballast", f"Private {data['revision']} model worksheet · designed for scale readings during assembly and dock trials")
-    b.note(48, "Keep three mass types apart", "Grouped plate totals are the batch's PrusaSlicer estimate. Per-piece rows are isolated print estimates. Solid-material values assume a completely filled PETG mesh. None is an assembled or dock-tested scale reading.", 27)
-    b.txt(14, 86, "Wearable print-only comparison", 14, BOLD, INK)
-    variants=[]
-    for mark in ("43","46"):
-        x=data["variants"][mark]["completeVariantPrintOnly"]
-        variants.append([f"Mark {mark}",fmt_g(x["isolatedSliceEstimateGrams"]),fmt_g(x["supportFilamentGramsEstimate"]),fmt_g(x["supportAdjustedRemainingPrintMassGrams"]),fmt_g(x["groupedPlateGrams"]),fmt_g(x["solidMaterialMassAtProfileDensityGrams"])])
-    table(b,14,92,[25,30,29,30,31,31],["Set","Order g","Support g","Remainder g","Grouped g","Solid g"],variants,7.5,8.0,["left","right","right","right","right","right"])
-    b.para(14,126,f"Order mass is each isolated PrusaSlicer job. Remainder mass subtracts that job's estimated support filament, but keeps brim and any other non-support plastic. The {data['plateSource']['isolatedSupportFilamentEstimateGrams']:,.1f} g support estimate is not a measured removal amount. This remainder can overstate polymer retained on some pieces. Grouped packed-plate mass remains separate.",178,9.1,4.7,SOFT)
-    b.txt(14, 157, "Start with the printed shell", 14, BOLD, INK)
-    steps=[("01", "Print subset", "Use the region and mark totals for a first mass plan."),
-           ("02", "Weigh real parts", "Capture actual as-printed mass after support removal, then log hardware and joining separately."),
-           ("03", "Add systems", "Weigh lighting, wiring, power, textiles, base layers, primer and every cured finish separately."),
-           ("04", "Test the dock", "Measure stand and ballast independently. Record each support reading and observed movement.")]
-    for i,(n,t,desc) in enumerate(steps):
-        y=165+i*18
-        b.rect(14,y,10,10,RED)
-        b.txt(19,y+6.7,n,8.3,BOLD,WHITE,"center")
-        b.txt(28,y+4.5,t,10.5,BOLD,INK)
-        b.txt(61,y+4.5,desc,9.2,BOOK,SOFT,maxw=130)
-    b.note(229,"Scope",f"Revision {data['revision']} · {data['plateSource']['plateCount']} verified grouped wearable plates · {data['plateSource']['warningCount']} warnings · per-piece source has {len(data['perPart'])} slice records. No physical weight or load test is represented.",27)
+def P(text: str, style="body"):
+    return Paragraph(text, S[style])
 
-    b.start("02 / Regions", "Section mass and model volume", "Common base is repeated in both variant totals; overlay rows remain Mark-specific.")
-    rows=[]
-    commonregions={r["region"]:r for r in data["variants"]["43"]["regions"]}
-    regnames=list(dict.fromkeys([r["region"] for r in data["variants"]["43"]["regions"]]+[r["region"] for r in data["variants"]["46"]["regions"]]))
-    d43={r["region"]:r for r in data["variants"]["43"]["regions"]}; d46={r["region"]:r for r in data["variants"]["46"]["regions"]}
-    for region in regnames:
-        a=d43.get(region); c=d46.get(region)
-        av=a["isolatedSliceEstimateGrams"] if a else 0; cv=c["isolatedSliceEstimateGrams"] if c else 0
-        ar=a["supportAdjustedRemainingPrintMassGrams"] if a else 0; cr=c["supportAdjustedRemainingPrintMassGrams"] if c else 0
-        ag=a["groupedPlateGrams"] if a else 0; cg=c["groupedPlateGrams"] if c else 0
-        avol=a["modelVolumeMm3"] if a else 0; cvol=c["modelVolumeMm3"] if c else 0
-        rows.append([region,fmt_g(av),fmt_g(ar),fmt_g(cv),fmt_g(cr),fmt_g(ag),fmt_g(cg),f"{avol/1000:,.0f}",f"{cvol/1000:,.0f}"])
-    table(b,10,51,[22,21,21,21,21,21,21,21,21],["Region","43 order","43 rem","46 order","46 rem","43 group","46 group","43 cm3","46 cm3"],rows,6.2,7.2,["left","right","right","right","right","right","right","right","right"])
-    b.para(14,223,"Region columns include common printed pieces plus the matching variant overlay. For the two face variants, geometry is intended to be a shared base with alternate panels; compare per-mark values as separate configurations, not as additive inventory.",178,8.8,4.4,SOFT)
 
-    b.start("03 / Torso", "Docked torso: open and closed", "Chest + Entry + Back + Abdomen + Reactor · excludes listed lamp/reactor insert items")
-    torsorows=[]
-    shift_by_mark={}
-    for mark in ("43","46"):
-        t=data["variants"][mark]["dockedTorsoPrintOnly"]
-        shift_by_mark[mark]=t["open"]["estimatedMeshCentroidMm"]["frontMm"]-t["closed"]["estimatedMeshCentroidMm"]["frontMm"]
-        for pose in ("closed","open"):
-            x=t[pose]
-            torsorows.append([mark,pose.title(),fmt_g(t["isolatedSliceEstimateGrams"]),fmt_g(t["supportAdjustedRemainingPrintMassGrams"]),f"{x['estimatedMeshCentroidMm']['xMm']:.1f}",f"{x['estimatedMeshCentroidMm']['heightMm']:.1f}",f"{x['estimatedMeshCentroidMm']['frontMm']:.1f}",f"{shift_by_mark[mark]:+.1f}",fmt_g(x["printedOnlySideBalance"]["manifestLeftSideGrams"]),fmt_g(x["printedOnlySideBalance"]["manifestRightSideGrams"])])
-    table(b,10,55,[13,16,21,23,18,18,18,20,22,22],["Mk","Rear","Order g","Remain g","CG X","CG Y","CG Z","Delta Z","+X g","-X g"],torsorows,8,7.2,["left","left","right","right","right","right","right","right","right","right"])
-    b.txt(13,108,"Whole suit print remainder / left-right check",11,BOLD,INK)
-    whole_rows=[]
-    for mk in ("43","46"):
-        bal=data["variants"][mk]["completeVariantPrintOnly"]["printedOnlySideBalance"]
-        whole_rows.append([f"Mark {mk}",fmt_g(bal["manifestLeftSideGrams"]),fmt_g(bal["manifestRightSideGrams"]),fmt_g(bal["centerlineGrams"]),f"{bal['leftMinusRightGrams']:+.1f}",f"{bal['leftRightAbsoluteDifferencePctOfPair']:.2f}%"])
-    table(b,13,113,[30,28,28,28,35,40],["Set","+X left g","-X right g","Center g","Left - right","Diff / pair"],whole_rows,7,7.3,["left","right","right","right","right","right"])
-    b.para(13,141,"Remainder = isolated job mass minus its estimated supports; it keeps brim and may still overstate polymer retained. Centers and side masses use that remainder as weight at fitted mesh centroids. The open pose moves rear wings through the fitted 94° transform; mass remains constant while the centroid shifts. +X is wearer left (on the viewer's right from a front view); +Y is height; +Z is forward. Confirm on the actual wearer.",178,8.6,4.3,INK)
-    b.note(175,"Excluded from the dock torso",", ".join(sorted(DOCK_EXCLUDED_IDS))+". These are lamp, reactor tray/guard/window and associated stock fasteners when present. The fabric-mounted lamp assembly is a separate unknown; weigh and enter it at its real location.",29)
-    b.txt(14,211,"Printed-only whole-suit centers are not wearing-balance predictions",12,BOLD,RED)
-    b.para(14,220,"Helmet, arms, legs, shoes, clothing, electronics, fasteners, harness and coating are absent from these centroid numbers. Balance the actual staged load with the specified undersuit and hardware installed, and compare left/right support readings with a helper.",178,9.2,4.7,INK)
+def grouped_table(rows, widths, headers):
+    data = [[P(header, "header") for header in headers]]
+    data.extend([[P(str(value), "center" if index else "cell") for index, value in enumerate(row)] for row in rows])
+    table = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f6f8")]),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return table
 
-    b.start("04 / Scale log", "Torso assembly weighing worksheet", "Write scale readings in grams. Record tare and the exact fitted configuration on each row.")
-    b.txt(14,50,"Variant and torso sections",12,BOLD,INK)
-    headers=["Assembly / section","Print","Support","Join","Elect.","Layers","Primer","Coat","Lamp","Ballast","Total"]
-    widths=[38,15,14,15,16,15,13,13,12,13,14]
-    rowlist=[]
-    for mk in ("43","46"):
-        rowlist.append([f"Mk {mk} torso total","","","","","","",""])
-        for region in ["Chest","Entry","Back","Abdomen","Reactor"]:
-            if region in {r["region"] for r in data["variants"][mk]["regions"]}:
-                rowlist.append([f"Mk {mk} {region}","","","","","","",""])
-    table(b,12,56,widths,headers,rowlist,9.5,7.3,["left"]+["center"]*10)
-    b.para(13,186,"Print = part after support removal; Removed = support/brim mass saved separately; Joining = rails, hinges, screws and buckles; Electronics = battery, PCBs, wire and switchgear; Layers = undersuit, textiles, foam and straps; Primer = filler and primer; Coat = color and clear. Lamp and ballast stay separate. Do not count an item in two rows.",178,8.5,4.2,SOFT)
-    b.txt(13,232,"Scale tare / resolution: ____________________     Date: ______________     Configuration note: ______________________________",8.4,BOLD,INK,maxw=181)
 
-    b.start("05 / Dock trial", "Dock and ballast log", "Unweighed physical stand and costume items must be entered before interpreting a trial.")
-    b.note(49,"Trial sequence", "Weigh the empty dock. Then weigh the actual base layers and torso with joining hardware, electronics and finishes installed. Add ballast only as a separately weighed, securely retained trial item. Log its location and repeat support readings in closed and open rear-panel positions.",29)
-    rows=[]
-    for i in range(1,7):
-        rows.append([str(i),"Mk __ torso __","","","","","","","","",""," "])
-    table(b,12,89,[11,23,14,14,14,14,14,14,14,14,13,30],["#","Load state","Dock g","Torso g","Lamp g","Ballast g","+X g","-X g","Front g","Rear g","Open?","Observed movement"],rows,14,7.3,["center","left"]+ ["right"]*8+["center","left"])
-    b.para(13,194,"Use consistent support points for each reading. Record ballast mass and placement; do not infer allowable loads from the printed-only model or a successful static display.",179,9.2,4.5,INK)
-    b.line(13,219,198,219,.25,RULE)
-    b.txt(13,229,"Notes / movement / cable or textile interference:",9.2,BOLD,INK)
-    for y in (238,246,254): b.line(13,y,198,y,.25,RULE)
+def draw_pdf(data: dict, output: Path):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    doc = BaseDocTemplate(str(output), pagesize=letter, leftMargin=28, rightMargin=28,
+                          topMargin=26, bottomMargin=36,
+                          title=f"C1 load and carry worksheet {data['revision']}", author="Iron Man Suit workshop")
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="main",
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 
-    b.start("06 / Method", "What these numbers can say", "Planning values are model-derived; the physical mass register is the useful result.")
-    notes=[
-        ("Batch print mass", f"Exact at grouped-plate level for this {data['revision']} slice snapshot. It includes model, supports and brim as reported in the plates file. Generic calibration/finish extras are not assigned to suit regions."),
-        ("Per-piece print mass", "PrusaSlicer isolated jobs provide an order-mass region and per-part comparison. The support estimate is separate; remaining mass subtracts it but retains brim and other plastic. These jobs differ from packed plates, so never add them to grouped totals."),
-        ("Solid geometry", "Manifest mesh volume multiplied by 1.27 g/cm3, matching the installed Generic PETG profile. A fully solid part is not how the suit prints; this is a volume/density reference only."),
-        ("Centroid and balance", "Primary centroids and left/right splits are weighted by isolated order mass minus estimated support at fitted GLB mesh centroids. This can overstate retained polymer. Open-door centroids use the manifest pose transform; hardware and all unmodeled mass are omitted."),
-        ("Physical trial", "Measure the actual dry assembly, joining hardware, electronics, textile, coating and ballast. Keep empty dock and installed load as separate readings; include scale location, tare, resolution and configuration."),
-        ("Limits", "No structural load rating, fit result, wearer balance or physical dock test is implied. This is a measuring aid. Keep tests controlled and review any hardware, textile and stand assumptions against the real parts."),
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#b7c4ce")); canvas.line(28, 28, 584, 28)
+        canvas.setFont("Helvetica", 7); canvas.setFillColor(colors.HexColor("#536878"))
+        canvas.drawString(30, 16, f"C1 load/carry planning - print estimates are not carried-mass readings - {data['revision']}")
+        canvas.drawRightString(582, 16, str(document.page))
+        canvas.restoreState()
+
+    doc.addPageTemplates([PageTemplate(id="load", frames=frame, onPage=footer)])
+    story = [P(f"{data['revision']} printed load + carry sheet", "title"),
+             P(f"Manifest {data['revision']} · units: grams, millimeters, hours · no dock or anchor scenario", "subtitle"),
+             P("Common printed base is shared by either suit. Mark 43 and Mark 46 outer kits are alternatives. The table sums current verified grouped PETG plate estimates; supports and brim are included as the slicer reports them. The value is a material-order estimate, not the cleaned shell's carried weight.", "body")]
+    variant_rows = []
+    for mark in ("43", "46"):
+        item = data["variants"][mark]
+        variant_rows.append([f"Common base + Mark {mark}", item["partCount"], item["plateCount"],
+                             f"{item['commonBaseGrams']:,.1f} g", f"{item['removableOuterKitGrams']:,.1f} g",
+                             f"{item['groupedFilamentGrams']:,.1f} g", f"{item['groupedPrintHours']:,.2f} h"])
+    story.append(grouped_table(variant_rows, [138, 45, 45, 70, 79, 81, 70],
+                               ["Wearable alternative", "Parts", "Plates", "Common base", "Outer kit", "Grouped PETG", "Print h"]))
+    grouped = data["groupedByManifestMark"]
+    story.extend([Spacer(1, 8), P("Removable printed kit split", "h")])
+    kit_rows = [[mark, row["partCount"], row["plateCount"], f"{row['filamentGrams']:,.1f} g", f"{row['printHours']:,.2f} h"]
+                 for mark, row in grouped.items()]
+    story.append(grouped_table(kit_rows, [150, 75, 75, 105, 110], ["Manifest group", "Parts", "Plates", "PETG estimate", "Grouped print h"]))
+    story.extend([Spacer(1, 7), P("Color-specific filament cost basis", "h")])
+    color_rows = [[filament, f"{item['commonBaseGrams']:,.1f} g", f"{item['mark43OuterKitGrams']:,.1f} g",
+                   f"{item['mark46OuterKitGrams']:,.1f} g", f"{item['mark43CompleteGrams']:,.1f} g",
+                   f"{item['mark46CompleteGrams']:,.1f} g"]
+                  for filament, item in data["groupedByFilament"].items()]
+    story.append(grouped_table(color_rows, [86, 84, 84, 84, 90, 90],
+                               ["Filament", "Common", "43 outer", "46 outer", "43 total", "46 total"]))
+    story.append(P("No verified price per color/roll is attached to this C1 snapshot. Material-only cost = grouped grams ÷ 1000 × the actual color's price/kg. This excludes shipping, tax, failed prints, finishing and unselected components.", "small"))
+    story.extend([Spacer(1, 8), P("Current source coverage", "h")])
+    source = data["sourceSummary"]
+    story.append(P(f"Grouped plate projects cover all {source['groupedWearablePartCount']} wearable printable parts. "
+                   f"The isolated per-piece slicer currently has {source['isolatedSliceCoverage']} matching records. Its current mass is reported only for those pieces and is not scaled to the missing set. "
+                   f"Known support estimate on that subset is {source['isolatedSupportEstimateGramsForCoveredParts']:,.1f} g. Isolated jobs and packed plates have different brim/support context; do not add their totals.", "small"))
+    story.append(P(f"The printed-material range across the two alternative grouped suit configurations is "
+                   f"{min(row['groupedFilamentGrams'] for row in data['variants'].values()):,.1f}–"
+                   f"{max(row['groupedFilamentGrams'] for row in data['variants'].values()):,.1f} g. This range compares Mark 43 with Mark 46; it is not a print-accuracy or worn-mass uncertainty interval.", "small"))
+    story.extend([PageBreak(), P("Stand-free entry lift projection", "title"),
+              P("CAD volume multiplied by reference density, expressed as a 100% solid PETG planning reference. This is separate from slicer consumption and does not describe printed or carried mass.", "subtitle")])
+    projection = data["standFreeEntryProjection"]
+    entry_rows = [[f"{row['mark']} / {row['region'].replace(' · ', ' / ')}", row["partCount"],
+                   f"{row['volumeMm3']:,.0f}", f"{row['solidReferenceGrams']:,.1f} g"]
+                  for row in projection["regionsByMark"]]
+    story.append(grouped_table(entry_rows, [205, 65, 135, 105],
+                           ["Open-torso / pickup group", "Parts", "CAD volume mm3", "Solid ref"]))
+    variant_rows = [[f"Mark {mark}", values["openTorsoPartCount"],
+                     f"{values['openTorsoSolidReferenceGrams']:,.1f} g",
+                     f"{values['g49GripPairSolidReferenceGrams']:,.1f} g",
+                     f"{values['pickupSolidReferenceGrams']:,.1f} g"]
+                    for mark, values in projection["wearablePickupVariants"].items()]
+    if projection["g49InCurrentManifest"]:
+        g49_note = "Both G49 grips use their current C1 manifest CAD volumes."
+    else:
+        g49_note = ("G49 is absent from this manifest; the pair uses two copies of "
+                    "cad/hand/parts/carry.stl as a provisional geometric reference.")
+    story.extend([Spacer(1, 7), P("Pickup set totals", "h"),
+                  grouped_table(variant_rows, [90, 70, 105, 105, 110],
+                                ["Variant", "Torso parts", "Torso ref", "G49 pair", "Pickup ref"]),
+              Spacer(1, 7), P(f"Reference density: {projection['densityReference']['gramsPerCm3']:.2f} g/cm3 ({projection['densityReference']['source']}). The pickup shell selection follows cad/suit/entry.py open_torso(): regions Chest, Reactor, Entry, Back, excluding the documented WORN IDs and mount=carry. Abdomen is excluded from the reverse-entry lift projection. Both G49 grips are added only to the pickup set. Fit the flexible abdominal/lumbar band after pickup; remove it before reversing the entry sequence.", "small"),
+              P(f"G49 source: {projection['g49Source']}. {g49_note} No strength, balance, or safe-lift rating is implied.", "small"),
+                  PageBreak(), P("Carry mass: unknowns and scale log", "title"),
+                  P("Weigh the selected, cleaned printed kit and each real addition separately. Keep tare, date, and scale resolution with every reading.", "subtitle"),
+                  P("Tare checklist: carrier fabric and straps; lighting modules; wiring and power source; fasteners and joining materials actually selected; finish after cure; any removable accessory actually carried. No dock, stand, anchor, ballast, old clip, or battery is included by assumption.", "small"),
+                  Spacer(1, 8), P("Unknown physical mass fields", "h")])
+    fields = [
+        ["Cleaned printed shell pieces", "Unknown", "________ / ________"],
+        ["Soft goods / textiles", "Unknown", "________ / ________"],
+        ["Lighting / wiring / power", "Unknown", "________ / ________"],
+        ["Hard purchased hardware / joining", "No mass assumed", "________ / ________"],
+        ["Optional finish", "Unknown", "________ / ________"],
+        ["Complete Mark 43 carry set", "Not measured", "________ / ________"],
+        ["Complete Mark 46 carry set", "Not measured", "________ / ________"],
     ]
-    y=53
-    for title,desc in notes:
-        b.txt(14,y,title,11,BOLD,RED)
-        y=b.para(53,y,desc,143,9.1,4.5,INK)+5
-    b.note(233,"Rebuild", "Run `build/engineering/venv/Scripts/python.exe cad/suit/load_sheet.py` from the repository root. Outputs stay in ignored private/Workshop and build/weighing; no measurements are read.",20)
-    b.save()
+    story.append(grouped_table(fields, [166, 96, 283], ["Scale item", "Current value", "Measured grams / date"]))
+    story.extend([Spacer(1, 8), P("Scale readings", "h")])
+    scale = [["Date", "Configuration", "Tare", "Resolution", "Mass (g)", "Notes"]]
+    scale.extend([["__________", "____________________________", "________", "________", "________", "________________________"] for _ in range(5)])
+    table = Table([[P(str(cell), "header" if row == 0 else "cell") for cell in values]
+                   for row, values in enumerate(scale)], colWidths=[63, 153, 62, 67, 65, 135], rowHeights=[24] + [34] * 5)
+    table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
+                               ("GRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#c8d2d9")),
+                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
+    story.extend([table, Spacer(1, 8), P("No dock, stand, anchor, or ballast is included. The sheet assigns no structural load rating, wearer balance claim, or safe carry limit. It reports current slicer input and leaves all physical additions as scale fields.", "small")])
+    doc.build(story)
 
 
-def main():
-    BUILD.mkdir(parents=True, exist_ok=True)
-    data, parts = build_data()
-    CSV.parent.mkdir(parents=True, exist_ok=True)
-    data["csvRows"] = len(write_csv(data, parts))
-    JSON.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    draw_pdf(data)
-    print(json.dumps({"revision": data["revision"], "pdf": str(PDF), "csv": str(CSV), "json": str(JSON),
-                      "wearableParts": len(parts), "groupedMassG": data["plateSource"]["groupedWearablePlateMassGrams"],
-                      "individualMassG": data["plateSource"]["isolatedPerPieceMassGrams"],
-                      "torso43G": data["variants"]["43"]["dockedTorsoPrintOnly"]["isolatedSliceEstimateGrams"],
-                      "torso46G": data["variants"]["46"]["dockedTorsoPrintOnly"]["isolatedSliceEstimateGrams"]}, indent=2))
+def write_outputs(data: dict, output_dir: Path):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    tag = str(data["revision"])
+    json_path = output_dir / f"load-carry-{tag}-preview.json"
+    csv_path = output_dir / f"load-carry-{tag}-preview.csv"
+    pdf_path = output_dir / f"load-carry-{tag}-preview.pdf"
+    data["csvRows"] = (len(data["regions"]) + len(data["groupedByManifestMark"])
+                       + len(data["variants"]) + len(data["groupedByFilament"])
+                       + len(data["standFreeEntryProjection"]["regionsByMark"])
+                       + len(data["standFreeEntryProjection"]["wearablePickupVariants"]) + 5)
+    json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_csv(data, csv_path)
+    draw_pdf(data, pdf_path)
+    return {"json": json_path, "csv": csv_path, "pdf": pdf_path}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workshop", "--input-dir", dest="workshop", type=Path, default=DEFAULT_INPUT,
+                        help="read-only folder containing manifest.json, plates.json, and slicing.json")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT,
+                        help="ignored review-output folder; defaults to build/engineering")
+    args = parser.parse_args(argv)
+    try:
+        data = build_data(args.workshop)
+        outputs = write_outputs(data, args.output_dir)
+        summary = {"revision": data["revision"], "inputs": data["sourceSummary"],
+                   "variantGroupedGrams": {mark: row["groupedFilamentGrams"] for mark, row in data["variants"].items()},
+                   "outputs": {name: str(path) for name, path in outputs.items()}}
+        print(json.dumps(summary, indent=2))
+        return 0
+    except Exception as error:
+        print(f"load/carry sheet failed: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

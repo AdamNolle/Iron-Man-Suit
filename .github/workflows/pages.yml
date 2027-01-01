@@ -21,14 +21,18 @@ jobs:
       - name: Validate dashboard
         run: |
           python -m json.tool dashboard/project.json > /dev/null
+          python -c "import json; data = json.load(open('dashboard/reference/catalog.json', encoding='utf-8')); assert data['demo'] is True and not any('bounds' in p or 'printPose' in p or 'file' in p for p in data['parts'])"
           node --check dashboard/app.js
+          for file in assembly production scene; do node --input-type=module --check < dashboard/"$file".js; done
+          test -s dashboard/reference/shells.glb
+          test -s dashboard/reference/stock.glb
           test -s dashboard/assets/coupon.webp
       - name: Upload dashboard files
         uses: actions/upload-pages-artifact@v3
         with:
           path: dashboard
   deploy:
-    if: vars.DEPLOY_PAGES == 'true'
+    if: vars.DEPLOY_PAGES == 'true' && github.event.repository.private == true
     needs: dashboard
     runs-on: ubuntu-latest
     permissions:
@@ -38,6 +42,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - name: Require restricted site visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          private_site="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.public == false')"
+          if [ "$private_site" != true ]; then
+            echo "This site requires private Pages access control. Publication is disabled."
+            exit 1
+          fi
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4

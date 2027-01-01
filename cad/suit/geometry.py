@@ -67,15 +67,16 @@ class Sweep:
         ))
 
 
-def triangulate(poly, area):
+def triangulate(poly, area, guides=()):
     poly = orient(poly, sign=1)
     vertices, segments, holes = [], [], []
-    for index, ring in enumerate([poly.exterior, *poly.interiors]):
+    border = [poly.exterior, *poly.interiors]
+    for index, ring in enumerate([*border, *guides]):
         loop = list(ring.coords)[:-1]
         base = len(vertices)
         segments.extend((base+j, base+(j+1) % len(loop)) for j in range(len(loop)))
         vertices.extend(loop)
-        if index:
+        if 0 < index < len(border):
             holes.append(Polygon(loop).representative_point().coords[0])
     source = {"vertices": vertices, "segments": segments}
     if holes:
@@ -84,18 +85,26 @@ def triangulate(poly, area):
     return result["vertices"], result["triangles"].astype(int)
 
 
-def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44):
+def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44, feature=None):
     p = rounded(outline, radius) if not isinstance(outline, Polygon) else outline
     for h in holes:
         h = h if isinstance(h, Polygon) else Polygon(h)
         p = p.difference(h)
     if p.is_empty or not p.is_valid or p.geom_type != "Polygon":
         raise ValueError(f"Invalid panel cutout {outline}")
-    uv, faces = triangulate(p, area)
+    guides=[]
+    if feature is not None:
+        from machined import cut_detail
+        p,guides = cut_detail(p,feature)
+        area=min(27,area)
+    uv, faces = triangulate(p, area, guides)
     n = len(uv)
     u, v = uv.T
     inner = patch(u, v, offset + np.zeros(n))
     outer = patch(u, v, offset + wall + np.zeros(n))
+    if feature is not None:
+        from machined import facets
+        outer = facets(inner,outer,uv,faces,p,feature,wall)
     edges = trimesh.geometry.faces_to_edges(faces)
     boundary = edges[trimesh.grouping.group_rows(np.sort(edges, axis=1), require_count=1)].reshape(-1, 2)
     a, b = boundary.T
@@ -105,6 +114,8 @@ def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44):
     if mesh.volume < 0:
         mesh.invert()
     # Preserve indices for the local mounting survey. Rigid transforms never change order.
+    mesh.metadata["uv"] = uv
+    mesh.metadata["outline"] = p
     mesh.metadata["inner_count"] = n
     mesh.metadata["uv_faces"] = faces
     mesh.metadata["edge_vertices"] = np.unique(boundary)
@@ -140,7 +151,8 @@ class Piece:
 
 
 class Registry:
-    def __init__(self, fit):
+    def __init__(self, fit, details=None):
+        self.details=details
         self.fit = fit
         self.parts = {}
         self.matrix = np.eye(4)
@@ -174,7 +186,10 @@ class Registry:
               holes=(), radius=1.5, area=44, mount=None, printable=True):
         if wall is None:
             wall = self.fit.a["shell"]
-        mesh = skin(patch, points, offset, wall, holes=holes, radius=radius, area=area)
+        suffix=("-"+self.side[0].upper()) if self.side else ""
+        key=("C" if self.mark==BOTH else self.mark)+"-"+code+suffix
+        feature=self.details.get(key) if self.details else None
+        mesh = skin(patch, points, offset, wall, holes=holes, radius=radius, area=area,feature=feature)
         return self.add(code, name, finish, mesh, mount=mount, printable=printable)
 
     def trim(self, code, name, finish, patch, points, *, offset=2.5, **kwargs):

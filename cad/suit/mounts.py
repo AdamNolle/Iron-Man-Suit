@@ -15,6 +15,9 @@ from geometry import BOTH, MARKS
 # The prefix C. indicates an underlying component shared across suits. Keep this
 # map explicit, so a nearby part from an unrelated joint cannot become a mount.
 BASE = {
+    "C35":"C34","T18":"C.T17","D22":"D21","D24":"D23","T08":"T01","O14":"O13","L09":"L08",
+    "C32":"C31","C33":"C.C32","B42":"B40","B43":"C.B41","G48":"G46",
+    "L07":"L06","T09":"T08",
     "C03":"C02","C06":"C05","C07":"C05","C09":"C08",
     "C13":"C11","C14":"C11","C15":"C10","C16":"C12","C171":"C15 C10",
     "C172":"C11","C181":"C171","C182":"C172","C20":"C.C01",
@@ -43,6 +46,9 @@ OVERRIDES={
     "46-L13":"L12 L10",
 }
 CARRIER={
+   "carry":"Soft torso carry tab through G47",
+   "cell":"Independent light supply carrier", "hand-pin":"Printed visor axle", "gate-pin":"Printed pin and soft keeper",
+   "upper-peel":"Upper front textile tail", "pull":"Separate open or close cord",
 "bolts":"Stock fastener and seat",
 "bib":"Soft chest bib, completely separate from the armor",
 "window":"Inside lip of the shirt lamp guard",
@@ -91,20 +97,24 @@ def survey(reg):
         backing=interface(reg,p)
         data=dict(carrier="Overlay" if backing else CARRIER[p.mount],
                   mates=[q.id for q in backing],pads=[])
-        if p.id=="C-R04":
-            data["mates"]=["C-R05","C-R07"]
-        if p.id=="C-R06":
-            data["mates"]=["C-R05","C-R07","C-R71","C-R72","C-R73"]
-        if p.id=="C-R07":
-            data["mates"]=["C-R06","C-R05"]
+        if p.id in ("C-R04","C-R08"):
+            data["mates"]=["C-R05","C-R06"]
+        if p.id in ("C-R06","C-R05"):
+            data["mates"]=[k for k in ("C-R04","C-R08","C-R05","C-R06") if p.id!=k]
+        if p.id in ("C-C01","C-R03","43-R02","46-R10"):
+            data["mates"]=[k for k in ("C-C01","C-R03","43-R02","46-R10")
+                           if k!=p.id and (p.mark==BOTH or k.startswith(("C-",p.mark+"-")))]
+        if p.mount=="palm" or p.id.startswith(("C-D12","C-D13")):
+            data["mates"]=[k for k in (f"C-D1{i}-"+p.id[-1] for i in range(4)) if k!=p.id]
         if p.mount=="crown-pivot":
             data["mates"]=["C-H04-"+p.id[-1]]
         if p.mount=="lift-arm":
             data["mates"]=["43-H10","46-H10","C-H33-"+p.id[-1]]
         if p.id.startswith("C-H33-"):
             data["mates"]=["C-"+k+"-"+p.id[-1] for k in ("H31","H32")]
-        if p.mount in ("squeeze","tear"):
+        if p.mount in ("upper-peel","tear"):
             data["mates"]=["C-C04-"+p.id[-1],"C-G43-"+p.id[-1]]
+        if p.mount=="carry":data["mates"]=["C-G47-"+p.id[-1],"C-G43-"+p.id[-1]]
         if p.mount=="hip-release":
             data["mates"]=["C-P04-"+p.id[-1],"C-P05-"+p.id[-1]]
         if p.id.startswith("C-P16-"):

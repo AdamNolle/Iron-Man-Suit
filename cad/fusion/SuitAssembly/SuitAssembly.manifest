@@ -1,0 +1,12 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "id": "bde46438-a8e5-4267-8f76-1d6c02dc9148",
+  "author": "Suit Workbench",
+  "description": {
+    "": "Build a local Fusion mesh assembly from the current private Workshop print manifest."
+  },
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows"
+}

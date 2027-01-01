@@ -10,6 +10,13 @@ STATUS_WORDS = {
     "43": "43", "forty three": "43", "forty-three": "43",
     "46": "46", "forty six": "46", "forty-six": "46",
 }
+PART_NUMBER_WORDS = {
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+    "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+    "ten": "10", "eleven": "11", "twelve": "12",
+    "zero one": "01", "zero two": "02", "zero three": "03", "zero four": "04",
+    "zero five": "05", "zero six": "06", "zero seven": "07", "zero eight": "08", "zero nine": "09",
+}
 PART_ID = re.compile(r"(?:C|43|46)-[A-Z0-9]+(?:-[LR])?\Z", re.IGNORECASE)
 
 
@@ -53,18 +60,30 @@ def _spoken_part_id(value: str) -> str | None:
     token = value.strip().strip(" .,!?:;").upper()
     if PART_ID.fullmatch(token):
         return token
-    mark_match = re.fullmatch(r"MARK\s*(43|46)\s*[- ]?\s*([A-Z]+)\s*(\d+)(?:[- ]*([LR]))?", token)
+    spoken_mark = r"(43|46|FORTY\s+THREE|FORTY-THREE|FORTY\s+SIX|FORTY-SIX)"
+    part_number = r"(\d+|ZERO\s+(?:ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE)|ZERO|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE)"
+    mark_match = re.fullmatch(rf"MARK\s*{spoken_mark}\s*[- ]?\s*([A-Z]+)\s*{part_number}(?:[- ]*([LR]))?", token)
     if mark_match:
-        return f"{mark_match.group(1)}-{mark_match.group(2)}{mark_match.group(3)}" + (
+        raw_mark = mark_match.group(1).replace(" ", "-")
+        mark = STATUS_WORDS.get(raw_mark.lower(), raw_mark)
+        raw_number = mark_match.group(3).lower().replace("-", " ")
+        number = PART_NUMBER_WORDS.get(raw_number, raw_number)
+        return f"{mark}-{mark_match.group(2)}{number}" + (
             f"-{mark_match.group(4)}" if mark_match.group(4) else "")
     compact_mark = re.fullmatch(r"(43|46)([A-Z]+)\s*(\d+)(?:[- ]*([LR]))?", token)
     if compact_mark:
         return f"{compact_mark.group(1)}-{compact_mark.group(2)}{compact_mark.group(3)}" + (
             f"-{compact_mark.group(4)}" if compact_mark.group(4) else "")
-    common_number = re.fullmatch(r"CC[- ]?(\d+)(?:[- ]*([LR]))?", token)
+    common_number = re.fullmatch(rf"CC[- ]?{part_number}(?:[- ]*([LR]))?", token)
     if common_number:
-        return f"C-C{common_number.group(1).zfill(2)}" + (
-            f"-{common_number.group(2)}" if common_number.group(2) else "")
+        raw_number = common_number.group(1).lower().replace("-", " ")
+        number = PART_NUMBER_WORDS.get(raw_number, raw_number).zfill(2)
+        return f"C-C{number}" + (f"-{common_number.group(2)}" if common_number.group(2) else "")
+    common_spoken = re.fullmatch(rf"C[\s-]+C\s*{part_number}(?:[- ]*([LR]))?", token)
+    if common_spoken:
+        raw_number = common_spoken.group(1).lower().replace("-", " ")
+        number = PART_NUMBER_WORDS.get(raw_number, raw_number).zfill(2)
+        return f"C-C{number}" + (f"-{common_spoken.group(2)}" if common_spoken.group(2) else "")
     # Accept common STT spacing while keeping the same ID grammar.
     match = re.fullmatch(r"(C|43|46)[\s-]+([A-Z]+)\s*(\d+)(?:[\s-]*([LR]))?", token)
     if match:

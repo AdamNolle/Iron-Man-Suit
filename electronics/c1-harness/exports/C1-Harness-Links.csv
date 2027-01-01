@@ -1,0 +1,8 @@
+link_id,branch,stock_cable_sku,nominal_length_mm,from_assembly_id,from_connector,to_assembly_id,to_connector
+C-F,chest,2.0-FLXB30,300,C-Q05,USB-A output,C-Q09,outer Belt feed
+C-1,chest,2.0-BELT15-2PK,150,C-Q09,other outer Belt port,C-R08,wearer-left short end
+C-2,chest,2.0-BELT15-2PK,150,C-R08,wearer-right short end,C-R04,wearer-right short end
+L-F,left-palm,2.0-FLXB30,300,C-Q05-L,USB-A output,C-Q09-L,outer Belt feed
+L-P,left-palm,2.0-BELT30-2PK,300,C-Q09-L,other outer Belt port,C-D13-L,wrist end
+R-F,right-palm,2.0-FLXB30,300,C-Q05-R,USB-A output,C-Q09-R,outer Belt feed
+R-P,right-palm,2.0-BELT30-2PK,300,C-Q09-R,other outer Belt port,C-D13-R,wrist end

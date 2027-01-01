@@ -44,7 +44,7 @@ def advanced(test):
         # Move only the hard toe group. The bought trainer envelope has no
         # modeled crease, so exclude it here and keep a separate shoe-flex test.
         toe=[center[0],foot["cy"]+.225*dims["shoe_length_"+side]-dims["bend_set_"+side],16]
-        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02")),
+        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14")),
                     lambda p,d:pitch(-d,toe),range(0,31),
                     skip=lambda p:p.side==side and p.mount=="shoe",mobility=True)
         test.travel(side+" arm raised",lambda p:p.side==side and p.region in

@@ -5,44 +5,24 @@ const orbit = (angle, pitch) => new T.Vector3(
 );
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const cameraHeadings={front:0, left:Math.PI/2, back:Math.PI, right:-Math.PI/2};
-const gem = {Crimson:0x9c1720, Garnet:0x640e20, Scarlet:0xb32227, Gold:0xe3ad60, Champagne:0xedd09b,
-  Ice:0xc3efff,Pewter:0xb1aca6,Steel:0x595c62,Carbon:0x27272c,Liner:0x171719,Matte:0x313236,Amber:0xe56f25};
+import {studioLights,finish} from "./studio.js";
 
 export async function loadScene(host,data,callbacks) {
   const canvas=host.querySelector("canvas");
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:false,powerPreference:"high-performance"});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=.91;
+  renderer.toneMappingExposure=.96;
   renderer.outputColorSpace=T.SRGBColorSpace;
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,14);
-  const env = new T.RoomEnvironment(), generator=new T.PMREMGenerator(renderer);
-  scene.environment=generator.fromScene(env,.03).texture;
-  scene.environmentIntensity=.65;
-  env.dispose();
-  generator.dispose();
-  const light=(pos,color,intensity)=>{
-    const source=new T.DirectionalLight(color,intensity);
-    source.position.set(...pos);
-    scene.add(source);
-  };
-  light([-3.8,4.9,2.8],0xffeedf,2.05);
-  light([3,1.6,-2.5],0xe8eeff,2.4);
-  light([.8,3,4],0xfff4e7,.15);
-  scene.add(new T.HemisphereLight(0xfff5e9,0xc6b8b3,.38));
+  studioLights(renderer,scene);
   const loader=new T.GLTFLoader();
   const base=data.demo?"reference/":"/workshop/";
-  const [armor,forms,cords,rack]=await Promise.all([
+  const [armor,forms,cords]=await Promise.all([
     loader.loadAsync(base+(data.demo?"shells":"armor")+".glb"),
     loader.loadAsync(base+(data.demo?"stock":"forms")+".glb"),
     loader.loadAsync(base+"cords.glb"),
-    data.approach?loader.loadAsync(base+"Dock.glb").catch(()=>null):null,
   ]);
-  const rig=rack?.scene;
-  if(rig){
-    rig.visible=false;
-    scene.add(rig);
-  }
   const alternate=new Map();
   cords.scene.traverse(obj=>{
     if(obj.isMesh){
@@ -53,23 +33,11 @@ export async function loadScene(host,data,callbacks) {
   scene.add(armor.scene,forms.scene);
   const lookup=new Map(data.parts.map(p=>[p.id,p]));
   const pieces=new Map(), bodies=new Map();
-  const uniforms=(part)=>{
-    const color=part.finish;
-    const textile=["Liner","Carbon","Matte"].includes(color)||part.mount==="textile";
-    const metal=["Gold","Champagne","Pewter","Steel"].includes(color);
-    const powered=color==="Ice" && ["C-R03","46-R11","C-D12-L","C-D12-R"].includes(part.id);
-    return new T.MeshStandardMaterial({
-      color:gem[color]??new T.Color("#"+data.colors[color]),roughness:textile?.72:metal?.28:.315,
-      metalness:textile?.04:metal?.76:.62,
-      emissive:powered?0xa1eaff:color==="Ice"?0x578190:0x000000,
-      emissiveIntensity:powered?1.4:.6,side:T.DoubleSide
-    });
-  };
   armor.scene.traverse(obj=>{
     if(!obj.isMesh)return;
     const part=lookup.get(obj.name);
     if(!part) throw Error("Unknown item in assembly "+obj.name);
-    obj.material=uniforms(part);
+    obj.material=finish(part,data.colors);
     obj.userData.base=obj.material.emissive.getHex();
     obj.userData.part=part;
     obj.geometry.computeBoundingBox();
@@ -84,12 +52,12 @@ export async function loadScene(host,data,callbacks) {
   });
   forms.scene.traverse(obj=>{
     if(!obj.isMesh)return;
-    obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x272831,metalness:.04,roughness:.78,side:T.DoubleSide});
+    obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x171922,metalness:.04,roughness:.78,side:T.DoubleSide});
     bodies.set(obj.name,obj);
   });
   if(pieces.size!==lookup.size)throw Error("Part count mismatch.");
   const probe=new T.Raycaster(),target=new T.Vector3();
-  let zoom=1, heading=-.21, pitch=.045, span=2.06, aspect=1;
+  let zoom=1, heading=-.445, pitch=.005, span=2.06, aspect=1;
   let selected,isolated=false,view="suit",mark="46",pivot={},focusMode=false,emphasize=false;
   let visible=[],hoverId=null, pending=false, annotations=[];
   const dots=new T.MeshBasicMaterial({color:0xff6627,depthTest:false});
@@ -124,13 +92,13 @@ export async function loadScene(host,data,callbacks) {
       pointer.classList.toggle("opposite",left>58);
       pointer.querySelector("span").textContent=selected;
     }
-    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" && view!=="dock" && zoom===1 && Math.abs(pitch)<.35);
+    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" && view!=="entry" && zoom===1 && Math.abs(pitch)<.35);
   }
   function reset(){
     const raw=view==="scan";
     zoom=1;
-    span=view==="dock"?Math.max(2.44,2.52/aspect):raw?Math.max(2.13,2.09/aspect):Math.max(2.09,1.12/aspect);
-    target.set(0,view==="dock"?.94:.91,view==="dock"?-.1:0);
+    span=view==="entry"?Math.max(2.44,2.52/aspect):raw?Math.max(2.13,2.09/aspect):Math.max(2.09,1.12/aspect);
+    target.set(0,view==="entry"?.94:.91,view==="entry"?-.1:0);
     focusMode=false;
   }
   function fitObject(){
@@ -157,23 +125,27 @@ export async function loadScene(host,data,callbacks) {
     obj.matrix.copy(obj.userData.closed);
     if(pivot[p.movement] && data.poses[key])obj.matrix.premultiply(new T.Matrix4().set(...data.poses[key].flat()));
     if(p.movement==="cord")obj.geometry=pivot.wing?obj.userData.open:obj.userData.original;
-    if(view==="dock" && step<2){
-      if(data.approach.onShirt?.includes(p.id))obj.matrix.elements[14]-=(step?data.approach.setback:data.approach.start)/1000;
-      else obj.matrix.elements[13]-=data.approach.drop/1000;
+    if(view==="entry"){
+      const {back,rise,grips}=data.approach.frames[step];
+      const worn=data.approach.onShirt.includes(p.id);
+      const [x,y,z]=grips[p.id]??[0,0,0];
+      obj.matrix.elements[12]+=x/1000;
+      obj.matrix.elements[13]+=(z-(worn?0:rise))/1000;
+      obj.matrix.elements[14]-=(y+(worn?back:0))/1000;
     }
     obj.matrixWorldNeedsUpdate=true;
   }
   function change(s){
     const old=selected, one=isolated, previous=view, oldMark=mark;
     ({selected,isolated,view,mark,emphasize}=s);
-    const dock=view==="dock";
-    if(rig)rig.visible=dock;
-    pivot=dock?{wing:true}:s.pose;
+    const entry=view==="entry";
+    const phase=entry?data.approach.frames[s.step]:null;
+    pivot=entry?{wing:true}:s.pose;
     visible=[];
     for(const obj of pieces.values()){
       const p=obj.userData.part,chosen=p.id===selected;
       obj.visible=(p.mark==="Common"||p.mark===mark) && view!=="scan" &&
-        (!dock || data.approach.regions.includes(p.region)) &&
+        (!entry || data.approach.regions.includes(p.region)) &&
         !(pivot.off && p.movement==="visor" && p.mount!=="lift-arm") &&
         (isolated?chosen:!s.hidden.has(p.id)&&!(p.movement==="access" && pivot.access));
       if(!obj.visible)continue;
@@ -186,8 +158,8 @@ export async function loadScene(host,data,callbacks) {
       obj.material.emissive.setHex(chosen&&emphasize&&!isolated?0xc4420e:obj.userData.base);
     }
     for(const [name,obj] of bodies){
-      obj.visible=!isolated && name===(view==="scan"?"Reference":dock&&s.step<2?"Approach":"Neutral") && s.body;
-      obj.position.z=dock&&s.step<2?-(s.step?data.approach.setback:data.approach.start)/1000:0;
+      obj.visible=!isolated && name===(view==="scan"?"Reference":phase?.form??"Neutral") && s.body;
+      obj.position.z=-(phase?.back??0)/1000;
     }
     scene.updateMatrixWorld(true);
     for(const dot of annotations)scene.remove(dot);
@@ -215,8 +187,8 @@ export async function loadScene(host,data,callbacks) {
       fitObject();
     }else if(one || previous!==view){
       reset();
-      if(dock){heading=2.38;pitch=.135;}
-      else if(one || previous==="dock"){heading=-.21;pitch=.045;}
+      if(entry){heading=2.38;pitch=.135;}
+      else if(one || previous==="entry"){heading=-.445;pitch=.005;}
     }else if(focusMode)fitObject();
     frame();
   }
@@ -310,8 +282,8 @@ export async function loadScene(host,data,callbacks) {
       fitObject();
     }else if(which==="in" || which==="out")moveZoom(which==="in"?1.3:1/1.3);
     else{
-      heading=cameraHeadings[which]??-.21;
-      pitch=which==="home"?.045:0;
+      heading=cameraHeadings[which]??-.445;
+      pitch=which==="home"?.005:0;
       if(isolated)fitObject();
       else reset();
     }
@@ -320,5 +292,5 @@ export async function loadScene(host,data,callbacks) {
   const observer=new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  return {change,viewAt,hasDock:!!rig && bodies.has('Approach'),stats:()=>({items:pieces.size,shown:visible.length})};
+  return {change,viewAt,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
 }

@@ -31,7 +31,7 @@ button:focus-visible,select:focus-visible,a:focus-visible {outline-offset:-3px}
 .skip {z-index:10}
 .workspace {
   display:grid; grid-template-columns:minmax(0,1fr) clamp(22.5rem,31.5vw,32rem);
-  height:clamp(40rem,calc(100svh - var(--header)),66rem);
+  height:clamp(40rem,calc(100svh - var(--header) - 2.3rem),66rem);
   border-bottom:1px solid var(--line);
   position:relative;
   isolation:isolate;
@@ -357,3 +357,12 @@ h1 i {color:var(--accent);padding-right:.04em}
 #cost-method{color:var(--muted)}
 @media(max-width:730px){.price-grid{grid-template-columns:100%;gap:1rem}.price-detail{border:none;padding-left:0}.header-inner nav{overflow-x:auto}}
 @media(max-width:450px){.header-inner nav a{font-size:.75rem}.header-inner nav{gap:.63rem}#scenario{font-size:.93rem}}
+.build-now {display:flex;align-items:center;gap:1rem;background:#f1eee6;border-bottom:1px solid var(--line);padding:.4rem clamp(1.25rem,3.3vw,4rem);font-size:.86rem;min-height:2.3rem}
+.build-now span {font-weight:700;color:var(--accent);white-space:nowrap}
+.build-now strong {font-weight:500}
+.build-now time {color:var(--muted);margin-left:auto;white-space:nowrap;font-size:.8rem}
+#activity time {white-space:nowrap}
+.row-status[data-state="running"] {color:var(--warning)}
+@media(max-width:700px){.build-now{font-size:.76rem;gap:.65rem;padding:.4rem 1rem}.build-now time{display:none}.build-now span:last-child{margin-left:auto}#activity .row{flex-wrap:wrap;gap:.4rem}}
+.price-grid label.paint-option{display:flex;align-items:center;gap:.48rem;margin:.85rem 0 .35rem;min-height:1.8rem;color:var(--text);cursor:pointer}
+#with-paint{accent-color:var(--accent);margin:0;width:1.08rem;height:1.08rem}

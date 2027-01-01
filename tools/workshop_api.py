@@ -13,8 +13,8 @@ from urllib.parse import unquote, urlsplit
 
 WORKSHOP = Path(__file__).resolve().parents[1] / "private" / "Workshop"
 ASSETS = {
-    "forms.glb", "armor.glb", "cords.glb", "Dock.glb", "Dock.Mark43.glb", "Dock.Mark46.glb",
-    "Patterns.pdf", "Patterns.zip", "Light-and-trim.pdf", "Reflectors.svg", "Dock.csv", "Plates.zip", "Print-register.csv",
+    "forms.glb", "armor.glb", "cords.glb", "SuitAssembly.f3d", "Stitches.pdf", "Fit-sources.pdf",
+    "Patterns.pdf", "Patterns.zip", "Light-and-trim.pdf", "Reflectors.svg", "Plates.zip", "Print-register.csv",
     "catalog.csv", "Labels.pdf", "Harness.pdf", "Atlas.pdf", "Sections.pdf", "Finish.pdf",
     "Carrier.pdf", "Carrier.csv", "Mounting.pdf", "Mounting.csv", "Weighing.pdf", "Weighing.csv", "Clearances.csv", "Plate-queue.csv", "Reach.pdf",
     "Fit-check.pdf", "Print-plan.pdf", "Workshop.blend", "Parts.zip",
@@ -52,15 +52,13 @@ def public_view(manifest,report):
     qa=load("assembly-check.json",{})
     checks=qa.get("parts",{})
     entry=load("entry.json",{})
-    dock=load("Dock.json",{})
-    if entry and dock.get("passed") and (WORKSHOP/"Dock.glb").is_file():
-        payload["approach"]={k:entry[k] for k in ("regions","start","setback","drop","armStudyDegrees")}
-        payload["approach"]["onShirt"]=entry.get("onShirt",[])
+    if entry.get("passed") and entry.get("revision")==manifest["revision"] and entry.get("frames"):
+        payload["approach"]={k:entry[k] for k in ("regions","onShirt","frames")}
     patterns=load("Patterns.json",{})
     sheets=patterns.get("pdf_pages_by_id",{})
     omitted={e["id"] for e in patterns.get("skipped",[]) if isinstance(e,dict) and "id" in e}
     books = {}
-    for name, field in (("Atlas", "atlasPages"), ("Mounting", "mountPages"), ("Light-and-trim", "lightPages"), ("Sections", "sectionPages"), ("Print-plan", "printPages"), ("Reach-index", "reachPages")):
+    for name, field in (("Atlas", "atlasPages"), ("Stitches", "stitchPages"), ("Mounting", "mountPages"), ("Light-and-trim", "lightPages"), ("Sections", "sectionPages"), ("Print-plan", "printPages"), ("Reach-index", "reachPages")):
         book = load(name + ".json", {})
         if book.get("revision", manifest["revision"]) == manifest["revision"]:
             books[field] = book.get("pdf_pages_by_id", {})
@@ -90,7 +88,7 @@ def public_view(manifest,report):
     payload["qa"]=dict(sampled=sum(len(v["samples"]) for v in station_sets),
                        entry=len(entry.get("samples",[])),entryGap=entry.get("smallest",{}),
                        status=qa.get("restAndMechanisms"),pulls={key:v["travel"] for key,v in qa.get("pulls",{}).items()},
-                       dock=dock.get("passed"),backing=qa.get("mountingPads"),plates=len(plates))
+                       standFree=entry.get("passed"),backing=qa.get("mountingPads"),plates=len(plates))
     for p in manifest["parts"]:
         row={k:v for k,v in p.items() if k not in {"printPose","bounds","file","sha256","volume"}}
         m=metrics.get(p["id"])
@@ -102,7 +100,7 @@ def public_view(manifest,report):
             row["paths"]=m["slice"].get("paths")
         for field,lookup in books.items():
             if pages := lookup.get(p["id"]):
-                row[field] = pages
+                row[field] = [pages] if isinstance(pages, int) else pages
         if details := mounting.get(p["id"]):
             row["sites"]=[{k:site[k] for k in ("mate","clearance","flags","number","rim","otherRim")} for site in details["sites"]]
         if p["id"] in controls:

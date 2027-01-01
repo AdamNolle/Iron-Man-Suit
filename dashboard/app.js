@@ -15,6 +15,7 @@ const mcpNames = {
   codex_app: "Codex app tools",
 };
 const statusNames = {
+  running: "Checking",
   fitting: "Paper trial",
   bench: "Bench trial",
   model: "Modeled",
@@ -199,16 +200,53 @@ function setupCost() {
     twoCompleteSets: "Two wearable suits with separate bases and electronics. Fit the second wearer independently."
   };
   const show = () => {
-    const q = prices[scenario.value];
-    get("price").textContent = money.format(q.budget);
-    get("range").textContent = money.format(q.low)+" – "+money.format(q.high)+" USD";
+    const row = prices[scenario.value];
+    const painted = get("with-paint").checked;
+    const q = painted ? row.fullyFinished : row.printColor;
+    get("price").textContent = money.format(q.budgetUsd);
+    get("range").textContent = money.format(q.lowUsd)+" – "+money.format(q.highUsd)+" USD";
     get("price-basis").textContent = why[scenario.value];
-    get("stock-needed").textContent = q.filamentKg.toFixed(2)+" kg of PETG · "+q.rolls+" one-kg rolls with spares · "+Math.round(q.printHours).toLocaleString("en-US")+" printer hours including the two sample plates.";
-    get("cost-method").textContent = "Includes hardware, electronics, finishing, spares, shipping, tax and contingency. Excludes labor and major tools. Edit the workbook for local prices.";
+    get("stock-needed").textContent = row.filamentKg.toFixed(2)+" kg of PETG · "+Math.round(row.printHours).toLocaleString("en-US")+" estimated printer hours including two sample plates.";
+    const split = Object.entries(row.rollsByColor).map(([key,n])=>n+" "+key.toLowerCase()).join(", ");
+    get("roll-counts").textContent = row.petgRolls+" one-kg rolls with spares · "+split+".";
+    get("cost-method").textContent = (painted?"Includes surface preparation and paint. ":"Uses the filament colors. ")+"Includes soft goods, electronics, spares, shipping, tax and contingency. Labor, printer and major tools are excluded.";
   };
   scenario.addEventListener("change",show);
+  get("with-paint").addEventListener("change",show);
   get("price-grid").hidden = false;
   show();
+}
+
+let displayedTime;
+function refreshLog(data) {
+  if (displayedTime === data.updated) return;
+  get("updated").textContent =
+    `Updated ${timeFormat.format(new Date(data.updated))}`;
+  get("next-title").textContent = data.next.title;
+  get("next-detail").textContent = data.next.detail;
+  get("workstreams").replaceChildren(...data.workstreams.map(row));
+  get("activity").replaceChildren(
+    ...data.activity.map(({ date, name }) => {
+      const item = el("li", "row");
+      const when = el("time", "", date.includes("T") ? timeFormat.format(new Date(date)) : dayFormat.format(new Date(date)));
+      when.dateTime = date;
+      item.append(el("span", "row-title", name), when);
+      return item;
+    }),
+  );
+  const when = new Date(data.updated);
+  get("build-now").hidden = !data.news;
+  get("build-topic").textContent = data.news || "";
+  get("build-clock").dateTime = data.updated;
+  get("build-clock").textContent = timeFormat.format(when);
+  displayedTime = data.updated;
+}
+async function refreshLogIfVisible() {
+  if (document.hidden) return;
+  try {
+    const response = await fetch("project.json", {cache:"no-store"});
+    if (response.ok) refreshLog(await response.json());
+  } catch { /* Keep the last timestamped log visible if the workstation is offline. */ }
 }
 
 async function start() {
@@ -216,20 +254,11 @@ async function start() {
   if (!response.ok) throw new Error("Project file unavailable");
   project = await response.json();
   setupCost();
-  get("updated").textContent =
-    `Updated ${dayFormat.format(new Date(project.updated))}`;
-  get("next-title").textContent = project.next.title;
-  get("next-detail").textContent = project.next.detail;
-  get("workstreams").replaceChildren(...project.workstreams.map(row));
-  get("activity").replaceChildren(
-    ...project.activity.map(({ date, name }) => {
-      const item = el("li", "row");
-      const when = el("time", "", dayFormat.format(new Date(date)));
-      when.dateTime = date;
-      item.append(el("span", "row-title", name), when);
-      return item;
-    }),
-  );
+  refreshLog(project);
+  if (local) {
+    window.setInterval(refreshLogIfVisible, 20000);
+    document.addEventListener("visibilitychange", refreshLogIfVisible);
+  }
   search.addEventListener("input", renderFiles);
   category.addEventListener("change", renderFiles);
   if (local) {

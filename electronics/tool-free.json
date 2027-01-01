@@ -1,0 +1,134 @@
+{
+  "revision": "C1",
+  "appliesTo": ["Mark 43", "Mark 46"],
+  "units": "mm",
+  "currency": "USD",
+  "retailer": "Light My Bricks USA",
+  "catalogCheckedUtc": "2027-01-01T02:25:00Z",
+  "buildGuide": "electronics/TOOL-FREE.md",
+  "legacyBuildGuide": "electronics/lighting/BUILD.md",
+  "lightingSetsCovered": 1,
+  "partsSubtotalCents": 17388,
+  "taxAndShippingIncluded": false,
+  "catalogSource": "Manufacturer product pages and matching US catalog variant data",
+  "parts": [
+    {
+      "id": "meteor-micro-white",
+      "name": "Meteor Light Micro - White (2 Pack)",
+      "retailerSku": "2.0-MMLW-2PK",
+      "productCode": "ML-W",
+      "purchases": 2,
+      "perPurchase": 2,
+      "installed": 4,
+      "pricePerPurchaseCents": 1199,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-meteor-light-micro-white-2-pack",
+      "bodyLwhMm": [23.8, 8, 6.4],
+      "orientation": "Frosted window faces diffuser. A Belt socket exits each short end. Palm output uses the end nearest the wrist."
+    },
+    {
+      "id": "matched-usb-bank",
+      "name": "USB Power Bank (3350 mAh)",
+      "retailerSku": "2.0usb-powerbank-3350",
+      "purchases": 3,
+      "perPurchase": 1,
+      "installed": 3,
+      "pricePerPurchaseCents": 2499,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-usb-power-bank-3350-mah",
+      "bodyLwhMm": [103, 23, 23],
+      "orientation": "Expose the entire short end with USB-A, charging input and control. Leave space for a hand to grip the USB-A plug body."
+    },
+    {
+      "id": "flux-belt-300",
+      "name": "Flux Belt 30cm",
+      "retailerSku": "2.0-FLXB30",
+      "productCode": "FLX-B30",
+      "purchases": 3,
+      "perPurchase": 1,
+      "installed": 3,
+      "pricePerPurchaseCents": 1299,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-flux-belt-30cm",
+      "nominalCableLengthMm": 300,
+      "orientation": "USB-A into bank. Fork end into an arrow-marked Belt socket on Dock 3."
+    },
+    {
+      "id": "dock-3",
+      "name": "Dock 3 (2 Pack)",
+      "retailerSku": "2.0-D3-2PK",
+      "productCode": "D-3",
+      "purchases": 2,
+      "perPurchase": 2,
+      "installed": 3,
+      "pricePerPurchaseCents": 1099,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-dock-3-2-pack",
+      "bodyLwhMm": [32, 8, 6.4],
+      "orientation": "All five sockets share a long face. Use the outer two arrow-marked Belt sockets. The three narrower inner Astro sockets are unused."
+    },
+    {
+      "id": "belt-150",
+      "name": "Belt 15cm (2 Pack)",
+      "retailerSku": "2.0-BELT15-2PK",
+      "productCode": "B-15",
+      "purchases": 1,
+      "perPurchase": 2,
+      "installed": 2,
+      "pricePerPurchaseCents": 599,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-belt-15cm-2-pack",
+      "nominalCableLengthMm": 150,
+      "orientation": "Reversible Belt plugs. Connect the chest dock to lamp 1 and lamp 1 to lamp 2."
+    },
+    {
+      "id": "belt-300",
+      "name": "Belt 30cm (2 Pack)",
+      "retailerSku": "2.0-BELT30-2PK",
+      "productCode": "B-30",
+      "purchases": 1,
+      "perPurchase": 2,
+      "installed": 2,
+      "pricePerPurchaseCents": 799,
+      "availableAtCheck": true,
+      "url": "https://www.lightmybricks.com/products/lmb-2-0-belt-30cm-2-pack",
+      "nominalCableLengthMm": 300,
+      "orientation": "Reversible Belt plugs. Each wrist lead connects a sleeve dock to its palm emitter."
+    }
+  ],
+  "branches": [
+    {
+      "id": "chest",
+      "support": "Soft undersuit bib independent of rigid torso",
+      "sequence": ["matched-usb-bank", "flux-belt-300", "dock-3", "belt-150", "meteor-micro-white", "belt-150", "meteor-micro-white"],
+      "physicalDisconnect": "Unplug USB-A at chest bank"
+    },
+    {
+      "id": "left-palm",
+      "support": "Wearer left forearm sleeve and glove",
+      "sequence": ["matched-usb-bank", "flux-belt-300", "dock-3", "belt-300", "meteor-micro-white"],
+      "physicalDisconnect": "Unplug USB-A at left forearm bank"
+    },
+    {
+      "id": "right-palm",
+      "support": "Wearer right forearm sleeve and glove",
+      "sequence": ["matched-usb-bank", "flux-belt-300", "dock-3", "belt-300", "meteor-micro-white"],
+      "physicalDisconnect": "Unplug USB-A at right forearm bank"
+    }
+  ],
+  "service": {
+    "supplySpecificationV": 5,
+    "manufacturerSupplySpecificationA": 2.4,
+    "dockInitialStraightReliefMm": 12,
+    "bankInitialPlugAndBendReliefMm": 25,
+    "plugSizeStatus": "Measure actual connector protrusion and grip space. Allowances are provisional and body dimensions exclude plugs."
+  },
+  "acceptance": [
+    "Bench-test three steady branches, including low-load auto-off, installed runtime and heating.",
+    "Verify gloved access to each local ON/Standby and physical USB-A disconnect.",
+    "Test full wrist motion and plug strain using the actual part before fixing guides.",
+    "Dummy-test both G53 and G54 sides and both marks with banks physically removed before any powered trial."
+  ],
+  "verificationStatus": "Catalog specifications, compatibility and stock checked. Built fit, runtime, flex and release trials pending.",
+  "manufacturerGuide": "https://guides.lightmybricks.com/wp-content/uploads/2025/04/LMB-2.0-Troubleshooting.pdf"
+}

@@ -23,11 +23,9 @@ def build_chest(reg):
     ], 190, exponent=.92)
     zaxis = (0,0,mid)
     reg.reactor_y = -deep - 39
-    reg.group("Chest", matrix=transform_matrix(zaxis), mount="bridge")
-    holes = [circle(0,0,33)] + [circle(x,z,1.85,20) for x in (-28,28) for z in (-28,28)]
-    reg.panel("C01", "Reactor bridge", "Garnet", flat(reg.reactor_y),
-              [(-60,37),(-41,60),(41,60),(60,37),(57,-33),(37,-57),(-37,-57),(-57,-33)],
-              holes=holes, wall=3.2, radius=4)
+    from hardware import layered,rotate
+    reg.group("Chest",matrix=transform_matrix((0,reg.reactor_y,mid)) @ rotate(90,[1,0,0]),mount="bridge")
+    layered(reg,"C01","Integrated chest socket","Garnet","bridge")
     for sign in SIDES:
         matrix = transform_matrix(zaxis,side=sign)
         reg.group("Chest", sign=sign, matrix=matrix, mount="carrier")
@@ -139,7 +137,7 @@ def build_back(reg):
         reg.trim("B06","Upper door rim","Crimson",back_slope,
                  [(18,49),(113,65),(168,63),(183,77),(97,84),(18,72)],offset=12)
         reg.panel("B04","Spine end cap","Gold",back,
-                  [(edge+3,-64),(25,-67),(46,-42),(44,21),(edge+3,32)],offset=2.6)
+                  [(edge+3,-64),(25,-67),(46,-42),(44,21),(edge+3,32)],offset=2.6,mount="overlay")
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Back",mark,sign,move="wing",matrix=matrix,mount="wing")

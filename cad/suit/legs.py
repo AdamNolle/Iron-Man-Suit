@@ -51,6 +51,12 @@ def build_legs(reg):
         reg.split("T02","Lateral thigh rail","Crimson",quad,
                   [(123,72),(148,54),(199,69),(200,266),(228,309),
                    (184,thigh_end-21),(148,thigh_end),(122,298)],horizontal=[209],area=25)
+        reg.panel("T08","Hamstring lower return","Garnet",quad,
+                  [(205,103),(235,138),(290,163),(332,168),(379,136),
+                   (377,120),(333,142),(296,146),(274,143),(246,128),(227,110),(209,85)],area=18,offset=3.4,mount="overlay")
+        reg.trim("T09","Hamstring blade","Pewter",quad,
+                 [(220,112),(250,142),(301,157),(344,153),(361,141),
+                  (329,149),(293,150),(245,132)],offset=6.3,area=13)
         reg.panel("T03","Adductor return","Steel",quad,
                   [(-150,76),(-111,70),(-94,98),(-96,150),(-114,152),(-136,119)])
         reg.trim("T04","Upper track","Pewter",quad,
@@ -130,6 +136,20 @@ def build_legs(reg):
                  [(185,-111),(234,-126),(285,-104),(297,-131),(234,-225),(208,-173)],offset=3.1)
         reg.trim("L04","Calf tendon inset","Steel",shin,
                  [(218,-139),(255,-132),(281,-117),(242,-168),(231,-193)],offset=5.4)
+        reg.panel("L06","Upper calf bell","Garnet",shin,
+                  [(159,-68),(187,-89),(214,-106),(253,-109),(288,-89),(316,-75),
+                   (309,-54),(275,-68),(235,-72),(185,-63),(165,-48)],area=18)
+        reg.trim("L07","Calf bell flash","Pewter",shin,
+                 [(171,-63),(209,-84),(243,-91),(293,-71),(284,-85),
+                  (251,-101),(221,-99),(191,-86)],offset=2.8,area=13)
+        reg.panel("L08","Ankle bell","Garnet",shin,
+                  [(-57,bottom+4),(-39,bottom-4),(-9,bottom-6),(47,bottom-4),
+                   (81,bottom-22),(110,bottom-29),(155,bottom-21),(158,bottom+5),
+                   (105,bottom+3),(74,bottom+15),(38,bottom+9),(-11,bottom+12)],
+                  area=17,offset=4)
+        reg.trim("L09","Ankle bell fin","Pewter",shin,
+                 [(68,bottom-2),(74,bottom+6),(114,bottom-6),
+                  (139,bottom-15),(112,bottom-19),(84,bottom-16)],area=15,offset=6.8)
         reg.panel("L05","Inner ankle wrap","Garnet",shin,
                   [(-146,-122),(-120,-78),(-95,-93),(-83,-194),(-79,bottom+21),
                    (-139,bottom+31),(-155,-228)])
@@ -192,11 +212,23 @@ def build_boot(reg, sign, measure, sec):
     reg.trim("O02","Toe bezel","Scarlet",shoe,
              [(-64,flex+16),(-25,flex+11),(25,flex+11),(63,flex+16),
               (57,length-20),(25,length-7),(-25,length-7),(-57,length-20)],area=14,offset=3.1)
+    # Close the toe visually without covering the outsole or crossing
+    # the shoe crease. The end of this cap rolls back at both corners.
+    def lip(u,v,t):
+        arc=(u/foot)**2
+        return np.column_stack((u,-length-gap+10.3*arc-t,v))
+    reg.panel("O13","Toe return","Garnet",lip,
+              [(-foot*.84,39),(-foot*.69,51),(-foot*.31,57),(foot*.31,57),
+               (foot*.69,51),(foot*.84,39),(foot*.63,35),(-foot*.63,35)],
+              area=10,wall=2.2)
+    reg.trim("O14","Toe edge","Crimson",lip,
+             [(-foot*.68,41),(-foot*.51,48),(0,51),(foot*.51,48),
+              (foot*.68,41),(foot*.24,44),(-foot*.24,44)],area=9,offset=2.75)
     reg.panel("O03","Lace shield","Crimson",shoe,
               [(-86,98),(-47,111),(-22,peak-4),(22,peak-4),(45,111),(85,98),
                (88,flex-24),(52,flex-15),(-56,flex-15),(-88,flex-24)],area=19)
     reg.trim("O04","Instep step","Garnet",shoe,
-             [(-52,163),(-24,peak+5),(24,peak+5),(52,163),(44,193),(0,180),(-44,193)],offset=2.95,area=14)
+             [(-52,163),(-24,peak+5),(24,peak+5),(52,163),(44,193),(0,180),(-44,193)],offset=2.95,area=14,wall=1.84)
     reg.trim("O05","Lace band","Steel",shoe,
              [(-66,192),(-41,200),(0,190),(41,200),(66,192),(59,207),(0,205),(-59,207)],offset=3.0,area=14,wall=1.88)
     guard = Sweep([(39,heel+gap,53+gap,0,-49),(collar-18,heel+gap+5,59+gap,0,-49)],

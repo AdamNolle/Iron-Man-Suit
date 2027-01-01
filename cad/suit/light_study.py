@@ -1,291 +1,481 @@
-"""Check the independent shirt light and print its fitting and reflector templates.
-
-Rays show geometrical obstruction, not luminance, glare or temperature. All
-private diagrams are for measuring a first article. No connection joins the
-wearer's lamp to the hard outer torso.
-"""
-import json
+"""C1 geometric optics and hand-assembly trials for the local Workshop."""
+from argparse import ArgumentParser
+from dataclasses import dataclass
 from pathlib import Path
+import math
+
 import numpy as np
+from scipy.spatial import ConvexHull
 import trimesh
 from trimesh.ray.ray_pyembree import RayMeshIntersector
-from shapely import Polygon
-from shapely.affinity import translate
-from shapely.geometry.polygon import orient
 
-from fitting import OUT, save_json
-from geometry import BOTH, MARKS
 from assembly import assembly
+from check_assembly import overlaps, solid
+from fitting import OUT, ROOT, SIDES, save_json, transform_matrix
+from geometry import BOTH, MARKS
 from hardware import SHIRT_LIGHT
-from entry import shirt_envelope
-from check_assembly import solid
-from patterns import flatten_part
-from paper import Book, W, INK, COOL, GOLD, SOFT, RED, RULE, MIST, WHITE, TITLE, BOLD, BOOK
+from paper import BOLD, BOOK, COOL, GOLD, INK, MIST, RED, RULE, SOFT, W, Book
 
 
-def film(part):
-    pat=flatten_part(part,exterior=True)
-    if pat.metrics["overlap_pct"]>.01 or pat.metrics["flipped_triangles"] or pat.metrics["edge_abs_p95_pct"]>3:
-        raise ValueError("Excessive distortion at "+part.id)
-    if len(pat.loops)!=1:raise ValueError("Unexpected hole on "+part.id)
-    # Positive signed area in the flattened chart corresponds to the winding
-    # of the stored triangles. Check actual exterior, including the reflected side.
-    n=len(pat.points)
-    v=part.mesh.vertices
-    tri=v[n:2*n][pat.faces]
-    sense=np.sign(np.median(np.einsum("ij,ij->i",np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]),
-                         (v[n:2*n]-v[:n])[pat.faces[:,0]])))
-    loop=pat.points[pat.loops[0]]*[1,-sense]
-    poly=orient(Polygon(loop),sign=1).buffer(-.4)
-    assert poly.geom_type=="Polygon" and poly.is_valid and poly.area>10
-    x0,y0,x1,y1=poly.bounds
-    if max(x1-x0,y1-y0)>23:raise ValueError("Film tile exceeds layout "+part.id)
-    return translate(poly,-(x0+x1)/2,-(y0+y1)/2),pat.metrics["edge_abs_p95_pct"]
+CAD_RECIPE = ROOT / 'cad' / 'hand' / 'Lights.scad'
+THRESHOLD_MM3 = 0.015
+NEAR_MM = 5.0
+BEZELS = {'43': '43-R02', '46': '46-R10'}
+CHEST = ('C-C01', 'C-R03', *BEZELS.values(), *SHIRT_LIGHT)
+PALM = {side: tuple(f'C-D{i}-{side}' for i in (10, 11, 12, 13)) for side in ('L', 'R')}
+SHELL = ('Chest', 'Reactor', 'Entry', 'Abdomen')
+STEP = 0.5
 
 
-def optical(reg):
-    """Trace the ring's nominal centers to the first diffuser.
-
-    The Mark 46 mask lies beyond the diffuser. Sample the actual centered
-    aperture as an orthographic footprint, without modeling scattering.
-    """
-    p=reg.parts
-    c=np.array([0.,reg.reactor_y-3.2,reg.fit.reactor])
-    ring=np.array(p["C-R04"].mesh.bounds)
-    emit_y=ring[0,1]
-    a=np.arange(16)*np.pi/8
-    emitters=c+np.column_stack((19.05*np.cos(a),a*0,19.05*np.sin(a)))
-    emitters[:,1]=emit_y
-    rear_y=float(p["C-R03"].mesh.bounds[1,1])
-    guard=RayMeshIntersector(p["C-R06"].mesh)
-    shell=RayMeshIntersector(trimesh.util.concatenate([p[k].mesh for k in ("C-R01","C-C01")]))
-    samples={}
-    clear_profiles={}
-    for mark in MARKS:
-        # Shoot normal sight lines through each variant's true rigid mask.
-        # Test only the projected window and a small edge inset.
-        visible=RayMeshIntersector(trimesh.util.concatenate([p[k].mesh for k in
-                      (["C-R02"] if mark=="43" else ["C-R02","46-R10"])]))
-        pts=np.array([[x,rear_y,c[2]+z] for z in np.arange(-24,25,2)
-                      for x in np.arange(-24,25,2) if x*x+z*z<=24**2])
-        rays=np.tile([0.,-1.,0.],(len(pts),1))
-        to=pts[~visible.intersects_any(pts,rays)]
-        assert len(to)>200
-        samples[mark]=to
-        clear_profiles[mark]=[[(round(float(v),2)) for v in (t[0],t[2]-c[2])] for t in to]
-    nominal={}
-    cases=[]
-    for dx in (-10,-5,0,5,10):
-        for dz in (-10,-5,0,5,10):
-            off=np.array([dx,0.,dz])
-            run={"dx":dx,"dz":dz}
-            directions=np.tile([0.,-1.,0.],(16,1))
-            run["centers"]=int(np.count_nonzero(~shell.intersects_any(emitters+off,directions)))
-            for mark,to in samples.items():
-                starts=np.tile(emitters,(len(to),1))
-                vectors=np.repeat(to,16,axis=0)-(starts+off)
-                blocked=guard.intersects_any(starts,vectors)|shell.intersects_any(starts+off,vectors)
-                hits=(~blocked).reshape((-1,16)).sum(axis=1)
-                run[mark]=dict(points=len(hits),fewest=int(hits.min()),mean=round(float(hits.mean()),2),
-                     unlit=int((hits==0).sum()))
-                if dx==0 and dz==0:nominal[mark]=hits.tolist()
-            cases.append(run)
-    return dict(ledRadiusMm=19.05,lampToDiffuserMm=round(float(emit_y-rear_y),2),
-                rays=16*len(cases)*sum(len(v) for v in samples.values()),
-                samples=clear_profiles,nominal=nominal,cases=cases)
+def intersect_bounds(a, b, margin):
+    return np.all(a[0] - margin <= b[1]) and np.all(b[0] - margin <= a[1])
 
 
-def clothing(reg):
-    lamp=solid(shirt_envelope(reg))
-    body=solid(reg.fit.body())
-    # Check additional closed-front offset trials on the nearest rigid parts.
-    common=[p for p in reg.parts.values() if p.id not in SHIRT_LIGHT and p.region in ("Chest","Reactor","Abdomen")]
-    front={mark:solid(trimesh.util.concatenate([p.mesh for p in common if p.mark in (BOTH,mark)])) for mark in MARKS}
-    result=[]
-    for x in (-10,-5,0,5,10):
-        for dz in (-10,-5,0,5,10):
-            for back in (-5,0,5):
-                q=lamp.translate([x,back,dz])
-                distances={mark:round(float(q.min_gap(t,24)),2) for mark,t in front.items()}
-                result.append(dict(x=x,z=dz,back=back,skin=round(float(q.min_gap(body,20)),2),**distances))
+def slide(axis, distance):
+    return [(f'offset {mm:g} mm', transform_matrix(np.asarray(axis) * mm))
+            for mm in np.linspace(distance, 0, int(distance / STEP) + 1)]
+
+
+def twist_path(center, forward):
+    # The three tabs enter the indexed bridge at -32 degrees, then rotate
+    # in the landing grooves at seated depth. Reversing follows the same path.
+    at_entry = trimesh.transformations.rotation_matrix(math.radians(-32), forward, center)
+    approach = [(label + ' at -32 degrees', place @ at_entry) for label, place in slide(forward, 12)]
+    lock = [(f'seated {degree:g} degrees',
+             trimesh.transformations.rotation_matrix(math.radians(degree), forward, center))
+            for degree in np.linspace(-31.5, 0, 64)]
+    return [*approach, *lock]
+
+
+@dataclass
+class Trial:
+    name: str
+    moving: tuple
+    fixed: tuple
+    poses: list
+
+    def check(self, cache, parts):
+        closest = {}
+        collisions = {}
+        for index, (step, pose) in enumerate(self.poses):
+            for key in self.moving:
+                moved = cache[key].transform(pose[:3, :])
+                bounds = np.asarray(moved.bounding_box()).reshape(2, 3)
+                for other in self.fixed:
+                    if not intersect_bounds(bounds, parts[other].mesh.bounds, NEAR_MM):
+                        continue
+                    gap = float(moved.min_gap(cache[other], NEAR_MM))
+                    pair = key, other
+                    if gap < NEAR_MM and (pair not in closest or gap < closest[pair]['gapMm']):
+                        closest[pair] = dict(moving=key, stationary=other, gapMm=gap, pose=step)
+                    if gap > .001:
+                        continue
+                    volume = float(overlaps(moved, cache[other]))
+                    if volume > THRESHOLD_MM3 and (pair not in collisions or
+                                                   volume > collisions[pair]['overlapMm3']):
+                        collisions[pair] = dict(moving=key, stationary=other, overlapMm3=volume,
+                                                pose=step, sample=index + 1)
+        near = sorted(closest.values(), key=lambda pair: (pair['gapMm'], pair['stationary']))
+        failed = sorted(collisions.values(), key=lambda pair: -pair['overlapMm3'])
+        for pair in near:
+            pair['gapMm'] = round(pair['gapMm'], 3)
+        for pair in failed:
+            pair['overlapMm3'] = round(pair['overlapMm3'], 5)
+        return dict(trial=self.name, parts=list(self.moving), stations=len(self.poses),
+                    obstacleCount=len(self.fixed), nearby=near, overlaps=failed, cleared=not failed)
+
+
+def insertion_trials(reg):
+    p = reg.parts
+    forward = np.array([0., -1., 0.])
+    center = np.array([0., reg.reactor_y, reg.fit.reactor])
+    chest = tuple(q.id for q in p.values() if q.region in SHELL or q.region == 'Power')
+    trials = []
+    for mark, bezel in BEZELS.items():
+        fixed = tuple(k for k in chest if p[k].mark in (BOTH, mark) and k != bezel)
+        trials.append(Trial(f'Mark {mark} bezel', (bezel,), fixed, twist_path(center, forward)))
+        trials.append(Trial(f'Mark {mark} lens before bezel', ('C-R03',),
+                            tuple(k for k in fixed if k != 'C-R03'), slide(forward, 12)))
+    # Insert and service the bib with it off the wearer and torso. Leave the
+    # guard off to slide the plug-in emitters from the open channel ends.
+    for key, other in (('C-R04', 'C-R08'), ('C-R08', 'C-R04')):
+        trials.append(Trial(f'{key} emitter side entry', (key,), ('C-R05', other), slide((1, 0, 0), 36)))
+    trials.append(Trial('Chest bib guard', ('C-R06',), ('C-R04', 'C-R05', 'C-R08'), slide(forward, 12)))
+    for side, (sled, guard, disc, emitter) in PALM.items():
+        normal = np.linalg.inv(p[sled].mesh.metadata['print_datum'])[:3, 2]
+        nearby = tuple(q.id for q in p.values() if q.side[0:1].upper() == side and
+                       q.region in ('Hands', 'Forearms', 'Elbows') and q.id not in (guard, disc))
+        trials.append(Trial(f'{side} palm emitter into sled', (emitter,),
+                            tuple(k for k in nearby if k != emitter), slide(normal, 12)))
+        trials.append(Trial(f'{side} palm lens into detached guard', (disc,), (guard,), slide(-normal, 8)))
+        trials.append(Trial(f'{side} palm guard and lens', (guard, disc), nearby, slide(normal, 12)))
+    keys = {key for trial in trials for key in (*trial.moving, *trial.fixed)}
+    cache = {key: solid(p[key].mesh) for key in keys}
+    output = []
+    for trial in trials:
+        row = trial.check(cache, p)
+        print(f"{row['trial']}: {row['stations']} stations, {len(row['overlaps'])} overlapping pair(s)", flush=True)
+        output.append(row)
+    return output
+
+
+def center(mesh):
+    return np.mean(mesh.bounds, axis=0)
+
+
+def cast(samples, origins, targets, shadow, apertures):
+    """Count unoccluded finite point-to-target segments and axial window dots."""
+    origin = np.tile(origins, (len(targets), 1))
+    vectors = np.repeat(targets, len(origins), axis=0) - origin
+    length = np.linalg.norm(vectors, axis=1)
+    directions = vectors / length[:, None]
+    hit, index, _ = shadow.intersects_location(origin, directions, multiple_hits=True)
+    distance = np.einsum('ij,ij->i', hit - origin[index], directions[index])
+    blocked = np.zeros(len(origin), dtype=bool)
+    blocked[index[(distance > .02) & (distance < length[index] - .02)]] = True
+    hits = (~blocked).reshape((-1, len(origins))).sum(axis=1)
+    return dict(points=np.asarray(samples).round(2).tolist(), sourceCount=len(origins),
+                counts=hits.tolist(), unlit=int(np.count_nonzero(hits == 0)),
+                fractions=dict(anyVisible=round(float(np.mean(hits > 0)), 3),
+                               allVisible=round(float(np.mean(hits == len(origins))), 3)),
+                stacksTested=apertures, rays=len(hits) * len(origins))
+
+
+def aperture(reg, lens_id, forward, x_axis, up_axis, obstacles, masks, emitter_ids, long_axis):
+    p = reg.parts
+    lens = p[lens_id].mesh
+    location = center(lens)
+    rear_face = (lens.vertices - location) @ forward
+    rear = location + forward * rear_face.min()
+    radius = float(np.ptp((lens.vertices - location) @ x_axis) / 2)
+    step = 2
+    extent = int(radius) // step * step
+    uv = np.array([(x, y) for x in range(-extent, extent + 1, step)
+                   for y in range(-extent, extent + 1, step) if x*x + y*y <= (radius-.8)**2])
+    points = rear + uv[:, :1] * x_axis + uv[:, 1:] * up_axis
+    aperture_shape = RayMeshIntersector(trimesh.util.concatenate([p[k].mesh for k in masks]))
+    keep = ~aperture_shape.intersects_any(points, np.repeat([forward], len(points), axis=0))
+    if not np.any(keep):
+        raise ValueError(f'No open samples through {masks}')
+    opacities = RayMeshIntersector(trimesh.util.concatenate([p[k].mesh for k in obstacles]))
+    emit = []
+    for key in emitter_ids:
+        mesh = p[key].mesh
+        middle = center(mesh)
+        face = middle + forward * np.max((mesh.vertices - middle) @ forward)
+        # A short strip of three points approximates the small frosted center.
+        emit.extend(face + d * long_axis for d in (-2.5, 0, 2.5))
+    emit = np.asarray(emit)
+    result = cast(uv[keep], emit, points[keep], opacities, [lens_id, *masks])
+    result['rearFaceGapMm'] = round(float(np.mean((rear - emit) @ forward)), 2)
     return result
 
 
+def optical(reg):
+    fb = np.array([0., -1., 0.])
+    across = np.array([1., 0., 0.])
+    vertical = np.array([0., 0., 1.])
+    result = {mark: aperture(reg, 'C-R03', fb, across, vertical, ('C-C01', 'C-R06'),
+                             ('C-C01', bezel), ('C-R04', 'C-R08'), across)
+              for mark, bezel in BEZELS.items()}
+    for side, (sled, guard, lens, emitter) in PALM.items():
+        frame = np.linalg.inv(reg.parts[sled].mesh.metadata['print_datum'])
+        x_axis, y_axis, normal = frame[:3, :3].T
+        result[side] = aperture(reg, lens, normal, x_axis, y_axis, (sled, guard), (guard,), (emitter,), y_axis)
+    return result
+
+
+def shirt_gaps(reg):
+    cloth = solid(trimesh.convex.convex_hull(np.vstack([reg.parts[k].mesh.vertices for k in SHIRT_LIGHT])))
+    front = [p for p in reg.parts.values() if p.id not in SHIRT_LIGHT and p.region in SHELL]
+    groups = {mark: solid(trimesh.util.concatenate([p.mesh for p in front if p.mark in (BOTH, mark)]))
+              for mark in MARKS}
+    groups['body'] = solid(reg.fit.body())
+    shifts = [(x, y, z) for x in (-5, 0, 5) for y in (-3, 0, 3) for z in (-5, 0, 5)]
+    return [dict(offsetMm=pose, gapsMm={key: round(float(cloth.translate(pose).min_gap(hard, 40)), 2)
+                                      for key, hard in groups.items()}) for pose in shifts]
+
+
+def service_probes(reg):
+    """Test trial plug corridors and anti-turn holes with simple dead gauges."""
+    parts = reg.parts
+    results = []
+
+    def probe(label, mesh, nearby):
+        shape = solid(mesh)
+        vols = {key: round(float(overlaps(shape, solid(parts[key].mesh))), 5) for key in nearby}
+        results.append(dict(probe=label, overlapsMm3=vols, cleared=max(vols.values()) <= THRESHOLD_MM3))
+
+    box_size = (8, 12, 4)
+    def plug(label, lamp, axes, nearby):
+        href = np.eye(4)
+        href[:3, :3] = np.column_stack(axes)
+        emitter = parts[lamp].mesh
+        here = center(emitter)
+        depth = max((emitter.vertices - here) @ href[:3, 1])
+        href[:3, 3] = here + (depth + box_size[1] / 2) * href[:3, 1]
+        part = trimesh.creation.box(box_size).apply_transform(href)
+        probe(label, part, nearby)
+
+    for key, sign in (('C-R08', 1), ('C-R08', -1), ('C-R04', -1)):
+        plug(f'{key} Belt end {sign:+d}', key, ([0, 0, 1], [sign, 0, 0], [0, -sign, 0]),
+             ('C-R05', 'C-R06'))
+    for side, (sled, guard, disc, emitter) in PALM.items():
+        local = np.linalg.inv(parts[sled].mesh.metadata['print_datum'])
+        plug(f'{side} palm Belt end', emitter, local[:3, :3].T, (sled, guard, disc))
+    frame = np.linalg.inv(parts['C-C01'].mesh.metadata['print_datum'])
+    for mark, bezel in BEZELS.items():
+        for x in (-3.5, 3.5):
+            pin = trimesh.creation.cylinder(radius=1, height=26, sections=32)
+            pin.apply_translation((x, 31.35, 11))
+            pin.apply_transform(frame)
+            probe(f'Mark {mark} keeper hole {x:+g}', pin, ('C-C01', bezel))
+    return dict(plugGaugeMm=list(box_size), keeperGaugeDiameterMm=2, trials=results)
+
+
+def lens_capture(reg):
+    results = {}
+    parts = reg.parts
+
+    def measure(key, forward, neighbors, backing):
+        original = solid(parts[key].mesh)
+        fixed = [(other, solid(parts[other].mesh)) for other in neighbors]
+        hits = {}
+        for name, sign in (('inward', -1), ('outward', 1)):
+            for station in range(1, 51):
+                depth = station * .05
+                moved = original.translate((sign * depth * forward).tolist())
+                obstacles = [other for other, static in fixed if overlaps(moved, static) > THRESHOLD_MM3]
+                if obstacles:
+                    hits[name] = {'firstContactMm': round(depth, 2), 'parts': obstacles}
+                    break
+            else:
+                hits[name] = {'firstContactMm': None, 'parts': []}
+        hits['backedByPrint'] = hits['inward']['parts'] == [backing]
+        hits['capturedInModel'] = hits['backedByPrint'] and bool(hits['outward']['parts'])
+        return hits
+
+    for mark, bezel in BEZELS.items():
+        results[mark] = measure('C-R03', np.array([0., -1., 0.]), ('C-C01', bezel), 'C-C01')
+    for side, (sled, guard, disc, emitter) in PALM.items():
+        frame = np.linalg.inv(parts[sled].mesh.metadata['print_datum'])
+        results[side] = measure(disc, frame[:3, 2], (sled, guard, emitter), sled)
+    return results
+
+
+def projected(book, reg, keys, axes, datum, box, palette):
+    x, y, width, height = box
+    meshes = [reg.parts[key].mesh.copy().apply_transform(datum) for key in keys]
+    points = [mesh.vertices[:, axes] for mesh in meshes]
+    each = np.vstack(points)
+    center_uv = (each.min(axis=0) + each.max(axis=0)) / 2
+    span = np.maximum(np.ptp(each, axis=0), 1)
+    scale = min((width - 12) / span[0], (height - 10) / span[1])
+    for mesh, pts, color in zip(meshes, points, palette):
+        hull = pts[ConvexHull(pts).vertices]
+        uv = (hull - center_uv) * [scale, -scale] + [x + width / 2, y + height / 2]
+        book.poly(uv, color, .35)
+        at = (center(mesh)[list(axes)] - center_uv) * [scale, -scale] + [x + width / 2, y + height / 2]
+        book.circle(*at, .9, color, color, .2)
+
+
+def introduction(book, reg):
+    book.start('01 / Stack and service', 'Four plug-in emitters',
+               'C1 chest and palms, shared across Mark 43 and Mark 46. Seat the passive lens stack by hand. '
+               'The chest power, emitters and all leads stay on the independent fabric bib.')
+    book.rect(13, 50, 91, 69, MIST, RULE)
+    book.rect(112, 50, 91, 69, MIST, RULE)
+    book.txt(17, 57, 'CHEST / SIDE PROJECTION', 8.7, BOLD, SOFT)
+    book.txt(116, 57, 'PALM / SIDE PROJECTION', 8.7, BOLD, SOFT)
+    chest = ('C-R05', 'C-R04', 'C-R06', 'C-C01', 'C-R03', '43-R02')
+    projected(book, reg, chest, (1, 2), np.eye(4), (23, 61, 71, 51), (COOL, GOLD, COOL, SOFT, RED, SOFT))
+    palm = PALM['L']
+    projected(book, reg, palm, (2, 1), reg.parts[palm[0]].mesh.metadata['print_datum'],
+              (122, 61, 71, 51), (COOL, SOFT, RED, GOLD))
+    book.txt(17, 114, 'RED: LENS    GOLD: STOCK EMITTER    BLUE: SUPPORT', 7.9, BOLD, SOFT, maxw=82)
+    book.txt(116, 114, 'PROJECTIONS SHOW ENVELOPES, NOT SECTIONS', 7.9, BOLD, SOFT, maxw=82)
+
+    rows = [
+        ('Chest optics on the armor', 'With the bezel off, place C-R03 (56.8 mm diameter, 1.6 mm thick) '
+         'in the C-C01 recess. Align the three tabs of 43-R02 or 46-R10 at the unlocked index and lower '
+         'directly onto the socket. Turn to the final upright index, then fit the hand-removable anti-turn keeper. '
+         'Test that a light reverse turn cannot undo it with the keeper in place.'),
+        ('Light on the bib', 'With C-R06 off, slide the two stock bars C-R04 and C-R08 into the open '
+         'channels of C-R05, frosted faces toward the diffuser. Seat the guard by hand. Secure the stack '
+         'with the planned fabric keepers in the open slots. Leave both ends free to accept matching stock Belt plugs.'),
+        ('Palms', 'Place C-D13 from above into the C-D10 sled on each glove, with its open socket '
+         'toward the wrist. Seat C-D12 (26 mm diameter, 1.6 mm thick) from the back of detached C-D11, '
+         'then lower the lens and guard together. Fit the keeper through the open side slots. Leave the stock wiring '
+         'unloaded by the guard and the glove free to move.'),
+    ]
+    y = 130
+    for title, text in rows:
+        book.txt(13, y, title, 11.4, BOLD, RED)
+        y = book.para(13, y + 7, text, W - 26, 9.8, 4.7) + 7
+    book.note(y + 2, 'Service by hand', 'Keep lugs, sockets and lens seats free of paint. Release the keeper '
+              'before reversing a fitted part. Keep plugs isolated while adjusting the holders. The fit trial '
+              'checks tool-free engagement with the real print and fabric in place.', 25)
+
+
+def insertion_page(book, study):
+    book.start('02 / Fit checks', 'Seat, turn and lift out',
+               'Fitted source geometry. Rigid meshes were checked at intervals along candidate service paths. '
+               'Use the results to choose what to test gently on the first print.')
+    widths = (13, 93, 115, 177)
+
+    def line(y, row, header=False):
+        if header:
+            book.rect(13, y - 5.3, W - 26, 8, MIST)
+        for x, text, width in zip(widths, row, (80, 22, 62, 25)):
+            book.txt(x + 1, y, text, 8.8, BOLD if header else BOOK, INK, maxw=width - 2)
+        book.line(13, y + 2.4, W - 13, y + 2.4, .19, RULE)
+
+    y = 55
+    line(y, ('MOVE TEST', 'STATIONS', 'CLOSEST RIGID PAIR', 'RESULT'), True)
+    for item in study['insertion']:
+        y += 9.4
+        pair = next(iter(item['nearby']), None)
+        proximity = f"{pair['gapMm']:.2f} mm / {pair['stationary']}" if pair else f'>= {NEAR_MM:g} mm'
+        line(y, (item['trial'], item['stations'], proximity, 'Clear' if item['cleared'] else 'HOLD'))
+    y = book.para(13, y + 12, 'Chest bezels approach 12 mm at the unlocked index, then turn from '
+                  '-32 to 0 degrees at seated depth. Lens, bib and palm parts use straight insertion and reverse withdrawal. '
+                  'Seat the palm lens in the detached guard before installing the combined stack over the sled.',
+                  W - 26, 9.8, 4.7)
+    probes = study['serviceProbes']['trials']
+    y = book.para(13, y + 2, f"Trial gauges cleared {sum(r['cleared'] for r in probes)} of {len(probes)} port and keeper paths. "
+                  'The plug gauge is 8 mm wide, 4 mm thick and 12 mm long. Measure the stock plugs and '
+                  'both keeper holes on the print.', W - 26, 9.6, 4.5)
+    book.note(y + 5, 'Read the closest pairs',
+              'A zero gap on a support or seat is expected. Positive clearance is measured only at sampled CAD stations. '
+              'The report records overlaps above 0.015 cubic mm. It does not qualify twist torque, keeper force, '
+              'extrusion variation, lens retention or plug fit.', 30)
+
+
+def appearance_page(book, data):
+    book.start('03 / Optical reach', 'Where bare rays can reach',
+               'The maps show straight-line visibility to an ideal screen at each diffuser. Use the real lights '
+               'and translucent prints to judge how the finished suit looks.')
+    for j, (key, label) in enumerate((('43', 'MARK 43 CHEST'), ('46', 'MARK 46 CHEST'),
+                                   ('L', 'LEFT PALM'), ('R', 'RIGHT PALM'))):
+        x = 60 + j % 2 * 96
+        y = 86 + (j // 2) * 69
+        item = data['optical'][key]
+        ratio = 1 if key in BEZELS else 1.8
+        for (u, v), n in zip(item['points'], item['counts']):
+            color = RED if not n else COOL if n == item['sourceCount'] else GOLD
+            book.circle(x + u * ratio, y - v * ratio, .85, None, color)
+        book.txt(x, y + 31, label, 9.3, BOLD, INK, 'center')
+        msg = f"{item['rearFaceGapMm']:.1f} mm to diffuser / {len(item['points'])} samples"
+        book.txt(x, y + 36, msg, 8.1, BOOK, SOFT, 'center')
+    y = book.para(13, 204, 'Teal dots can see every sampled source point. Gold dots can see a subset. '
+                  'Red dots have no geometrically open path in this model. The study samples three points per '
+                  'frosted emitter window and samples the visible diffuser in 2 mm steps.', W - 26, 9.7, 4.7)
+    book.note(y + 5, 'Check the view in person',
+              'Use steady white and compare both chest trims and palms in the same room. Light scattering, output, '
+              'angle of view, color, glare and surface finish depend on the real parts.', 27)
+
+
+def signoff_page(book, data):
+    book.start('04 / Bench and wear', 'Witness the first assembly',
+               'Keep batteries disconnected for insertion and release trials. Use real parts and a helper before '
+               'wearing the lighting.')
+    check = [
+        'Seat the chest disc flat before rotating the indexed trim. It should stay captive without bowing.',
+        'Fit and remove each bezel by hand with its keeper. Check upright trim orientation on both marks.',
+        'Dry-seat both chest bars and both palm lamps. Grip each stock plug by its reinforced end.',
+        'Seat each palm disc in the detached guard, fit the stack and check secure retention through flex.',
+        'Use broad loops and keep all Belt and Flux leads on their own soft supports.',
+        'With the banks out, open both G53 and G54 releases in both orders. The bib must clear the rigid shell.',
+        'Compare thin diffuse samples face-on and from the side. Look for edge loss, hotspots and stray light.',
+        'Exercise each bank button and USB-A cutoff. Finish the C1 Harness record.',
+    ]
+    y = 55
+    for message in check:
+        book.rect(13, y - 3.2, 3.8, 3.8, None, SOFT)
+        y = book.para(21, y, message, W - 34, 9.8, 4.5) + 5.6
+    palms = {side: data['lensCapture'][side] for side in ('L', 'R')}
+    if not all(item['capturedInModel'] for item in palms.values()):
+        y = book.note(y + 1, 'Palm retention hold',
+                      'The nominal palm disc reaches the emitter before the printed sled stops inward movement. '
+                      'Support the perimeter independently of the emitter and retest both gloves before wear.', 25) + 2
+    else:
+        y = book.para(13, y + 1, 'The four D10 lands should back the disc perimeter without loading the emitter. '
+                      'Press gently around the real disc edge and confirm it cannot touch the lamp.', W - 26, 9.6, 4.5) + 2
+    minimum = data['bibOffsetMinimumMm']
+    book.note(y + 1, 'Offset trial near the chest',
+              f"Across 27 static shift samples, minimum modeled bib-to-rigid gap was {minimum['43']:.1f} mm on Mark 43 "
+              f"and {minimum['46']:.1f} mm on Mark 46. The smallest distance to the body proxy was {minimum['body']:.1f} mm. "
+              'Move the soft support by hand to check breath, fabric drift and the actual release path.', 32)
+    y += 44
+    for label in ('Mark 43 / Mark 46 and serial', 'Disc and guard adjustments', 'Unpowered release / helper', 'Bench observations and date'):
+        book.txt(13, y, label, 9.3, BOLD, INK)
+        book.line(75, y + 1, W - 13, y + 1)
+        y += 10
+
+
+def validate_active(reg):
+    expected = set(CHEST) | {key for parts in PALM.values() for key in parts}
+    if not expected.issubset(reg.parts):
+        raise ValueError('Expected C1 chest and palm parts: ' + ', '.join(sorted(expected - reg.parts.keys())))
+    sources = {'C-R04', 'C-R08', 'C-D13-L', 'C-D13-R'}
+    if set(SHIRT_LIGHT) != {'C-R04', 'C-R05', 'C-R06', 'C-R08'}:
+        raise ValueError('C1 bib membership changed')
+    for key in expected:
+        part = reg.parts[key]
+        if not part.mesh.is_volume or part.mesh.body_count != 1 or part.printable == (key in sources):
+            raise ValueError(f'Unexpected C1 part or stock designation: {key}')
+    if not CAD_RECIPE.is_file():
+        raise FileNotFoundError(CAD_RECIPE)
+    return sorted(expected)
+
+
 def report(reg):
-    light=optical(reg)
-    print("Optical scan complete",light["cases"][12],flush=True)
-    garment=clothing(reg)
-    worst={mark:min(row[mark] for row in garment)for mark in ("skin","43","46")}
-    stats=light["cases"][12]
-    print("Optics",light["rays"],"rays, nominal",stats,"worst",worst,flush=True)
-    print("Unlit proxy samples: ",max(c[m]["unlit"] for m in MARKS for c in light["cases"]),flush=True)
-    if any(worst[m]<1 for m in worst) or stats["centers"]!=16 or any(stats[m]["unlit"] for m in MARKS):
-        raise ValueError("Review emitter or shirt placement")
-    return dict(rays=light,wearer=garment,minimum=worst)
+    active = validate_active(reg)
+    trials = insertion_trials(reg)
+    illumination = optical(reg)
+    garments = shirt_gaps(reg)
+    minimum = {key: min(row['gapsMm'][key] for row in garments) for key in ('body', *MARKS)}
+    return dict(revision='C1', units='mm', activeParts=active, insertion=trials, serviceProbes=service_probes(reg),
+                lensCapture=lens_capture(reg),
+                insertionOverlapThresholdMm3=THRESHOLD_MM3, optical=illumination,
+                bibOffsetTrials=garments, bibOffsetMinimumMm=minimum,
+                physicalAcceptance='pending',
+                limits=['Nominal meshes, 0.5 mm linear and 0.5 degree rotary samples.',
+                        'Overlap check does not verify resistance to withdrawal or friction.',
+                        'Lens capture uses 0.05 mm axial steps and checks first material contact, without load.',
+                        'The modeled LEDs are centered frosted-window proxies with no emission lobe.',
+                        'No radiation, diffusion, finish, heat, plug geometry, fabric or body motion is predicted.'])
 
 
-def intro(b,reg,entry):
-    b.start("01   /   Assembly","An air gap behind the chest",
-           "Attach the lamp only to the wearer’s soft bib. Keep every electrical lead off the two rigid outer assemblies.")
-    b.rect(13,47,W-26,76,MIST)
-    b.image(str(Path(__file__).resolve().parents[2]/"build/studio/guide/pod.webp"),16,49,W-32,70)
-    b.txt(13,131,"Front to back     /     Guard screws, R06, R07, R04 and R05",10,BOLD,SOFT)
-    b.txt(13,143,"Wearer side",14,TITLE,RED)
-    b.txt(112,143,"Armor side",14,TITLE,RED)
-    y=b.para(13,151,"1   Dry-seat the 44.5 mm ring on the six small lands inside the tray. Turn it until no land presses a solder joint or device. Route the pigtail out at six o’clock. Pad the 11 mm opening.",88,10,4.8)
-    y=b.para(13,y+3,"2   Insulate the contacts. Seat the clear window in R06. Press the guard down by hand. Test three M2 × 10 forming screws in matching scrap first. Check the actual tip depth and component height.",88,10,4.8)
-    z=b.para(112,151,"3   Fit the hollow R01 to C-C01. Put the round opal R03 behind R02. Retain that optic on both suits. For Mark 46 add the three spacers, trapezoid lens R11 and mask R10 with its wide end up.",90,10,4.8)
-    z=b.para(112,z+3,"4   Align the lamp across empty space on the supported torso. Adjust the cloth bib. No wire, rigid tube, elastic, adhesive or registration pin crosses the gap. Inspect the visor separately.",90,10,4.8)
-    if max(y,z)>222:raise ValueError("Lamp notes overrun")
-    b.note(223,"Confirm the real clearances",
-           f'The sampled shirt lamp stayed {entry["lightToShell"]["43"]:.1f} mm from Mark 43 and {entry["lightToShell"]["46"]:.1f} mm from Mark 46 at closest entry. '
-           f'The nearest modeled skin gap was {entry["lightToSkin"]:.1f} mm. Allow for breath, slack and the full sewn stack. Repeat forward and reverse on a dummy.',31)
-
-
-def template(b):
-    b.start("02   /   Cut and transfer   /   1 : 1","Wearer-side lamp pattern",
-         "Actual size on Letter. Verify the ruler. The large rectangle is a trial reinforcement area on a loose soft bib. Fit its position to the body before sewing.",scale=True)
-    b.rect(15,51,112,91,MIST,SOFT)
-    x,y=71,96.5
-    b.line(15,y,127,y,.17,SOFT,True)
-    b.line(x,51,x,142,.17,SOFT,True)
-    b.circle(x,y,32,INK)
-    b.circle(x,y,22.8,RULE)
-    b.cross(x,y,RED,3)
-    for dx in (-35.5,35.5):
-        b.line(x+dx,y-12.5,x+dx,y+12.5,3.8,COOL)
-        b.line(x+dx,y-12.5,x+dx,y+12.5,.2,WHITE)
-        b.line(x+dx,y+20,x+dx,y+24,.2,COOL)
-    for a in np.radians([90,210,330]):
-        b.circle(x+27.8*np.cos(a),y-27.8*np.sin(a),1.25,INK)
-    b.rect(x-5.5,y+20,11,14,WHITE,SOFT)
-    b.txt(71,136,"Lead down",8.5,BOLD,RED,"center")
-    b.txt(71,58,"BIB    /    112 × 91 TRIAL",8.4,BOLD,SOFT,"center")
-    b.circle(166,87,24.5,INK)
-    b.cross(166,87,COOL)
-    b.txt(166,121,"C-R07    /    Ø49 × 1",10.3,BOLD,INK,"center")
-    b.para(138,129,"Trace on masking film. Remove film from both sides after easing the edge.",58,8.8,4.2,SOFT)
-    b.rect(15,152,120,25,MIST,INK)
-    b.line(75,152,75,177,.25,COOL,True)
-    b.txt(19,162,"25 mm webbing   /   2 pieces   /   120 mm trial",9,BOLD)
-    b.txt(19,172,"Fold through slot",8.4,BOOK,SOFT)
-    b.txt(80,172,"Return to soft bib",8.4,BOOK,SOFT)
-    b.para(141,157,"Use the worn centerline. Place slot centers 71 mm apart. Hold both trial tabs flat and avoid lumps behind the shell.",60,9.2,4.45)
-    b.para(15,189,"Sew each end to a separate reinforced textile patch after fitting. Keep the horizontal 25 mm webbing clear of the 28.8 × 3.8 mm slots’ rounded ends. Make the shirt removable. Avoid closed neck loops. Use a broad soft backing and an opening for the cable exit.",W-30,9.8,4.8)
-    b.note(215,"Inspect the retention and lighting off the body",
-           "The 1.2 mm guard recess takes a 1 mm clear window. Stop if the lens rattles, the ring bows, a screw bottoms, a hot spot develops or a wire is pinched. The separate 2 mm opal lenses are in Fit-check.pdf.",34)
-
-
-def beam_chart(b,study):
-    b.start("03   /   Fit trial","Center the illuminated ring",
-            "This is a geometric visibility study. It cannot predict luminous intensity, thermal performance, beam spread or the effect of the diffusers.")
-    r=study["rays"]
-    b.txt(13,55,"Bare line of sight through the two openings",12,BOLD)
-    for mark,x in (("43",58),("46",156)):
-        for (u,v),n in zip(r["samples"][mark],r["nominal"][mark]):
-            color=RED if n<4 else GOLD if n<9 else COOL if n<15 else "#234255"
-            b.circle(x+u*1.18,93-v*1.18,1.05,None,color)
-        b.txt(x,132,"MARK "+mark,9.5,BOLD,INK,"center")
-    b.para(13,141,f'Points are spaced 2 mm apart on the visible face. Dark blue means 15–16 of the estimated LED centers have a clear path to that area of the first disc. Teal means 9–14, ochre 4–8 and red 0–3. The emission plane is approximately {r["lampToDiffuserMm"]:.1f} mm behind the opal face.',W-26,9.7,4.7)
-    b.txt(13,165,"Direct axes reaching the disc",10.4,BOLD)
-    for i,x in enumerate([-10,-5,0,5,10]):
-        b.txt(39+i*13.3,173,str(x),8.2,BOLD,SOFT,"center")
-        b.txt(21,180+i*7.5,str(-x),8.2,BOLD,SOFT,"right")
-    for row in r["cases"]:
-        i=(row["dx"]+10)//5
-        j=(10-row["dz"])//5
-        v=row["centers"]
-        b.rect(33+i*13.3,175+j*7.5,12,6.5,MIST if v==16 else "#F7E6DE")
-        b.txt(39+i*13.3,180+j*7.5,v,8.9,BOLD,COOL if v==16 else RED,"center")
-    b.para(108,167,"Columns shift the shirt light sideways in mm. Rows shift it up or down. Numbers count direct forward rays from a 16-point ring. At zero shift, each center clears the optical tunnel.",94,9.6,4.65)
-    b.para(108,194,"Bracket the test at ±5 mm, then ±10 mm. Use the real assembly in both postures. If the edges dim, recenter the soft bib.",94,9.5,4.6,SOFT)
-    g=study["minimum"]
-    b.note(222,"Check the room around the lamp",
-           f'Across 75 offset positions including ±5 mm fore and aft, the smallest modeled gaps were {g["skin"]:.1f} mm to skin, {g["43"]:.1f} to Mark 43 and {g["46"]:.1f} to Mark 46. Test breathing and strap drift by hand. These values exclude the fabric stack.',32)
-
-
-def trial(b):
-    b.start("04   /   Witness record","Try the whole release path",
-            "Run both columns with an observer, the actual harness and a supported dummy. Keep a person out of the deliberate jam trials. Log the smallest gap you find.")
-    b.txt(13,53,"Test with the shell supported",10.2,BOLD,INK)
-    b.txt(166,53,"43",10.2,BOLD,RED,"center")
-    b.txt(191,53,"46",10.2,BOLD,RED,"center")
-    for i,copy in enumerate([
-        "Both shirt tabs are secure. No hard pressure point touches skin.",
-        "A single hand can reach the physical cutoff without moving a buckle.",
-        "Cables stay on the shirt and sleeve. All three waist plugs are mated.",
-        "The supported shell can come forward with both top releases open.",
-        "Repeat left side first, then right. Neither lower red tab snags a lead.",
-        "An obstructed door cannot hold the opened front against the wearer.",
-        "Guards cover moving hardware without dragging a wire.",
-        "The shirt light clears the bridge through entry, lift and full exit.",
-        "The visor, apron and waist belt can each come off independently.",
-        "With power off, three waist plugs release for seated belt removal.",
-        "Run the lighting bench record before testing either complete shell.",
-    ]):
-        y=64+i*10
-        b.line(13,y-6,W-13,y-6,.2)
-        b.txt(13,y,copy,9.7,BOOK,INK,maxw=142)
-        for x in [166,191]:b.rect(x-1.7,y-3,3.6,3.6,None,SOFT)
-    for i,label in enumerate(["Gap at full breath","Actual lamp spacing","Left-first result","Right-first result","Witness and date"]):
-        y=178+10*i
-        b.txt(13,y,label,9.7,BOLD)
-        b.line(59,y+1,W-13,y+1)
-    b.note(227,"Stop if anything catches",
-           "Kill power and remove the lamp and harness for diagnosis. Resolve a snag, pressure point, loss of sight or failing release off the wearer. Recheck both suits after every routing change.",28)
-
-
-def trim_sheet(b,reg):
-    b.start("05   /   Mark 46   /   1 : 1","Reflective film for the 28 accents",
-            "Print at 100%. The drawing shows the visible side of the film. Use scrap first. A 0.4 mm inset keeps the cut back from each painted edge.",scale=True)
-    items=[p for p in reg.parts.values() if p.finish=="Ice" and p.printable]
-    assert len(items)==28
-    items.sort(key=lambda p:p.id)
-    svg=['<svg xmlns="http://www.w3.org/2000/svg" width="180mm" height="148mm" viewBox="0 0 180 148">',
-         '<g fill="none" stroke="black" stroke-width="0.09">']
-    cuts={}
-    for i,p in enumerate(items):
-        shape,error=film(p)
-        col=i%7
-        row=i//7
-        x=13+col*25.5
-        y=16.5+row*36
-        shift=translate(shape,x,y)
-        d="M "+" L ".join(f"{u:.4f},{v:.4f}"for u,v in list(shift.exterior.coords)[:-1])+" Z"
-        svg.append(f'<path id="{p.id}" d="{d}"/>')
-        pts=np.array(shift.exterior.coords)+[18,48]
-        b.poly(pts,INK,.2,True,"#EEF5F6")
-        b.txt(x+18,y+65,p.id,8.6,BOLD,COOL,"center",maxw=24)
-        cuts[p.id]=dict(row=row+1,column=col+1,edgeP95Pct=round(error,3),area=round(shift.area,2))
-    svg.extend(['</g>','</svg>'])
-    (OUT/"Reflectors.svg").write_text("\n".join(svg),encoding="utf8")
-    b.para(13,208,"Test on low-tack paper with clean fingers. Trim the vinyl on a mat, away from the part. Apply only to the outer face after the sample has cured and passed a peel test. Keep the lenses and eye apertures clear. Leave out a detail if it lifts during flexing.",W-26,9.6,4.8)
-    b.para(13,233,"The 180 × 148 mm SVG contains cut lines only. Preserve dimensions and sheet order. Mirror the sheet only if your process cuts through the backing. Use the wearer’s left and right.",W-26,9.6,4.8,SOFT)
-    return cuts
+def write_packet(reg, study, dest):
+    book = Book(dest / 'Light-and-trim.pdf', 'C1 chamber fit and geometric optics', 'Mark 43 / 46   /   C1 optics')
+    introduction(book, reg)
+    insertion_page(book, study)
+    appearance_page(book, study)
+    signoff_page(book, study)
+    book.save()
+    study['pdf_pages_by_id'] = {key: [1, 2, 3, 4] for key in study['activeParts']}
+    save_json(dest / 'Light-and-trim.json', study)
 
 
 def main():
-    read=lambda name:json.loads((OUT/(name+".json")).read_text(encoding="utf8"))
-    manifest=read("manifest")
-    entry=read("entry")
-    if set(entry.get("onShirt",[])) != set(SHIRT_LIGHT) or entry["coarse"]:
-        raise ValueError("Complete the full entry trial with the shirt module first")
-    reg=assembly()
-    study=report(reg)
-    b=Book(OUT/"Light-and-trim.pdf","Chest light and reflector cuts","Lighting  /  "+manifest["revision"])
-    intro(b,reg,entry)
-    template(b)
-    beam_chart(b,study)
-    trial(b)
-    cuts=trim_sheet(b,reg)
-    b.save()
-    print("Film max p95 edge change",max(v["edgeP95Pct"] for v in cuts.values()),flush=True)
-    pages={p.id:([1,2,3,4] if p.id in SHIRT_LIGHT else [1,3,4]) for p in reg.parts.values()
-           if p.region=="Reactor" or p.id=="C-C01"}
-    pages.update({key:[5] for key in cuts})
-    save_json(OUT/"Light-and-trim.json",dict(revision=manifest["revision"],pdf_pages_by_id=pages,
-           stats=study,film=cuts,units="mm"))
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir', type=Path, default=OUT,
+                        help='Ignored local fitted output directory')
+    args = parser.parse_args()
+    dest = args.output_dir.resolve()
+    if not any(dest.is_relative_to((ROOT / local).resolve()) for local in ('private', 'build')):
+        parser.error('Fitted optics reports must stay under private/ or build/')
+    reg = assembly()
+    study = report(reg)
+    write_packet(reg, study, dest)
+    print('Chest and palm sample counts:', {key: len(v['counts']) for key, v in study['optical'].items()})
+    tested = study['insertion'] + study['serviceProbes']['trials']
+    if not all(row['capturedInModel'] for row in study['lensCapture'].values()):
+        print('Hold: a lens lacks an independent printed stop before the emitter.')
+        return 1
+    return int(any(not row['cleared'] for row in tested))
 
 
-if __name__=="__main__":
-    main()
+if __name__ == '__main__':
+    raise SystemExit(main())

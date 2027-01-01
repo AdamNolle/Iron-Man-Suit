@@ -1,6 +1,7 @@
-"""Build the B4 printable finish crosswalk and shop masking/coupon map."""
+"""Create a C1 printed-color and finishing map from the private suit manifest."""
 from __future__ import annotations
 
+import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -8,427 +9,368 @@ import sys
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table,
-    TableStyle, Flowable,
+    BaseDocTemplate, Flowable, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 
+
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / "private" / "Workshop" / "manifest.json"
-OUTPUT = ROOT / "private" / "Workshop" / "Finish.pdf"
-AUDIT = ROOT / "build" / "finish" / "finish-map-audit.json"
+DEFAULT_MANIFEST = ROOT / "private" / "Workshop" / "manifest.json"
+DEFAULT_OUTPUT = ROOT / "build" / "engineering" / "finish-map-C1-preview.pdf"
+DEFAULT_AUDIT = ROOT / "build" / "engineering" / "finish-map-C1-audit.json"
 
-EXPECTED_REVISION = "B4"
-EXPECTED_OBJECTS = 639
-EXPECTED_PRINTABLES = 502
-
-FINISHES = {
-    "Matte": {
-        "family": "lamp housing",
-        "process": "Retain bare opaque black PETG on the shirt lamp, including both guard and tray. Keep slot and cable surfaces smooth.",
-        "sku": "BARE",
-        "hex": "33333a",
-    },
-    "Carbon": {
-        "family": "dark neutral",
-        "process": "Automotive Acrylic Enamel 2X Gloss Black #271903. Plastic-primer stack is coupon-gated. Clear only after same-stack test.",
-        "sku": "271903",
-        "hex": "22232b",
-    },
-    "Champagne": {
-        "family": "pale warm metallic",
-        "process": "Test #261415 Champagne Mist separately from #245221. Compare cured color in daylight and warm light. Keep clear off the sample.",
-        "sku": "261415",
-        "hex": "ead39d",
-    },
-    "Crimson": {
-        "family": "main red",
-        "process": "Automotive Acrylic Enamel 2X Gloss Red #271920. Shares one red SKU with Scarlet and Garnet; do not mix or tint cans.",
-        "sku": "271920",
-        "hex": "a90d1a",
-    },
-    "Garnet": {
-        "family": "deep red",
-        "process": "Use the same Gloss Red #271920 for a consistent single-SKU palette. It will not reproduce the darker CAD shade. A distinct burgundy needs a separately selected, coupon-tested 1K product.",
-        "sku": "271920",
-        "hex": "650916",
-    },
-    "Gold": {
-        "family": "metallic gold",
-        "process": "Universal Metallic Pure Gold #245221. Isolate the metallic finish; UNI-02 does not recommend clear coating it. Test primer and gold together on PETG first.",
-        "sku": "245221",
-        "hex": "dcaa5b",
-    },
-    "Ice": {
-        "family": "light / translucent accent",
-        "process": "Use white reflective film on the outer face of each small reflector. Cut from the separate full-size sheet. Keep windows and eye openings clear.",
-        "sku": "FILM",
-        "hex": "c6f8ff",
-    },
-    "Pewter": {
-        "family": "gray metallic",
-        "process": "Automotive Acrylic Enamel 2X Aluminum #314030 as the shared silver family. Coupon-gate the primer and any clear; this does not preserve a separate darker pewter shade.",
-        "sku": "314030",
-        "hex": "8c939d",
-    },
-    "Scarlet": {
-        "family": "bright red accent",
-        "process": "Use Gloss Red #271920 with Crimson and Garnet. The CAD shade distinction is a placement cue, not a supported aerosol mix or guaranteed color match.",
-        "sku": "271920",
-        "hex": "cc1528",
-    },
-    "Steel": {
-        "family": "medium gray metallic",
-        "process": "Use Aluminum #314030 as the shared silver family on printable decorative parts only. Do not coat steel hardware, shafts, screws, or other stock parts.",
-        "sku": "314030",
-        "hex": "535967",
-    },
+# User-facing color families and their current C1 manifest filament labels.
+# Clear is the readable label for the manifest's Translucent PETG category.
+FILAMENTS = {
+    "Red": {"manifest": "Red", "hex": "b12232", "note": "Use the red PETG as the base color. Optional red aerosol is a coupon-only test."},
+    "Gold": {"manifest": "Gold", "hex": "c5943e", "note": "Use the gold PETG as the base color. Optional metallic topcoat stays a separate coupon trial."},
+    "Black": {"manifest": "Black", "hex": "24252b", "note": "Use black PETG on control and dark panels; keep design interfaces bare."},
+    "Silver": {"manifest": "Silver", "hex": "87919d", "note": "Use silver PETG. Optional aluminum spray is a coupon-only appearance trial."},
+    "Clear": {"manifest": "Translucent", "hex": "bdeaf0", "note": "Manifest label Translucent. Keep clear PETG unpainted to preserve light transmission."},
 }
+COLOR_ORDER = ("Red", "Gold", "Black", "Silver", "Clear")
+FINISH_TO_FILAMENT = {
+    "Crimson": "Red", "Garnet": "Red", "Scarlet": "Red",
+    "Gold": "Gold", "Champagne": "Gold", "Amber": "Gold",
+    "Carbon": "Black", "Matte": "Black",
+    "Pewter": "Silver", "Steel": "Silver",
+    "Ice": "Clear",
+}
+SPRAY_TRIALS = (
+    ("Plastic primer", "Rust-Oleum Specialty Plastic Primer #209460", "Prime a same-filament coupon only; PETG is not named in the TDS."),
+    ("Red", "Rust-Oleum Automotive Acrylic Enamel 2X Gloss Red #271920", "Candidate red topcoat; PETG adhesion and the full stack remain unproven."),
+    ("Gold", "Rust-Oleum Universal Metallic Pure Gold #245221", "Separate test only; its TDS does not recommend a clear over this metallic."),
+    ("Black", "Rust-Oleum Automotive Acrylic Enamel 2X Gloss Black #271903", "Candidate dark topcoat; PETG adhesion and the full stack remain unproven."),
+    ("Silver", "Rust-Oleum Automotive Acrylic Enamel 2X Aluminum #314030", "Candidate silver topcoat; PETG adhesion and the full stack remain unproven."),
+    ("Clear", "Rust-Oleum Automotive Acrylic Enamel 2X Gloss Clear #271913", "Optional test over red/black only; keep off translucent PETG and metallic gold."),
+)
 
-PRICES = [
-    ("Plastic primer", "#209460", 4, 7.99),
-    ("Red", "#271920", 4, 10.41),
-    ("Champagne Mist", "#261415", 1, 11.29),
-    ("Pure Gold", "#245221", 3, 10.48),
-    ("Aluminum", "#314030", 2, 9.99),
-    ("Gloss Black", "#271903", 2, 8.27),
-    ("Clear", "#271913", 4, 8.27),
-]
 
-
-def load_manifest(path: Path = MANIFEST) -> tuple[dict, list[dict]]:
+def load_manifest(path: Path) -> tuple[dict, list[dict]]:
     manifest = json.loads(path.read_text(encoding="utf-8-sig"))
-    parts = manifest.get("parts", [])
-    printable = [p for p in parts if p.get("printable") is True]
-    if manifest.get("revision") != EXPECTED_REVISION:
-        raise ValueError(f"Expected manifest {EXPECTED_REVISION}; found {manifest.get('revision')!r}.")
-    if len(parts) != EXPECTED_OBJECTS or len(printable) != EXPECTED_PRINTABLES:
-        raise ValueError(f"Expected {EXPECTED_OBJECTS} catalog objects / {EXPECTED_PRINTABLES} printable objects; "
-                         f"found {len(parts)} / {len(printable)}.")
-    missing = sorted({p.get("finish", "") for p in printable} - set(FINISHES))
-    if missing:
-        raise ValueError(f"No practical finish mapping for printable CAD finish(es): {missing}")
+    if manifest.get("units") != "mm":
+        raise ValueError("Manifest must declare millimeters")
+    parts = manifest.get("parts")
+    if not isinstance(parts, list):
+        raise ValueError("Manifest must contain a parts list")
+    printable = [part for part in parts if part.get("printable") is True]
+    if not printable:
+        raise ValueError("Manifest has no printable pieces")
     for part in printable:
-        area = (part.get("paint") or {}).get("outsideArea")
-        if area is not None and float(area) < 0:
-            raise ValueError(f"Invalid paint.outsideArea for printable {part.get('id')}.")
+        if part.get("filament") not in {value["manifest"] for value in FILAMENTS.values()}:
+            raise ValueError(f"Unexpected printed color on {part.get('id')}: {part.get('filament')!r}")
+        finish = part.get("finish")
+        expected = FINISH_TO_FILAMENT.get(finish)
+        visible = next((name for name, spec in FILAMENTS.items() if spec["manifest"] == part["filament"]), None)
+        if expected != visible:
+            raise ValueError(f"CAD finish {finish!r} on {part.get('id')} maps to {expected!r}, but filament is {visible!r}")
     return manifest, printable
 
 
 def summarize(manifest: dict, printable: list[dict]) -> dict:
-    data = defaultdict(lambda: {"count": 0, "areaMm2": 0.0, "areaMeasured": 0, "areaMissing": 0,
-                                "marks": defaultdict(lambda: {"count": 0, "areaMm2": 0.0, "areaMeasured": 0}), "regions": Counter()})
-    mark_totals = defaultdict(lambda: {"count": 0, "areaMm2": 0.0, "areaMeasured": 0})
+    by_color = {name: {"count": 0, "marks": Counter(), "finishes": Counter(),
+                       "areaMm2": 0.0, "areaParts": 0} for name in COLOR_ORDER}
+    finish_counts = Counter()
+    finish_colors = {}
+    area_total = 0.0
+    area_parts = 0
+    optional_tooling = []
     for part in printable:
-        finish, mark = part["finish"], part["mark"]
-        area_value = (part.get("paint") or {}).get("outsideArea")
-        area = float(area_value) if area_value is not None else None
-        item = data[finish]
-        item["count"] += 1
-        if area is None:
-            item["areaMissing"] += 1
-        else:
-            item["areaMm2"] += area
-            item["areaMeasured"] += 1
-        item["marks"][mark]["count"] += 1
+        manifest_color = part["filament"]
+        color = next(name for name in COLOR_ORDER if FILAMENTS[name]["manifest"] == manifest_color)
+        row = by_color[color]
+        row["count"] += 1
+        row["marks"][part.get("mark", "Unspecified")] += 1
+        finish = str(part.get("finish", "Unassigned"))
+        row["finishes"][finish] += 1
+        finish_counts[finish] += 1
+        finish_colors[finish] = color
+        area = (part.get("paint") or {}).get("outsideArea")
         if area is not None:
-            item["marks"][mark]["areaMm2"] += area
-            item["marks"][mark]["areaMeasured"] += 1
-        item["regions"][part.get("region", "Other")] += 1
-        mark_totals[mark]["count"] += 1
-        if area is not None:
-            mark_totals[mark]["areaMm2"] += area
-            mark_totals[mark]["areaMeasured"] += 1
-    prices_total = sum(count * price for _, _, count, price in PRICES)
+            row["areaMm2"] += float(area)
+            row["areaParts"] += 1
+            area_total += float(area)
+            area_parts += 1
+        if (part.get("optional") is True or part.get("tooling") is True
+                or any(token in (str(part.get("region", "")) + " " + str(part.get("name", ""))).lower()
+                       for token in ("tooling", "fixture", "jig", "gauge"))):
+            optional_tooling.append(part["id"])
     return {
-        "revision": manifest["revision"],
+        "revision": manifest.get("revision"),
+        "units": manifest["units"],
         "catalogObjects": len(manifest["parts"]),
         "printableObjects": len(printable),
         "nonPrintableObjectsExcluded": len(manifest["parts"]) - len(printable),
-        "areaMeasuredParts": sum(v["areaMeasured"] for v in mark_totals.values()),
-        "areaUnknownPrintableParts": sum(v["areaMissing"] for v in data.values()),
-        "markTotals": {k: {**v, "areaM2": round(v["areaMm2"] / 1_000_000, 4)} for k, v in mark_totals.items()},
-        "finishes": {
-            f: {
-                "count": v["count"],
-                "areaMeasuredParts": v["areaMeasured"],
-                "areaUnknownParts": v["areaMissing"],
-                "outsideAreaM2": round(v["areaMm2"] / 1_000_000, 4),
-                "marks": {m: {"count": e["count"], "areaMeasuredParts": e["areaMeasured"],
-                              "outsideAreaM2": round(e["areaMm2"] / 1_000_000, 4)}
-                          for m, e in v["marks"].items()},
-                "regions": dict(sorted(v["regions"].items())),
-                "materialPlan": FINISHES[f]["sku"],
-            }
-            for f, v in sorted(data.items())
-        },
-        "pricedCanCount": sum(count for _, _, count, _ in PRICES),
-        "pricedSprayAllowanceUsd": round(prices_total, 2),
+        "optionalToolingCount": len(optional_tooling),
+        "optionalToolingIds": optional_tooling,
+        "colors": {name: {
+            "count": by_color[name]["count"],
+            "marks": {mark: by_color[name]["marks"].get(mark, 0) for mark in ("Common", "43", "46")},
+            "cadFinishes": dict(sorted(by_color[name]["finishes"].items())),
+            "outsideAreaM2": round(by_color[name]["areaMm2"] / 1_000_000, 4),
+            "areaParts": by_color[name]["areaParts"],
+            "manifestFilament": FILAMENTS[name]["manifest"],
+        } for name in COLOR_ORDER},
+        "cadFinishToFilament": {name: {"color": color, "count": finish_counts[name]}
+                                 for name, color in sorted(finish_colors.items())},
+        "outsideAreaM2": round(area_total / 1_000_000, 4),
+        "outsideAreaParts": area_parts,
         "coverageForecast": False,
+        "plateDataUsed": False,
     }
 
 
-def styles() -> dict[str, ParagraphStyle]:
+def styles():
     base = getSampleStyleSheet()
     return {
-        "title": ParagraphStyle("title", parent=base["Title"], fontName="Helvetica-Bold", fontSize=21,
-                                leading=24, textColor=colors.HexColor("#142536"), alignment=TA_LEFT, spaceAfter=4),
-        "subtitle": ParagraphStyle("subtitle", parent=base["Normal"], fontSize=9, leading=12,
-                                   textColor=colors.HexColor("#3f5668"), spaceAfter=5),
-        "h": ParagraphStyle("h", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=12,
-                            leading=15, textColor=colors.HexColor("#142536"), spaceBefore=4, spaceAfter=5),
-        "body": ParagraphStyle("body", parent=base["BodyText"], fontSize=8.5, leading=11,
+        "title": ParagraphStyle("finish-title", parent=base["Title"], fontName="Helvetica-Bold", fontSize=22,
+                                leading=25, textColor=colors.HexColor("#142536"), alignment=TA_LEFT, spaceAfter=4),
+        "subtitle": ParagraphStyle("finish-subtitle", parent=base["Normal"], fontSize=9, leading=12,
+                                   textColor=colors.HexColor("#3f5668"), spaceAfter=7),
+        "h": ParagraphStyle("finish-heading", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=12,
+                            leading=15, textColor=colors.HexColor("#142536"), spaceBefore=5, spaceAfter=5),
+        "body": ParagraphStyle("finish-body", parent=base["BodyText"], fontSize=8.5, leading=11,
                                textColor=colors.HexColor("#1d2b36"), spaceAfter=4),
-        "small": ParagraphStyle("small", parent=base["BodyText"], fontSize=7.3, leading=9.2,
-                                textColor=colors.HexColor("#253542"), spaceAfter=1),
-        "tiny": ParagraphStyle("tiny", parent=base["BodyText"], fontSize=6.7, leading=8,
-                               textColor=colors.HexColor("#314452"), spaceAfter=0),
-        "headcell": ParagraphStyle("headcell", parent=base["BodyText"], fontName="Helvetica-Bold", fontSize=7.6,
-                                    leading=9, textColor=colors.white, alignment=TA_LEFT),
-        "cell": ParagraphStyle("cell", parent=base["BodyText"], fontSize=7.1, leading=8.5,
+        "small": ParagraphStyle("finish-small", parent=base["BodyText"], fontSize=7.3, leading=9.2,
+                                textColor=colors.HexColor("#253542"), spaceAfter=2),
+        "tiny": ParagraphStyle("finish-tiny", parent=base["BodyText"], fontSize=6.8, leading=8.2,
+                               textColor=colors.HexColor("#253542"), spaceAfter=1),
+        "header": ParagraphStyle("finish-header", parent=base["BodyText"], fontName="Helvetica-Bold", fontSize=7.5,
+                                 leading=9, textColor=colors.white),
+        "cell": ParagraphStyle("finish-cell", parent=base["BodyText"], fontSize=7.2, leading=8.7,
                                textColor=colors.HexColor("#1d2b36")),
-        "cellbold": ParagraphStyle("cellbold", parent=base["BodyText"], fontName="Helvetica-Bold", fontSize=7.2,
-                                    leading=8.5, textColor=colors.HexColor("#162b3b")),
-        "center": ParagraphStyle("center", parent=base["BodyText"], fontSize=7.2, leading=8.5,
-                                 textColor=colors.HexColor("#162b3b"), alignment=TA_CENTER),
+        "center": ParagraphStyle("finish-center", parent=base["BodyText"], fontSize=7.1, leading=8.5,
+                                 textColor=colors.HexColor("#162b3b"), alignment=1),
     }
 
 
 S = styles()
 
 
-def P(text: str, style: str = "body") -> Paragraph:
-    return Paragraph(text, S[style])
-
-
-def color_cell(name: str) -> Paragraph:
-    value = FINISHES[name]
-    hex_color = value["hex"]
-    return P(f'<font color="#{hex_color}">■</font> <b>{escape(name)}</b>', "cellbold")
+def P(value: str, style="body"):
+    return Paragraph(value, S[style])
 
 
 def footer(canvas, doc):
     canvas.saveState()
-    w, _ = letter
+    width, _ = letter
     canvas.setStrokeColor(colors.HexColor("#b7c4ce"))
     canvas.setLineWidth(0.45)
-    canvas.line(28, 28, w - 28, 28)
+    canvas.line(28, 28, width - 28, 28)
     canvas.setFont("Helvetica", 7)
     canvas.setFillColor(colors.HexColor("#536878"))
-    canvas.drawString(30, 16, "B4 finish map · geometry-derived printable surface summary · see docs/FINISH.md for full process and safety")
-    canvas.drawRightString(w - 30, 16, f"{doc.page}")
+    canvas.drawString(30, 16, "C1 · color and finish reference · no-tool assembly intent")
+    canvas.drawRightString(width - 30, 16, str(doc.page))
     canvas.restoreState()
 
 
-def crosswalk_page(summary: dict) -> list:
-    story = [P("B4 finish map", "title"),
-             P("Mark 43 + Mark 46 · shop crosswalk for the actual printable manifest", "subtitle")]
-    total_area = sum(v["outsideAreaM2"] for v in summary["finishes"].values())
-    story.append(P(f"<b>Scope:</b> {summary['catalogObjects']} catalog objects; {summary['printableObjects']} printables; "
-                   f"{summary['nonPrintableObjectsExcluded']} non-printable stock/soft/electronic objects excluded. "
-                   f"Shape area is available for {summary['areaMeasuredParts']} prints: <b>{total_area:.3f} m²</b>. "
-                   f"The other {summary['areaUnknownPrintableParts']} printable mechanical/electrical pieces have no B4 outside-area value "
-                   "and are counted by part only. Common parts are counted once. Non-printable Liner, Amber and Matte assignments, "
-                   "stock metal, optics, wiring and soft goods stay outside the paint map. Areas are not a can-coverage or coat-count forecast.", "body"))
-    headers = [P("CAD finish", "headcell"), P("Parts<br/>area m²", "headcell"), P("Finish plan / limits", "headcell")]
-    rows = [headers]
-    for finish in ("Crimson", "Garnet", "Scarlet", "Gold", "Champagne", "Steel", "Pewter", "Carbon", "Ice", "Matte"):
-        item = summary["finishes"][finish]
-        area_label = f"{item['outsideAreaM2']:.3f}" + (f"<br/>{item['areaUnknownParts']} area N/A" if item["areaUnknownParts"] else "")
-        rows.append([color_cell(finish), P(f"{item['count']}<br/>{area_label}", "center"), P(escape(FINISHES[finish]["process"]), "cell")])
-    table = Table(rows, colWidths=[80, 55, 435], repeatRows=1, hAlign="LEFT")
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f6f8")]),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.extend([table, Spacer(1, 7), P("Budget snapshot and color coverage", "h")])
-    family_line = ("<b>Single-extruder plan</b>   Run opaque black PETG for all plates. Sort pieces into color lots "
-                   "after printing. Check each spray system and film on the same material. Leave the two shirt light prints bare.")
-    story.append(P(family_line, "small"))
-    price_rows = [[P("Product", "headcell"), P("SKU", "headcell"), P("Qty", "headcell"), P("Each", "headcell"), P("Line", "headcell")]]
-    for name, sku, qty, price in PRICES:
-        price_rows.append([P(name, "cell"), P(sku, "cell"), P(str(qty), "center"), P(f"${price:.2f}", "center"), P(f"${qty*price:.2f}", "center")])
-    price_rows.append([P("Spray allowance subtotal", "cellbold"), "", "", "", P(f"${summary['pricedSprayAllowanceUsd']:.2f}", "cellbold")])
-    pt = Table(price_rows, colWidths=[190, 75, 40, 70, 80], hAlign="LEFT")
-    pt.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
-        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e8eff3")),
-        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
-        ("SPAN", (0, -1), (3, -1)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]))
-    story.append(pt)
-    story.append(P("Budget before shipping, tax and optional defect filling. Choose coverage after the first cured panel. "
-                   "Count the film and spot putty separately. Check each can’s label and safety sheet. Keep clear off "
-                   "both metallic gold trials. Test on the actual PETG before coating parts.", "small"))
-    return story
+def color_swatch(name: str):
+    hex_color = FILAMENTS[name]["hex"]
+    return P(f'<font color="#{hex_color}">●</font> <b>{escape(name)}</b>', "cell")
 
 
-def allocation_page(summary: dict) -> list:
-    story = [P("B4 print allocation", "title"),
-             P("Per-mark counts and shape-derived exterior area · printable pieces only · area counts show how many parts have an outsideArea value", "subtitle")]
-    rows = [[P("CAD finish", "headcell"), P("Common", "headcell"), P("Mark 43", "headcell"), P("Mark 46", "headcell"), P("Total", "headcell")]]
-    for finish in ("Crimson", "Garnet", "Scarlet", "Gold", "Champagne", "Steel", "Pewter", "Carbon", "Ice", "Matte"):
-        item = summary["finishes"][finish]
-        cells = [color_cell(finish)]
-        for mark in ("Common", "43", "46"):
-            v = item["marks"].get(mark, {"count": 0, "areaMeasuredParts": 0, "outsideAreaM2": 0.0})
-            cells.append(P(f"{v['count']} parts / {v['areaMeasuredParts']} area<br/>{v['outsideAreaM2']:.3f} m²", "center"))
-        cells.append(P(f"{item['count']} parts / {item['areaMeasuredParts']} area<br/>{item['outsideAreaM2']:.3f} m²", "center"))
-        rows.append(cells)
-    rows.append([P("TOTAL", "cellbold")] + [P(f"{summary['markTotals'][mark]['count']} parts / {summary['markTotals'][mark]['areaMeasured']} area<br/>"
-                        f"{summary['markTotals'][mark]['areaM2']:.3f} m²", "center") for mark in ("Common", "43", "46")] +
-                [P(f"{summary['printableObjects']} parts / {summary['areaMeasuredParts']} area<br/>"
-                   f"{sum(v['outsideAreaM2'] for v in summary['finishes'].values()):.3f} m²", "center")])
-    table = Table(rows, colWidths=[80, 112, 112, 112, 154], repeatRows=1, hAlign="LEFT")
+def overview_page(summary: dict):
+    story = [P("C1 printed color + finishing map", "title"),
+             P(f"Manifest {escape(str(summary['revision']))} · {summary['printableObjects']} currently printable pieces · local review copy", "subtitle")]
+    story.append(P(
+        "<b>Use:</b> C1 is planned for tool-free assembly. Finishing is optional and comes after a dry, no-tool fit check. "
+        "This map accounts for every currently printable manifest row; it does not rely on plates or slicer output. "
+        "Printable tooling is listed separately as optional if a later C1 manifest adds it.", "body"))
+    rows = [[P("Printed color", "header"), P("Manifest filament", "header"), P("Count", "header"),
+             P("Common", "header"), P("Mark 43", "header"), P("Mark 46", "header"), P("CAD finish assignments", "header")]]
+    for name in COLOR_ORDER:
+        item = summary["colors"][name]
+        finishes = ", ".join(f"{finish} ({count})" for finish, count in item["cadFinishes"].items()) or "None"
+        rows.append([color_swatch(name), P(escape(item["manifestFilament"]), "cell"), P(str(item["count"]), "center"),
+                     P(str(item["marks"]["Common"]), "center"), P(str(item["marks"]["43"]), "center"),
+                     P(str(item["marks"]["46"]), "center"), P(escape(finishes), "cell")])
+    rows.append([P("TOTAL", "cell"), "", P(str(summary["printableObjects"]), "center"),
+                 *[P(str(sum(item["marks"][mark] for item in summary["colors"].values())), "center")
+                   for mark in ("Common", "43", "46")], P("All current printed rows", "cell")])
+    table = Table(rows, colWidths=[72, 67, 43, 48, 48, 48, 169], repeatRows=1, hAlign="LEFT")
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
         ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e8eff3")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#f3f6f8")]),
         ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
-    story.extend([table, Spacer(1, 12), P("How to use the split", "h")])
-    common = summary["markTotals"]["Common"]
-    m43 = summary["markTotals"]["43"]
-    m46 = summary["markTotals"]["46"]
-    story.append(P(f"Common is a single shared set ({common['count']} printables, {common['areaMeasured']} with area; {common['areaM2']:.3f} m²). "
-                   f"Mark-specific printables are {m43['count']} / {m43['areaM2']:.3f} m² for 43 and "
-                   f"{m46['count']} / {m46['areaM2']:.3f} m² for 46. For shop batching, group parts by the exact "
-                   "manifest finish, then by mark, side and ID. Preserve every seam, fastener, hinge and orientation mark. "
-                   "The face color is a visual assignment; it does not authorize coating the opposite face or fit land.", "body"))
-    story.append(P("Surface-area note", "h"))
-    story.append(P(f"The outside-area total sums the {summary['areaMeasuredParts']} printable manifest records with a B4 "
-                   f"outside-area value, after excluding all {summary['nonPrintableObjectsExcluded']} non-printable stock and soft/electronic objects. "
-                   f"{summary['areaUnknownPrintableParts']} printable parts lack that value and are counted by ID but not area. "
-                   "It describes modeled external area only. It does not "
-                   "include can transfer efficiency, overlap, overspray, masking waste, hidden faces, or required coat "
-                   "count. Keep the existing 20-can allowances as budget placeholders until physical coupon and "
-                   "first-panel use are recorded.", "body"))
-    region_note = "; ".join(f"{f}: {', '.join(sorted(v['regions']))}" for f, v in summary["finishes"].items())
-    story.append(P("<b>Manifest regions per finish:</b> " + escape(region_note), "tiny"))
+    story.extend([table, Spacer(1, 7)])
+    story.append(P(
+        f"<b>Area check:</b> {summary['outsideAreaParts']} printable parts have a manifest outside-area estimate, "
+        f"summing {summary['outsideAreaM2']:.3f} m². {summary['printableObjects'] - summary['outsideAreaParts']} "
+        "lack area and still count by ID. This is modeled exterior area, not paint coverage, coat count, or a can estimate.", "small"))
+    if summary["optionalToolingCount"]:
+        story.append(P(f"<b>Optional printed tooling:</b> {summary['optionalToolingCount']} rows are classified as tooling; "
+                       "none are required for assembly. IDs: " + escape(", ".join(summary["optionalToolingIds"])), "small"))
+    else:
+        story.append(P("<b>Optional printed tooling:</b> none is identified in this manifest. Any future printed jig or tool stays optional and is not an assembly requirement.", "small"))
+    story.append(P("The user-facing Clear row corresponds to the manifest's <b>Translucent</b> filament label. The guide keeps the source label visible so plate planning can use the manifest value without renaming it.", "small"))
     return story
 
 
-class MaskDiagram(Flowable):
-    def __init__(self, width=540, height=172):
+def crosswalk_page(summary: dict):
+    story = [P("CAD finish to printed color", "title"),
+             P("Use the manifest assignment as the default finish. Paint is an optional appearance experiment, never required for assembly.", "subtitle")]
+    rows = [[P("CAD finish", "header"), P("Printed color", "header"), P("Parts", "header"), P("Practical finish", "header")]]
+    guidance = {
+        "Red": "Let red PETG provide the color. Red aerosol only after a full same-filament primer/color/clear coupon passes.",
+        "Gold": "Let gold PETG provide the color. Metallic aerosol can alter the look; isolate it on a coupon and leave it without clear unless product instructions establish a compatible stack.",
+        "Black": "Leave black PETG as the base. Optional black aerosol is coupon-only; keep all contact surfaces bare.",
+        "Silver": "Leave silver PETG as the base. Optional aluminum aerosol is coupon-only; it will not guarantee separate Steel and Pewter tones.",
+        "Clear": "Keep translucent PETG unpainted for light transmission. Avoid clear coats and opaque primer on optical areas.",
+    }
+    for finish, assignment in summary["cadFinishToFilament"].items():
+        color = assignment["color"]
+        rows.append([P(escape(finish), "cell"), color_swatch(color), P(str(assignment["count"]), "center"),
+                     P(escape(guidance[color]), "cell")])
+    table = Table(rows, colWidths=[82, 82, 43, 288], repeatRows=1, hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#254458")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f6f8")]),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.extend([table, Spacer(1, 9), P("Candidate 1K products · same-material coupon gate", "h")])
+    products = [[P("Color role", "header"), P("Example SKU", "header"), P("Evidence limit", "header")]]
+    evidence = {
+        "Plastic primer": "Plastic substrates named; PETG is not. Test primer alone first.",
+        "Red": "Maker says most plastic; PETG and the complete stack are not validated.",
+        "Gold": "Plastic is named, PETG is not; maker does not recommend clear over this metallic.",
+        "Black": "Same acrylic-enamel family; PETG and full stack remain unproven.",
+        "Silver": "Same acrylic-enamel family; PETG and full stack remain unproven.",
+        "Clear": "Test only over red/black if exact label windows permit; never assume gold or translucent compatibility.",
+    }
+    for role, product, note in SPRAY_TRIALS:
+        products.append([P(escape(role), "cell"), P(escape(product), "cell"), P(escape(evidence[role]), "cell")])
+    pt = Table(products, colWidths=[72, 192, 231], repeatRows=1, hAlign="LEFT")
+    pt.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#39576a")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f6f8")]),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#c8d2d9")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.extend([pt, Spacer(1, 6), P(
+        "These are candidate examples, not a PETG-approved coating system. A product called 1K is not automatically solvent-safe or isocyanate-free. Check the exact can label and SDS before use. Skip any product whose hazards or application conditions cannot be met.", "small")])
+    return story
+
+
+class InterfaceDiagram(Flowable):
+    def __init__(self, width=540, height=175):
         super().__init__()
         self.width, self.height = width, height
 
     def draw(self):
         c = self.canv
-        c.setFillColor(colors.HexColor("#f5f8fa")); c.setStrokeColor(colors.HexColor("#c5d0d8"))
-        c.roundRect(0, 0, self.width, self.height, 8, fill=1, stroke=1)
-        c.setFont("Helvetica-Bold", 8.5); c.setFillColor(colors.HexColor("#1d3445"))
-        c.drawString(12, self.height-17, "GENERIC PANEL EDGE · SCHEMATIC, NOT TO SCALE")
-        # Front face and intentional seam.
-        c.setFillColor(colors.HexColor("#a90d1a")); c.setStrokeColor(colors.HexColor("#4f1520")); c.setLineWidth(1)
-        c.roundRect(24, 43, 206, 94, 15, fill=1, stroke=1)
-        c.setFillColor(colors.HexColor("#dcaa5b")); c.roundRect(106, 78, 50, 24, 5, fill=1, stroke=1)
-        c.setStrokeColor(colors.white); c.setDash(3, 2); c.line(31, 54, 223, 54); c.setDash()
-        c.setFont("Helvetica", 7); c.setFillColor(colors.HexColor("#ffffff")); c.drawCentredString(127, 114, "PAINT FACE")
-        c.setFillColor(colors.HexColor("#402b14")); c.drawCentredString(131, 86, "gold detail · no clear")
-        c.setFillColor(colors.HexColor("#243b4a")); c.drawString(18, 28, "Tape follows design seam")
-        c.setStrokeColor(colors.HexColor("#243b4a")); c.line(91, 37, 91, 53)
-        # Back/edge contact land.
-        bx = 282
-        c.setFillColor(colors.HexColor("#dce6eb")); c.setStrokeColor(colors.HexColor("#546b7a"))
-        c.roundRect(bx+12, 43, 206, 94, 12, fill=1, stroke=1)
-        c.setFillColor(colors.HexColor("#25a6a1")); c.rect(bx+22, 52, 186, 15, fill=1, stroke=0)
-        c.setFillColor(colors.HexColor("#344d60")); c.drawCentredString(bx+115, 91, "BACK / FIT LAND")
-        # Slots and bolt holes.
-        c.setFillColor(colors.white); c.setStrokeColor(colors.HexColor("#354d5e"))
-        for x in (bx+53, bx+177):
-            c.circle(x, 111, 6, fill=1, stroke=1)
-        c.setFillColor(colors.HexColor("#163849")); c.drawCentredString(bx+115, 58, "MASK: mating land, slots, holes")
-        # tape arrow and caution
-        c.setStrokeColor(colors.HexColor("#d07b18")); c.setFillColor(colors.HexColor("#d07b18")); c.setLineWidth(2)
-        c.line(244, 87, 272, 87); c.line(272, 87, 265, 92); c.line(272, 87, 265, 82)
-        c.setFont("Helvetica-Bold", 7); c.drawCentredString(self.width/2, 19, "Keep coatings off hinge/slider paths, bearing faces, screw seats and electrical contacts.")
+        c.setFillColor(colors.HexColor("#f4f7f9")); c.setStrokeColor(colors.HexColor("#c7d2da"))
+        c.roundRect(0, 0, self.width, self.height, 7, fill=1, stroke=1)
+        c.setFont("Helvetica-Bold", 8); c.setFillColor(colors.HexColor("#243c4d"))
+        c.drawString(12, self.height - 17, "GENERIC PANEL FINISH MAP · SCHEMATIC, NOT PART GEOMETRY")
+        # Visible face.
+        c.setFillColor(colors.HexColor("#b12232")); c.setStrokeColor(colors.HexColor("#52232a"))
+        c.roundRect(18, 48, 205, 91, 12, fill=1, stroke=1)
+        c.setFillColor(colors.HexColor("#c5943e")); c.roundRect(87, 79, 66, 27, 5, fill=1, stroke=1)
+        c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 7); c.drawCentredString(120, 119, "OPTIONAL COLOR FIELD")
+        c.setFillColor(colors.HexColor("#473212")); c.setFont("Helvetica", 6.5); c.drawCentredString(120, 88, "accent · coupon first")
+        c.setStrokeColor(colors.white); c.setDash(3, 2); c.line(24, 58, 217, 58); c.setDash()
+        c.setFillColor(colors.HexColor("#354b5a")); c.drawString(20, 35, "Mask design seams; finish can stop here.")
+        # Rear contact lands.
+        bx = 292
+        c.setFillColor(colors.HexColor("#e3e9ed")); c.setStrokeColor(colors.HexColor("#617482"))
+        c.roundRect(bx, 48, 211, 91, 12, fill=1, stroke=1)
+        c.setFillColor(colors.HexColor("#26a6a1")); c.rect(bx + 9, 57, 193, 17, fill=1, stroke=0)
+        c.setFont("Helvetica-Bold", 7); c.setFillColor(colors.HexColor("#263b4a"))
+        c.drawCentredString(bx + 105, 100, "KEEP CONTACT / MATING AREAS BARE")
+        c.setFont("Helvetica", 6.2); c.drawCentredString(bx + 105, 83, "slots · overlap · attachment · motion interface")
+        c.drawCentredString(bx + 105, 34, "Do not bridge gaps with coating.")
 
 
 class CouponDiagram(Flowable):
-    def __init__(self, width=540, height=80):
-        super().__init__(); self.width, self.height = width, height
+    def __init__(self, width=540, height=110):
+        super().__init__()
+        self.width, self.height = width, height
 
     def draw(self):
         c = self.canv
-        specs = [
-            ("01 CRIMSON", [("A", "bare"), ("B", "primer"), ("C", "primer + red"), ("D", "+ clear")]),
-            ("02 GOLD", [("A", "primer + gold"), ("B", "gold only")]),
-            ("03 CONTROL", [("A", "primer + black"), ("B", "+ clear")]),
-            ("04 GAUGE", [("P", "before"), ("F", "full stack")]),
-            ("05 BLADE", [("M", "mask edge"), ("L", "lift check")]),
+        cells = [
+            ("01 RED", "bare / primer / red / optional clear"),
+            ("02 GOLD", "bare / primer+gold / gold only"),
+            ("03 BLACK", "bare / primer+black / optional clear"),
+            ("04 SILVER", "bare / primer+aluminum"),
+            ("05 CLEAR", "translucent control / no coating"),
         ]
-        box_w = self.width / len(specs)
-        for i, (title, areas) in enumerate(specs):
-            x = i * box_w
-            c.setFillColor(colors.HexColor("#f3f6f8") if i % 2 == 0 else colors.white)
-            c.setStrokeColor(colors.HexColor("#c6d2d9")); c.roundRect(x+2, 3, box_w-4, self.height-6, 5, fill=1, stroke=1)
-            c.setFont("Helvetica-Bold", 7.2); c.setFillColor(colors.HexColor("#233b4c")); c.drawCentredString(x+box_w/2, self.height-16, title)
-            y = self.height-30
-            for label, descr in areas:
-                c.setFillColor(colors.HexColor("#2d6f83")); c.circle(x+12, y+1, 5, fill=1, stroke=0)
-                c.setFillColor(colors.white); c.setFont("Helvetica-Bold", 5.3); c.drawCentredString(x+12, y-1, label[:1])
-                c.setFillColor(colors.HexColor("#263946")); c.setFont("Helvetica", 6.3); c.drawString(x+22, y-1, descr)
-                y -= 12
+        w = self.width / len(cells)
+        for index, (title, line) in enumerate(cells):
+            x = index * w
+            c.setFillColor(colors.HexColor("#f1f5f7") if index % 2 == 0 else colors.white)
+            c.setStrokeColor(colors.HexColor("#c5d0d8")); c.roundRect(x + 2, 4, w - 4, self.height - 8, 6, fill=1, stroke=1)
+            c.setFont("Helvetica-Bold", 7); c.setFillColor(colors.HexColor("#263e50")); c.drawCentredString(x + w / 2, self.height - 19, title)
+            c.setFont("Helvetica", 6.2); c.setFillColor(colors.HexColor("#324654"))
+            words = line.split(" / ")
+            for i, item in enumerate(words[:4]):
+                c.drawCentredString(x + w / 2, self.height - 36 - i * 12, item)
+            c.setFillColor(colors.HexColor("#d0831f")); c.circle(x + 12, 14, 3, fill=1, stroke=0)
+            c.setFillColor(colors.HexColor("#334857")); c.drawString(x + 19, 12, "test only")
 
 
-def coupon_page() -> list:
-    story = [P("Mask + coupon map", "title"),
-             P("Use these numbered areas with the existing five-part finish-test kit. Reprint the same geometry in the same PETG when a fresh test surface is needed.", "subtitle"),
-             MaskDiagram(), Spacer(1, 6),
-             P("Primer and stack trial · same PETG, same prep", "h"), CouponDiagram(), Spacer(1, 5)]
-    recipe = [
-        "<b>01 Crimson tile:</b> mark the curved face A–D with removable tape before coating. A is bare PETG; B receives #209460 only; C receives #209460 + red #271920; D receives the same stack plus clear #271913. Remove tape at the exact product-directed point. Do not let coating bridge the witness grooves.",
-        "<b>02 Gold tile:</b> test #209460 + #245221 on one half and #245221 directly on the other. Leave both without clear: UNI-02 does not recommend a clear coat on this metallic. If either half lifts or reacts, stop and choose another metallic system.",
-        "<b>03 Control tile:</b> compare a bare PETG control with #209460 + black #271903; reserve a short end for #271913 clear only after the exact red/black clear window and adhesion check pass.",
-        "<b>04 Clearance gauge:</b> record which slot accepts the chosen mating sample before paint. Repeat after the full label-directed handling interval; never force a coated fit.",
-        "<b>05 Blade:</b> use as a separate tape-edge witness. Put the mask boundary on its raised design break, not across a broad reflection face. Inspect both the film edge and any lift when tape is removed.",
+def coupon_page(summary: dict):
+    story = [P("Coupon, masking + bare-interface map", "title"),
+             P("Do small same-filament trials before any optional sanding or paint. The guide is not a plate or print instruction.", "subtitle"),
+             CouponDiagram(), Spacer(1, 8), P("Trial sequence", "h")]
+    steps = [
+        "Label each coupon by filament, exact product SKU, batch/lot and date. Keep one same-filament area bare as the control.",
+        "Wash with mild detergent and water, rinse, then dry completely. Keep hands, silicone, wax and oily cleaners away from the surface.",
+        "Optional hand smoothing: only on a coupon first. Use light hand abrasion on a local ridge with fine paper and stop before the shape, edge, seam, groove or thickness changes. Do not use solvent smoothing on PETG.",
+        "If testing spray, follow only the exact product label and SDS. Use a permitted spray location with the required ventilation and hazard controls; keep ignition sources away. Apply a small trial area and observe only at the label-directed times.",
+        "Compare color, translucency, adhesion and flex against the bare control. Do not extend a failed primer, color, metallic or clear layer to panels. Reprint a fresh same-filament coupon when an interface or coating trial needs a new comparison.",
     ]
-    for row in recipe:
-        story.append(P("• " + row, "small"))
-    story.extend([Spacer(1, 4), P("Stop / reprint when", "h"),
-                  P("Primer beads, wrinkles, softens PETG, lifts, or hides the 0.5/0.8/1.2 mm lines; colors remain tacky beyond their label conditions; the clear fogs or lifts a metallic; or the fit gauge binds. Do not bury a failed layer. Let the sample reach the product-directed condition, note the failed interface, and use a fresh same-filament coupon for a new test. These areas are comparison zones, not an approved coating stack.", "body"),
-                  P("Tape map: paint the visible field only. Put the tape edge on a deliberate seam/break; mask the backside mating land, fastener seats, slots, hinge/slider paths, reflector faces and electrical contacts. Keep the work reversible by hand. For full sanding, spraying, health controls, product links and exact recoat instructions, follow <b>docs/FINISH.md</b> and the label/SDS for the exact can.", "small")])
+    for i, step in enumerate(steps, 1):
+        story.append(P(f"<b>{i}.</b> {escape(step)}", "body"))
+    story.extend([Spacer(1, 4), P("Bare-interface rule", "h"), InterfaceDiagram(), Spacer(1, 5),
+                  P("Keep finish off all mating faces, overlap lands, slots, openings, flex/hinge/slider interfaces, textile attachment areas, electrical contact areas and optical windows. Mask on intentional seam lines. Do not fill a gap or join parts with paint. C1 remains a no-tool assembly plan; this map adds no assembly tools or operations.", "small"),
+                  P("Stop the trial if PETG softens, crazes, swells, curls, or changes fit; if a layer wrinkles, lifts, stays tacky outside its label condition, or hides molded detail; or if clear changes the metallic or translucent surface. Keep the failed coupon separate and change one product/interface at a time.", "small")])
     return story
 
 
-def write_pdf(summary: dict, out_path: Path = OUTPUT) -> None:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    doc = BaseDocTemplate(str(out_path), pagesize=letter, leftMargin=21, rightMargin=21,
-                          topMargin=25, bottomMargin=37, title="B4 PETG suit finish map",
+def write_pdf(summary: dict, output: Path):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    doc = BaseDocTemplate(str(output), pagesize=letter, leftMargin=25, rightMargin=25,
+                          topMargin=25, bottomMargin=37, title=f"C1 finish map {summary['revision']}",
                           author="Iron Man Suit workshop")
-    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="main", leftPadding=0,
-                  rightPadding=0, topPadding=0, bottomPadding=0)
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="main",
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id="shop", frames=frame, onPage=footer)])
-    story = crosswalk_page(summary) + [PageBreak()] + allocation_page(summary) + [PageBreak()] + coupon_page()
-    doc.build(story)
+    doc.build(overview_page(summary) + [PageBreak()] + crosswalk_page(summary) + [PageBreak()] + coupon_page(summary))
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--audit", type=Path, default=DEFAULT_AUDIT)
+    args = parser.parse_args(argv)
     try:
-        manifest, printable = load_manifest()
+        manifest, printable = load_manifest(args.manifest)
         summary = summarize(manifest, printable)
-        write_pdf(summary)
-        AUDIT.parent.mkdir(parents=True, exist_ok=True)
-        AUDIT.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-        print(f"Wrote {OUTPUT.relative_to(ROOT)} from manifest {summary['revision']}: "
-              f"{summary['printableObjects']}/{summary['catalogObjects']} parts, "
-              f"${summary['pricedSprayAllowanceUsd']:.2f} spray allowance.")
+        write_pdf(summary, args.output)
+        args.audit.parent.mkdir(parents=True, exist_ok=True)
+        args.audit.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote {args.output} from C1 manifest {summary['revision']}: "
+              f"{summary['printableObjects']}/{summary['catalogObjects']} catalog parts, "
+              f"{summary['optionalToolingCount']} optional tooling rows. No plate or slicer data used.")
         return 0
-    except Exception as exc:
-        print(f"finish map failed: {exc}", file=sys.stderr)
+    except Exception as error:
+        print(f"finish map failed: {error}", file=sys.stderr)
         return 2
 
 

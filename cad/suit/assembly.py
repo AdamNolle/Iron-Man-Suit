@@ -14,6 +14,8 @@ from arms import build_arms
 from legs import build_legs
 from hardware import build_hardware
 from liners import build_layers
+from banks import build_banks
+from infill import build_shields
 
 
 def source_scan():
@@ -21,12 +23,23 @@ def source_scan():
     return next((p for p in options if p.is_file()),options[0])
 
 
-def assembly(scan=None, measurement=None):
-    fit = Fit(measurement or PRIVATE/"mark46-fit.json",scan or source_scan())
-    reg = Registry(fit)
-    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_hardware,build_layers):
+def populate(fit,details=None):
+    reg = Registry(fit,details)
+    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_hardware,build_layers,build_shields,build_banks):
         step(reg)
     return reg
+
+
+def finish_form(fit):
+    from machined import plan
+    draft=populate(fit)
+    features=plan(draft)
+    return populate(fit,features)
+
+
+def assembly(scan=None, measurement=None, *, detailed=True):
+    fit=Fit(measurement or PRIVATE/"mark46-fit.json",scan or source_scan())
+    return finish_form(fit) if detailed else populate(fit)
 
 
 def movement(reg,piece,deg=None):

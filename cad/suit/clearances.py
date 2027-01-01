@@ -49,20 +49,16 @@ def contact_class(left, right):
         ids = frozenset((code(left), code(right)))
         if ids in (frozenset(('H31', 'H32')), frozenset(('H32', 'H33'))):
             return EXPECTED, 'Visor pivot bearing / installed axle'
-        if ids in (frozenset(('G21', 'G31')), frozenset(('G22', 'G32'))):
-            return EXPECTED, 'Rear moving hinge leaf and matching hinge pin'
-        if ids in (frozenset(('G11', 'G21')), frozenset(('G12', 'G22'))):
-            return EXPECTED, 'Fixed and moving halves of the same rear hinge'
-        if ids in (frozenset(('G71', 'G07')), frozenset(('G72', 'G08'))):
-            return EXPECTED, 'Draw cord and its own roller'
-        if ids in (frozenset(('G71', 'G05')), frozenset(('G72', 'G06'))):
-            return EXPECTED, 'Draw cord and its own guide'
-        if 'G04' in ids and ids.intersection(('G71', 'G72')):
-            return EXPECTED, 'Own cord attachment at the moving pull horn'
+        if ids in (frozenset(('G02','G31')),frozenset(('G12','G32'))):
+            return EXPECTED, 'Moving journal on its printed flag pin'
+        if ids in (frozenset(('G01','G02')),frozenset(('G11','G12'))):
+            return EXPECTED, 'Alternating knuckles on the same hinge'
+        if 'G01' in ids and ids.intersection(('G71','G72')):
+            return EXPECTED, 'Pull lead against its integral sliding guide'
+        if 'G02' in ids and ids.intersection(('G71','G72')):
+            return EXPECTED, 'Pull lead attachment on the moving leaf'
     if {left.mount, right.mount}.intersection(SOFT_MOUNTS):
         return TEXTILE, 'Flex, seam, trim or cord proxy. Confirm its installed route and compression.'
-    if 'bolts' in (left.mount, right.mount):
-        return GENERAL, 'Stock hardware envelope adjacent to a separate moving link'
     return GENERAL, 'Separate links. Verify finish, alignment and pressure-free travel.'
 
 

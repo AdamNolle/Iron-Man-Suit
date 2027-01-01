@@ -8,32 +8,29 @@ import trimesh
 
 from geometry import Sweep, circle, flat
 from fitting import SIDES, transform_matrix
-from hardware import rounded_box, rotate
+from hardware import rounded_box, rotate, hand
 
 
-# ITW Nexus World SR 50 (306602 / 306580) and SR 25 (304456 / 304359).
-# Conservative outer envelopes for the nominal stock. No buckle shape is a print.
-def release_envelope(dims,center,yaw=0):
-    x,z,y=dims
-    item=rounded_box(x,z,y,1.5)
-    return item.apply_transform(rotate(90,[1,0,0])).apply_transform(rotate(yaw,[0,0,1])).apply_translation(center)
+def handle(reg,code,label,item,center,yaw,finish):
+    pose=transform_matrix(center) @ rotate(yaw,[0,0,1]) @ rotate(90,[1,0,0])
+    mesh=reg.add(code,label,finish,hand(item).apply_transform(pose))
+    datum=np.linalg.inv(reg.matrix @ pose)
+    if np.linalg.det(datum[:3,:3])<0:
+        datum[0]*=-1
+    mesh.metadata["print_datum"]=datum
+
 
 def build_releases(reg):
     z=reg.fit.waist
     for sign in SIDES:
-        reg.group("Entry",sign=sign, matrix=transform_matrix((0,0,z),side=sign),mount="squeeze")
-        reg.add("G53","Red shoulder release · 50 mm","Scarlet",release_envelope((58.5,77.5,18),(168,-169,99),24),printable=False)
-        reg.group("Entry",sign=sign, matrix=transform_matrix((0,0,z),side=sign),mount="tear")
-        reg.add("G54","Red lower peel · 25 mm","Scarlet",release_envelope((25,45,3),(210,-146,10),33),printable=False)
-        reg.group("Pelvis", sign=sign,matrix=transform_matrix((0,0,z),side=sign),mount="peel",move="access")
-        def tab(u,v,t):
-            # Flexible landing on the apron, angled out to a short doubled fingertip fold.
-            return np.column_stack([u+np.interp(v,[-126,-111,-80,-59],[81,85,115,117]),
-                                    np.interp(v,[-126,-111,-80,-59],[-178,-181,-210,-211])+.16*u-t,v])
-        reg.panel("P16","Soft apron pull","Garnet",tab,[(-12,-126),(12,-126),(12,-59),(-12,-59)],
-                  printable=False,wall=2,area=10)
-        reg.group("Pelvis",sign=sign, matrix=transform_matrix((0,0,z),side=sign),mount="hip-release")
-        reg.add("P17","Side belt release · 25 mm","Carbon",release_envelope((55,33,12),(243,-79,-68),75),printable=False)
+        frame=transform_matrix((0,0,z),side=sign)
+        for code,label,item,center,yaw,finish,region,mode in [
+            ("G53","Upper peel grip · 50 mm","peel-50",(168,-169,99),24,"Scarlet","Entry","upper-peel"),
+            ("G54","Lower peel grip · 25 mm","peel-25",(210,-146,10),33,"Scarlet","Entry","tear"),
+            ("P16","Lift-off apron grip · 12 mm","peel-12",(84,-178,-108),9,"Garnet","Pelvis","peel"),
+            ("P17","Belt grip · 25 mm","peel-25",(243,-79,-68),75,"Carbon","Pelvis","hip-release")]:
+            reg.group(region,sign=sign,matrix=frame,mount=mode,move="access" if code=="P16" else "")
+            handle(reg,code,label,item,center,yaw,finish)
 
 
 def build_layers(reg):
@@ -76,22 +73,10 @@ def build_layers(reg):
         reg.panel("G44","Outer hinge guard","Garnet",shroud,
                   [(15,-99),(27,-104),(32,-86),(32,61),(28,112),(13,108),(13,46),(14,-72)])
         reg.trim("G45","Hinge guard flash","Crimson",shroud,[(20,-67),(26,-35),(26,66),(19,91)])
-        # Exposed ends and hinge stops still need foam and a hand-exclusion cover.
-        # Access to every buckle stays on the front.
-        reg.group("Entry",sign=sign,matrix=mat,mount="textile")
-        for j in range(2):
-            x = 125+j*38
-            z = -98+j*7
-            strap = rounded_box(21,63,3.1,4).apply_transform(rotate(90,[1,0,0]))
-            strap.apply_transform(rotate(29,[0,0,1]))
-            reg.add("G5"+str(j+1),["Open · ribbed tab","Close · smooth tab"][j],
-                    "Amber" if not j else "Carbon",strap.apply_translation((x,-195+14*j,z)),printable=False)
-            if j==0:
-                for i in range(3):
-                    rib = rounded_box(15,3,2,1).apply_transform(rotate(90,[1,0,0]))
-                    rib.apply_transform(rotate(29,[0,0,1]))
-                    reg.add(f"G6{i+1}","Tactile open rib","Gold",
-                            rib.apply_translation((x+1.5,-197.7,z-9-i*7)),printable=False)
+        # The rib is integral. A separate textile tail keeps each handle soft at the hand.
+        reg.group("Entry",sign=sign,matrix=mat,mount="pull")
+        handle(reg,"G51","Open · ribbed tab","open",(125,-193,-98),29,"Amber")
+        handle(reg,"G52","Close · smooth tab","close",(163,-179,-91),29,"Carbon")
         # These flexible accents dress the bend zones. Never glue them across two rigid shells.
         reg.group("Elbows",sign=sign,matrix=f.arm[sign] @ transform_matrix((0,0,-f.arm_info[side]["upper_mockup"])),
                   mount="textile")

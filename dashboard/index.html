@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
-    <meta name="theme-color" content="#f9f8f4" />
+    <meta name="theme-color" content="#111418" />
     <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <meta
       name="description"
@@ -14,6 +14,7 @@
     <title>Suit Workbench · Mark 43 and Mark 46</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="assembly.css" />
+    <link rel="stylesheet" href="studio.css" />
     <script type="module" src="app.js"></script>
     <script type="module" src="assembly.js"></script>
   </head>
@@ -21,7 +22,7 @@
     <a class="skip" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="./"><img width="30" height="30" src="assets/mark.svg" alt="">Suit Workbench</a>
+        <a class="brand" href="./"><img width="30" height="30" src="assets/mark.svg" alt="">Armory</a>
         <nav aria-label="Dashboard sections">
           <a href="#assembly">Assembly</a><a href="#printing" id="print-nav" hidden>Print plan</a><a href="#build">Build log</a><a href="#budget">Cost</a><a href="#files">Files</a><a href="#tools">Tools &amp; MCP</a>
         </nav>
@@ -31,16 +32,17 @@
       </div>
     </header>
     <main id="main">
-      <section id="assembly" class="workspace" aria-label="Assembly and part inspector">
+      <section id="assembly" data-revision="C1" class="workspace" aria-label="Assembly and part inspector">
         <section class="studio" aria-label="Armor study">
           <div class="model-title">
             <p class="serial" id="model-mode">Assembly study</p>
-            <h1>Mark <i id="mark-number">46</i></h1>
+            <h1><em>Mark</em> <span id="mark-number">46</span></h1>
             <div class="switch" role="group" aria-label="Select suit">
               <button data-mark="43" aria-pressed="false">Mk 43</button>
               <button data-mark="46" aria-pressed="true">Mk 46</button>
             </div>
           </div>
+          <div class="plinth" aria-hidden="true"></div>
           <div id="viewport" class="viewport">
             <canvas tabindex="0" aria-label="Fitted assembly. Drag or use arrow keys to rotate. Use plus and minus to zoom and Home to reset. Select any piece or use the list."></canvas>
             <img id="still" alt="Forward view of the digital assembly" hidden>
@@ -49,13 +51,13 @@
           </div>
           <div class="view-tools requires-3d" role="group" aria-label="Display mode">
             <label class="sr-only" for="display">Display mode</label>
-            <select id="display"><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="dock">Entry stand</option><option value="scan">Scan reference</option></select>
+            <select id="display"><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Solo pickup</option><option value="scan">Scan reference</option></select>
             <button id="home" data-camera="home" aria-label="Reset view" title="Reset view">
               <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>
             </button>
           </div>
           <div class="angle-tools requires-3d" role="group" aria-label="Camera positions">
-            <button data-camera="front">Front</button><button data-camera="back">Back</button><button data-camera="left">Left</button><button data-camera="right">Right</button>
+            <button data-camera="hero" aria-pressed="true">Studio</button><button data-camera="front">Front</button><button data-camera="back">Back</button><button data-camera="left">Left</button><button data-camera="right">Right</button>
           </div>
           <div class="zoom-tools requires-3d" role="group" aria-label="Zoom">
             <button data-camera="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
@@ -66,20 +68,25 @@
           <div id="poses" class="pose-bar requires-3d" role="group" aria-label="Mechanism previews">
             <button data-pose="wing" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 4 7 3v14l-7-3zm18 0-7 3v14l7-3z"/></svg><span>Rear entry</span></button>
             <button data-pose="visor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m4 6 4-3h8l4 3v8l-4 6H8l-4-6zM5 9l5 2m9-2-5 2M9 16h6"/></svg><span>Lift visor</span></button>
-            <button data-pose="access" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16l-2 11-6 4-6-4zM9 9h6m-3 0v5"/></svg><span>Fly access</span></button>
+            <button data-pose="access" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16l-2 11-6 4-6-4zM9 9h6m-3 0v5"/></svg><span>Apron</span></button>
           </div>
-          <div id="steps" class="pose-bar requires-3d" role="group" aria-label="Entry stand positions" hidden>
+          <div id="steps" class="pose-bar requires-3d" role="group" aria-label="Solo pickup positions" hidden>
             <button data-step="0" aria-pressed="true">1 · Approach</button>
-            <button data-step="1" aria-pressed="false">2 · Align</button>
-            <button data-step="2" aria-pressed="false">3 · Lift clear</button>
+            <button data-step="1" aria-pressed="false">2 · Draw</button>
+            <button data-step="2" aria-pressed="false">3 · Seat</button>
+            <button data-step="3" aria-pressed="false">4 · Park</button>
           </div>
           <div id="view-alert" role="status" hidden></div>
         </section>
         <aside class="inspector" aria-label="Part inspector" aria-busy="true">
           <div class="inspect-top">
             <div class="topline"><span id="part-code" class="serial">Component</span><span id="compat"></span></div>
-            <h2 id="part-name">Loading parts…</h2>
-            <div id="part-meta"></div>
+            <div class="part-heading">
+              <div><h2 id="part-name">Loading parts…</h2>
+                <div id="part-meta"></div>
+              </div>
+              <div id="piece-preview" class="piece-thumb" aria-hidden="true" hidden></div>
+            </div>
             <div class="inspect-actions">
               <a id="print" class="print-link" hidden>Get STL <svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4"/></svg></a>
               <button id="focus" class="requires-3d" title="Zoom to selected part">Locate</button>
@@ -115,7 +122,7 @@
               <input type="search" id="find-part" aria-label="Search parts" placeholder="Search name or ID" autocomplete="off"></div>
               <select id="region" aria-label="Filter by body area"><option value="">All areas</option></select>
             </div>
-            <div class="index-summary"><span id="record-progress"></span><button id="index-filter" class="quiet" aria-expanded="false" aria-controls="more-filter">Filter</button></div>
+            <div class="index-summary"><span id="record-progress"></span><span class="progress-rule" aria-hidden="true"><b id="part-meter"></b></span><button id="index-filter" class="quiet" aria-expanded="false" aria-controls="more-filter">Filter</button></div>
             <div id="more-filter" hidden>
               <select id="filter-kind" aria-label="Filter by type"><option value="">All pieces</option><option value="print">3D printed</option><option value="buy">Buy or cut</option><option value="shared">Shared</option><option value="unique">Mark specific</option><option value="hidden">Hidden</option></select>
               <select id="filter-state" aria-label="Filter by build status"><option value="">All statuses</option><option value="pending">Pending</option><option value="made">Made / sourced</option><option value="checked">Fit checked</option><option value="installed">Installed</option></select>
@@ -125,6 +132,9 @@
           </div>
         </aside>
       </section>
+      <a class="build-now" href="#build" hidden id="build-now">
+        <span>Build log</span><strong id="build-topic"></strong><time id="build-clock"></time><span aria-hidden="true">↗</span>
+      </a>
       <div class="shell">
       <section class="production section" id="printing" aria-labelledby="print-title" hidden>
         <div class="section-title">
@@ -204,6 +214,7 @@
               <option value="mark46Alone">Mark 46</option>
               <option value="twoCompleteSets">Two complete suits</option>
             </select>
+            <label class="paint-option"><input type="checkbox" id="with-paint" checked> Include smoothing and spray paint</label>
             <div class="estimate" aria-live="polite">
               <strong id="price"></strong>
               <span id="range"></span>
@@ -212,6 +223,7 @@
           <div class="price-detail">
             <p id="price-basis"></p>
             <p id="stock-needed"></p>
+            <p id="roll-counts"></p>
             <p id="cost-method"></p>
           </div>
         </div>

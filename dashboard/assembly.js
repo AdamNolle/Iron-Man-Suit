@@ -14,10 +14,10 @@ const regions=["Helmet","Chest","Reactor","Back","Entry","Shoulders","Upper arms
 const stateLabels={pending:"To make",made:"Made / sourced",checked:"Fit checked",installed:"Installed"};
 const finishLabels={raw:"Unfinished",smoothed:"Smoothed",primed:"Primed",color:"Color applied",cured:"Cured",skip:"Leave bare"};
 const books=[
-  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach"}],
-  ["Assembly",{"Atlas.pdf":"Assembly atlas","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
+  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach"}],
+  ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
   ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Parts.zip":"All STLs"}],
-  ["Model & stand",{"Workshop.blend":"Blender assembly","Dock.csv":"Stand cuts","Dock.glb":"Stand only","Dock.Mark43.glb":"Mark 43 on stand","Dock.Mark46.glb":"Mark 46 on stand"}]
+  ["Design files",{"Workshop.blend":"Blender assembly","SuitAssembly.f3d":"Fusion assembly"}]
 ];
 const s={mark:"46",selected:"46-H10",view:"suit",body:true,isolated:false,emphasize:false,
   step:0,hidden:new Set(),pose:{wing:false,visor:false,access:false},pads:false};
@@ -37,10 +37,11 @@ function explain(message) {
   $("view-alert").hidden=!message;
 }
 function notice() {
-  if(s.view==="dock")return [
-    "Torso only · arms raised above shoulder level",
-    "Center between the leaves · lower into the soft harness",
-    "Lift free before stepping back · test with a spotter"
+  if(s.view==="entry")return [
+    "Open both wings and take the web grips · use a helper for trials",
+    "Guide the chest up and toward you · clear both shoulders",
+    "Seat the soft carrier and check all four front peels",
+    "Park the grips · close each wing before fitting the abdomen"
   ][s.step];
   return loadProblem || (s.view==="scan"?"Scaled scan reference · source pose":s.pads?"Orange points show suggested attachment sites":
     s.isolated?"Individual part · drag to inspect":s.pose.wing?"Open doors · bench study only":
@@ -122,6 +123,7 @@ function renderList(ensure=false){
   const prints=parts.filter(p=>p.printable).length;
   $("piece-count").textContent=shown.length===parts.length?parts.length:shown.length+" / "+parts.length;
   $("record-progress").textContent=made+" made or sourced · "+installed+" installed";
+  $("part-meter").style.width=(100*made/parts.length)+"%";
   $("platform").textContent=prints+" prints  /  "+(parts.length-prints)+" stock";
   $("reset").hidden=shown.length===parts.length&&!s.hidden.size;
   $("reset").textContent=s.hidden.size?("Restore "+s.hidden.size):"Clear";
@@ -142,10 +144,10 @@ function refresh(ensure=true) {
   document.querySelectorAll("[data-pose]").forEach(el=>{
     const a=el.dataset.pose;
     press(el,s.pose[a] || (a==="visor" && s.pose.off));
-    el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Fly access"})[a];
+    el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Apron"})[a];
   });
-  $("poses").hidden=s.view==="dock";
-  $("steps").hidden=s.view!=="dock";
+  $("poses").hidden=s.view==="entry";
+  $("steps").hidden=s.view!=="entry";
   document.querySelectorAll("[data-step]").forEach(el=>press(el,s.step===Number(el.dataset.step)));
   $("model-mode").textContent=model.demo?"Display form":"Private fitting";
   if(root.dataset.mode==="still")$("still").src=(model.demo?"reference/":"/workshop/")+"Front-"+s.mark+".webp";
@@ -161,7 +163,7 @@ function select(id,fromScene=false,keyboard=false){
   if(p.mark!=="Common")s.mark=p.mark;
   if(fromScene&&!match(p))clearFilters();
   s.selected=id;
-  if(s.view==="scan" || (s.view==="dock" && !model.approach.regions.includes(p.region)))s.view="suit";
+  if(s.view==="scan" || (s.view==="entry" && !model.approach.regions.includes(p.region)))s.view="suit";
   s.emphasize=true;
   s.pads=false;
   if(p.movement==="access")s.pose.access=false;
@@ -240,7 +242,7 @@ function dialog(mode){
     area.append(el("p",model.installation[p.mount]));
     const refs=el("div",undefined,"page-links");
     for(const [file,caption,pages] of [
-      ["Atlas","Atlas",p.atlasPages],["Mounting","Mounts",p.mountPages],["Patterns","Pattern",p.pages],
+      ["Atlas","Atlas",p.atlasPages],["Stitches","Lace",p.stitchPages],["Mounting","Mounts",p.mountPages],["Patterns","Pattern",p.pages],
       ["Sections","Section",p.sectionPages],["Print-plan","Print book",p.printPages],["Reach","Reach study",p.reachPages],["Light-and-trim","Lighting",p.lightPages]
     ]){
       if(!pages?.length || !model.assets?.includes(file+".pdf"))continue;
@@ -275,7 +277,7 @@ function dialog(mode){
       view.onclick=()=>{
         $("detail-dialog").close();
         s.pads=!s.pads;s.isolated=s.pads;s.hidden.delete(p.id);
-        if(s.view==="scan" || s.view==="dock")s.view="suit";
+        if(s.view==="scan" || s.view==="entry")s.view="suit";
         refresh();
       };
       area.append(view,el("p","Use these trial locations on the mock-up. They are not drill marks."));
@@ -299,7 +301,7 @@ function dialog(mode){
       const tight=motion.some(pair=>pair.risk==="finish-and-flex");
       const soft=motion.some(pair=>pair.risk==="soft-stack-check");
       area.append(el("h3","Moving clearances"));
-      if(tight)area.append(el("p","Close fit. Keep contact areas bare. Try the full motion on a stand with real hardware, fabric and pads.","flag"));
+      if(tight)area.append(el("p","Close fit. Keep contact areas bare. Try the full motion on a dummy with real hardware, fabric and pads.","flag"));
       else if(soft)area.append(el("p","Allow for layers of fabric, padding and moving cables. Test where the parts come closest.","flag"));
       for(const pair of motion){
         const other=registry.get(pair.partner);
@@ -335,10 +337,10 @@ function exportLog(){
     const plain=/^[\s]*[=+@-]/.test(text)?"'"+text:text;
     return '"'+plain.replaceAll('"','""')+'"';
   };
-  const rows=[["ID","Name","Mark","Region","Side","Source","Status","Planned finish","Surface progress","Note","Edited","Grams","Minutes","Plate","Paper pages","Atlas pages","Section pages","Print book","Mounting pages","Reach pages","Lighting pages"]];
+  const rows=[["ID","Name","Mark","Region","Side","Source","Status","Planned finish","Surface progress","Note","Edited","Grams","Minutes","Plate","Paper pages","Atlas pages","Section pages","Print book","Mounting pages","Reach pages","Lighting pages","Lacing pages"]];
   for(const p of model.parts){
     const item=progress[p.id]??{};
-    rows.push([p.id,p.name,p.mark,p.region,p.side,p.printable?"Print":"Buy or cut",stateLabels[getState(p.id)],p.finish,finishLabels[getFinish(p.id)],item.note,item.updated,p.grams,p.seconds?Math.round(p.seconds/60):"",p.plate?.id,p.pages?.join(", "),p.atlasPages?.join(", "),p.sectionPages?.join(", "),p.printPages?.join(", "),p.mountPages?.join(", "),p.reachPages?.join(", "),p.lightPages?.join(", ")]);
+    rows.push([p.id,p.name,p.mark,p.region,p.side,p.printable?"Print":"Buy or cut",stateLabels[getState(p.id)],p.finish,finishLabels[getFinish(p.id)],item.note,item.updated,p.grams,p.seconds?Math.round(p.seconds/60):"",p.plate?.id,p.pages?.join(", "),p.atlasPages?.join(", "),p.sectionPages?.join(", "),p.printPages?.join(", "),p.mountPages?.join(", "),p.reachPages?.join(", "),p.lightPages?.join(", "),[p.stitchPages??[]].flat().join(", ")]);
   }
   const data=rows.map(a=>a.map(cell).join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob(["\ufeff",data],{type:"text/csv;charset=utf-8"}));
@@ -371,7 +373,7 @@ function connect(){
       s.pose.off=!!lifted;
     }else s.pose[q]=!s.pose[q];
     s.isolated=false;s.pads=false;
-    if(s.view==="scan" || s.view==="dock")s.view="suit";
+    if(s.view==="scan" || s.view==="entry")s.view="suit";
     s.emphasize=false;
     const id={wing:"C-B01-L",visor:s.pose.off?"C-H32-L":s.mark+"-H10",access:s.pose.access?"C-P03":"C-P01"}[q];
     s.selected=id;
@@ -393,29 +395,29 @@ function connect(){
   });
   $("display").onchange=e=>{
     s.view=e.target.value;s.isolated=false;s.pads=false;
-    if(s.view==="dock"){
-      s.step=0;s.selected="C-B01-L";s.emphasize=false;
+    if(s.view==="entry"){
+      s.step=0;s.selected="C-G49-L";s.emphasize=false;
       s.pose={};s.hidden.clear();clearFilters();
     }
     refresh();
     if(s.view==="scan")scene?.viewAt("front");
   };
   $("focus").onclick=()=>{
-    if(s.view==="scan" || s.view==="dock")s.view="suit";
+    if(s.view==="scan" || s.view==="entry")s.view="suit";
     s.emphasize=true;s.isolated=false;s.hidden.delete(s.selected);
     if(selected().movement==="access")s.pose.access=false;
     refresh();
     scene?.viewAt("focus");
   };
   $("isolate").onclick=()=>{
-    if(s.view==="scan" || s.view==="dock")s.view="suit";
+    if(s.view==="scan" || s.view==="entry")s.view="suit";
     s.isolated=!s.isolated;s.hidden.delete(s.selected);s.pads=false;
     if(selected().movement==="access")s.pose.access=false;
     s.emphasize=true;refresh();
   };
   $("hide").onclick=()=>{
     s.isolated=false;s.pads=false;
-    if(s.view==="scan" || s.view==="dock")s.view="suit";
+    if(s.view==="scan" || s.view==="entry")s.view="suit";
     if(s.hidden.has(s.selected))s.hidden.delete(s.selected);
     else s.hidden.add(s.selected);
     refresh();
@@ -444,7 +446,7 @@ async function getJSON(url){
 async function start(){
   if(local)try{model=await getJSON("/api/assembly");}catch{model=null;}
   if(!model?.parts)model=await getJSON("reference/catalog.json");
-  if(!model.approach)$("display").querySelector('[value="dock"]').remove();
+  if(!model.approach)$("display").querySelector('[value="entry"]').remove();
   if(model.demo){
     if(local){
       loadProblem="Private fitting unavailable · showing the display model";
@@ -476,7 +478,7 @@ async function start(){
       next.href="/workshop/Fit-check.pdf";next.target="_blank";next.rel="noopener";
       next.textContent="Open fitting packet ↗";
     }
-    $("local-disclaimer").textContent="Private fitting · "+model.revision+" · The neutral pose is estimated from the scan. Check the paper fit and practice the release before printing complete sections.";
+    $("local-disclaimer").textContent="Private fitting · "+model.revision+" · Tape measurements set the fit. The scan helps check the shape. Check the paper fit and practice the release before printing complete sections.";
   }
   model.parts.sort((a,b)=>regions.indexOf(a.region)-regions.indexOf(b.region)||a.id.localeCompare(b.id));
   registry=new Map(model.parts.map(p=>[p.id,p]));
@@ -488,7 +490,7 @@ async function start(){
   root.querySelector(".inspector").setAttribute("aria-busy","false");
   try{
     scene=await loadScene($("viewport"),model,{pick:id=>select(id,true),hover:hint});
-    if(!scene.hasDock)$("display").querySelector('[value="dock"]')?.remove();
+    if(!scene.hasEntry)$("display").querySelector('[value="entry"]')?.remove();
     scene.change(s);
     $("loading").hidden=true;
     root.dataset.mode="3d";

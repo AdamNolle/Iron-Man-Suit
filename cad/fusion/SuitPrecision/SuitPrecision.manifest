@@ -1,0 +1,12 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "id": "9cd79109-165f-4038-aecf-da14fc43c602",
+  "author": "Suit Workbench",
+  "description": {
+    "": "Build local editable C1 pin, lens, gauge and release details and export STEP for inspection."
+  },
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows"
+}

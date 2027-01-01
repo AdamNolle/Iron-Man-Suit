@@ -25,6 +25,7 @@ from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "private" / "Workshop" / "manifest.json"
+STITCHES = ROOT / "private" / "Workshop" / "Stitches.json"
 WORKSHOP = MANIFEST.parent
 OUTPUT = WORKSHOP / "Labels.pdf"
 TEMP = ROOT / "build" / "labels"
@@ -71,6 +72,8 @@ def natural_key(text: str) -> tuple[object, ...]:
 def load_manifest() -> tuple[dict, list[dict], str]:
     raw = MANIFEST.read_bytes()
     data = json.loads(raw.decode("utf-8"))
+    if data.get("revision") != "C1":
+        raise ValueError(f"C1 label builder requires the C1 manifest, found {data.get('revision')}")
     parts = data.get("parts")
     if not isinstance(parts, list):
         raise ValueError("Manifest has no parts list")
@@ -92,6 +95,36 @@ def load_manifest() -> tuple[dict, list[dict], str]:
         if not part.get("name") or not part.get("region"):
             raise ValueError(f"Missing label text for {part.get('id')}")
     return data, printable, hashlib.sha256(raw).hexdigest()
+
+
+def load_lacing_map(manifest: dict) -> dict[str, int]:
+    data = json.loads(STITCHES.read_text(encoding="utf-8"))
+    if data.get("revision") != manifest.get("revision"):
+        raise ValueError("Stitches.pdf map revision does not match the assembly manifest")
+    pages = {str(item_id): int(page) for item_id, page in data.get("pdf_pages_by_id", {}).items()}
+    missing = [
+        part["id"] for part in manifest["parts"]
+        if (int(part.get("details", {}).get("eyeletPairs") or 0) > 0
+            or bool(part.get("details", {}).get("stitches"))) and part["id"] not in pages
+    ]
+    if missing:
+        raise ValueError(f"Laced/stitch parts lack a Stitches.pdf page mapping: {missing[:8]}")
+    return pages
+
+
+def lacing_label(item: dict, stitch_pages: dict[str, int]) -> str:
+    details = item.get("details") or {}
+    lace = int(details.get("eyeletPairs") or 0) > 0
+    tie = bool(details.get("stitches"))
+    if lace and tie:
+        code = "LACE + TIE"
+    elif lace:
+        code = "LACE 2 mm"
+    elif tie:
+        code = "TIE 1 mm"
+    else:
+        return "NO LACING"
+    return f"{code} / STITCHES P.{stitch_pages[item['id']]}"
 
 
 def use_fonts() -> tuple[str, str, str]:
@@ -231,7 +264,7 @@ def rounded_rect(c: canvas.Canvas, x: float, y: float, w: float, h: float, radiu
     c.roundRect(x, y, w, h, radius, stroke=1, fill=0)
 
 
-def draw_label(c: canvas.Canvas, item: dict, x: float, y: float, sans: str, bold: str, serif: str, palette: dict) -> None:
+def draw_label(c: canvas.Canvas, item: dict, x: float, y: float, sans: str, bold: str, serif: str, palette: dict, lace_text: str) -> None:
     c.saveState()
     c.setStrokeColor(colors.HexColor("#AAB2BC"))
     c.setLineWidth(0.42)
@@ -274,6 +307,10 @@ def draw_label(c: canvas.Canvas, item: dict, x: float, y: float, sans: str, bold
     c.setFont(bold, 8.5)
     c.drawString(text_x, y + 34.0, f"{region} / {side}")
 
+    c.setFillColor(colors.HexColor("#2C455A" if lace_text != "NO LACING" else "#69747F"))
+    c.setFont(bold, 8.5)
+    c.drawString(text_x, y + 25.0, lace_text)
+
     finish = plain_ascii(item.get("finish") or "Matte")
     finish_hex = palette.get(finish, FALLBACK_FINISH)
     c.setFillColor(colors.HexColor(finish_hex if finish_hex.startswith("#") else f"#{finish_hex}"))
@@ -312,7 +349,7 @@ def draw_page_header(c: canvas.Canvas, scopes: list[str], overall_page: int, tot
     c.line(GRID_LEFT, PAGE_H - 32.0, PAGE_W - GRID_LEFT, PAGE_H - 32.0)
     c.setFillColor(colors.HexColor("#66717C"))
     c.setFont("LabelSans", 8.5)
-    c.drawString(GRID_LEFT, 19.0, f"{count} printable parts / sort by ID and region / check each box after printing")
+    c.drawString(GRID_LEFT, 19.0, f"{count} printable parts / LACE 2 mm, TIE 1 mm: see Stitches.pdf page on label / check each box")
     c.drawRightString(PAGE_W - GRID_LEFT, 19.0, f"{overall_page:02d} / {total_pages:02d}")
     c.restoreState()
 
@@ -321,6 +358,7 @@ def main() -> None:
     TEMP.mkdir(parents=True, exist_ok=True)
     THUMBS.mkdir(parents=True, exist_ok=True)
     manifest, parts, manifest_hash = load_manifest()
+    stitch_pages = load_lacing_map(manifest)
     sans, bold, serif = use_fonts()
     finish_colors = {str(k): f"#{str(v).lstrip('#')}" for k, v in manifest.get("colors", {}).items()}
 
@@ -349,7 +387,7 @@ def main() -> None:
         thumbnail_cache.add(digest)
 
     c = canvas.Canvas(str(OUTPUT), pagesize=letter, pageCompression=1)
-    c.setTitle("Workshop part labels - Mark 43 and Mark 46 shared build")
+    c.setTitle("C1 workshop part labels - Mark 43 and Mark 46 shared build")
     c.setAuthor("Iron Man Suit Workshop")
     c.setSubject("Printable cut-apart labels for printable fitted armor parts")
     total_pages = len(page_plan)
@@ -365,7 +403,7 @@ def main() -> None:
             col, row = idx % COLS, idx // COLS
             x = GRID_LEFT + col * (CARD_W + GAP_X)
             y = GRID_TOP - CARD_H - row * (CARD_H + GAP_Y)
-            draw_label(c, item, x, y, sans, bold, serif, finish_colors)
+            draw_label(c, item, x, y, sans, bold, serif, finish_colors, lacing_label(item, stitch_pages))
             drawn_ids.append(str(item["id"]))
             wrap_records[str(item["id"])] = len(wrap_words(plain_ascii(item["name"]), serif, 12.0, CARD_W - 73.0, 2))
         c.showPage()
@@ -383,21 +421,30 @@ def main() -> None:
         raise RuntimeError(f"PDF page count mismatch: expected {total_pages}, got {len(reader.pages)}")
     page_text = [page.extract_text() or "" for page in reader.pages]
     full_text = "\n".join(page_text)
-    missing = [item_id for item_id in drawn_ids if full_text.count(item_id) != 1]
+    extracted_tokens = [token for page in page_text for token in page.split()]
+    token_counts = Counter(extracted_tokens)
+    missing = [item_id for item_id in drawn_ids if token_counts[item_id] != 1]
     if missing:
         raise RuntimeError(f"IDs missing/duplicated in PDF text extraction: {missing[:8]}")
+    missing_lacing_text = [item["id"] for item in parts if lacing_label(item, stitch_pages) not in full_text]
+    if missing_lacing_text:
+        raise RuntimeError(f"Lacing status/map references are missing from PDF text: {missing_lacing_text[:8]}")
     min_type_pt = 8.5
     if min_type_pt < 8.5:
         raise RuntimeError("Minimum type size unexpectedly below design floor")
     report = {
         "manifest_sha256": manifest_hash,
         "manifest_revision": manifest.get("revision"),
+        "lacing_map_revision": manifest.get("revision"),
+        "lacing_map_pdf": STITCHES.with_name("Stitches.pdf").name,
         "manifest_items": len(manifest["parts"]),
         "printable_ids": len(parts),
         "unique_geometry_thumbnails": len(thumbnail_cache),
         "pages": total_pages,
         "labels_per_page_max": PER_PAGE,
         "scope_counts": {scope: len(groups[scope]) for scope in groups},
+        "lacing_status_counts": dict(Counter(lacing_label(item, stitch_pages).split(" /")[0] for item in parts)),
+        "lacing_map_references": sum(1 for item in parts if lacing_label(item, stitch_pages) != "NO LACING"),
         "pages_containing_scope": dict(scope_page_total),
         "page_scope_mix": page_scope_mix,
         "name_lines": {"max": max(wrap_records.values(), default=0), "two_line_names": sum(v == 2 for v in wrap_records.values())},

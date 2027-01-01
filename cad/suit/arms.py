@@ -47,23 +47,27 @@ def build_arms(reg):
                     (76,-62),(45,-24),(-5,-15)])
             reg.split("S10","Pauldron", "Crimson",cap,top,vertical=[75])
             reg.trim("S11","Shoulder bridge","Gold" if classic else "Pewter",cap,
-                     [(-42,21),(-9,46),(48,68),(67,55),(51,32),(46,-13),(-4,-16)],offset=3.1,area=18)
+                     [(-42,21),(-9,46),(48,68),(67,55),(51,32),(46,-13),(-4,-16)],offset=3.1,area=18,wall=1.84)
             reg.trim("S12","Pauldron rim","Garnet",cap,
                      [(52,-26),(85,-48),(151,-61),(173,-43),(152,-69),(80,-55)])
             if not classic:
                 reg.trim("S13","Shoulder lens seat","Steel",cap,circle(127,1,14),radius=0)
                 reg.trim("S14","Shoulder reflector","Ice",cap,circle(127,1,9),radius=0,offset=4.4)
         reg.group("Upper arms", sign=sign, matrix=root,mount="cuff")
-        reg.panel("U01","Back biceps cuff","Crimson",upper_sweep,
-                  [(112,-76),(193,-57),(277,-75),(290,-upper+48),(224,-upper+32),(143,-upper+40),(113,-155)])
+        # Scallop the rear inside edge, where the trailing arm passes the gate.
+        reg.split("U01","Back biceps cuff","Crimson",upper_sweep,
+                  [(112,-76),(193,-57),(277,-75),(268,-upper*.31),(238,-upper*.50),
+                   (234,-upper*.64),(241,-upper+48),(219,-upper+32),(143,-upper+40),(113,-155)],horizontal=[-min(242,upper-112)])
         reg.panel("U02","Inside biceps tab","Steel",upper_sweep,
                   [(-104,-161),(-81,-137),(-72,-159),(-61,-upper+54),(-100,-upper+72)])
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Upper arms",mark,sign,matrix=root,mount="cuff")
-            reg.panel("U10","Front biceps shell","Gold" if classic else "Crimson",upper_sweep,
-                      [(-82,-89),(11,-58),(107,-74),(110,-152),(137,-upper+43),(76,-upper+31),
-                       (31,-upper+91),(-13,-upper+98),(-54,-upper+71),(-69,-140)])
+            reg.split("U10","Front biceps shell","Gold" if classic else "Crimson",upper_sweep,
+                      [(-82,-89),(11,-58),(107,-74),(110,-152),(137,-upper+43),(112,-upper+37),
+                       (96,-upper+79),(75,-upper+111),(56,-upper+124),(24,-upper+129),
+                       (-4,-upper+123),(-25,-upper+101),(-54,-upper+71),(-69,-140)],
+                      horizontal=[-min(230,upper-149)])
             if classic:
                 reg.trim("U11","Biceps accent","Crimson",upper_sweep,
                          [(63,-82),(102,-79),(104,-153),(125,-212),(86,-194),(66,-163)])
@@ -82,16 +86,16 @@ def build_arms(reg):
         reg.trim("E02","Elbow hub","Steel",elbow,circle(4,0,24),offset=15.5,radius=0)
         reg.trim("E03","Elbow plug","Crimson",elbow,circle(4,0,16),offset=17.6,radius=0)
         reg.group("Forearms",sign=sign,matrix=at_elbow,mount="cuff")
-        reg.panel("F01","Inside forearm shell","Garnet",fore,
-                  [(120,-43),(200,-37),(262,-67),(268,-lower+32),(203,-lower+14),(123,-lower+21)])
-        reg.panel("F02","Outside gauntlet seam","Steel",fore,
-                  [(79,-44),(94,-25),(117,-39),(119,-lower+26),(94,-lower+23),(74,-lower+59)],offset=-1)
+        reg.split("F01","Inside forearm shell","Garnet",fore,
+                  [(120,-43),(200,-37),(262,-67),(268,-lower+32),(203,-lower+14),(123,-lower+21)],horizontal=[-min(192,lower-64)])
+        reg.split("F02","Outside gauntlet seam","Steel",fore,
+                  [(79,-44),(94,-25),(117,-39),(119,-lower+26),(94,-lower+23),(74,-lower+59)],offset=-1,horizontal=[-min(192,lower-64)])
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Forearms",mark,sign,matrix=at_elbow,mount="cuff")
-            reg.panel("F10","Gauntlet shield","Crimson",fore,
+            reg.split("F10","Gauntlet shield","Crimson",fore,
                       [(-79,-61),(-42,-70),(-6,-86),(25,-85),(56,-66),(76,-47),(71,-lower+57),
-                       (86,-lower+22),(29,-lower+10),(-34,-lower+13),(-72,-lower+33)])
+                       (86,-lower+22),(29,-lower+10),(-34,-lower+13),(-72,-lower+33)],horizontal=[-min(192,lower-64)])
             swoop = ([(-63,-85),(-39,-80),(-10,-94),(3,-110),(26,-123),(59,-111),
                       (61,-148),(23,-152),(-9,-186),(-39,-175),(-14,-135),(-37,-109),(-63,-112)]
                      if classic else
@@ -122,6 +126,23 @@ def build_hands(reg, sign, matrix, measure):
                  [(p-8,-palm+29),(p+8,-palm+29),(p+8,-palm+15),(p,-palm+9),(p-8,-palm+15)],
                  offset=4.55)
     # Finger lengths are recorded. Widths, joint fractions and display splay require tracing.
+    # The center of the palm stays free for D10. Each little flared return
+    # sits on its own glove pad below the wrist and above the finger roots.
+    for direction,code in ((1,"D21"),(-1,"D23")):
+        def palmar(u,v,t):
+            x=width*.32+(u-30)*min(1.10,width/90)
+            y=-42+np.interp(u,[22,32,47,58,65],[-5,-2,5,18,31])
+            y+=np.interp(v,[-palm,-palm*.60,-25],[1.5,-3,0])
+            return np.column_stack((direction*(x+t*.63),y-t,v))
+        reg.panel(code,"Thumb-side palm wing" if direction==1 else "Inner palm wing","Crimson",palmar,
+                  [(29,-palm*.78),(29,-palm*.48),(17,-palm*.36),(22,-palm*.22),
+                   (41,-palm*.26),(53,-palm*.35),(60,-palm*.53),(52,-palm*.70),(39,-palm*.81)],
+                  radius=2,area=10)
+        reg.trim("D22" if direction==1 else "D24","Palm knuckle bevel","Garnet",palmar,
+                 [(37,-palm*.72),(34,-palm*.60),(46,-palm*.51),
+                  (39,-palm*.34),(48,-palm*.39),(55,-palm*.53),(48,-palm*.67)],
+                 area=9,offset=2.65)
+
     for code,(digit,x0,x1,start,width) in enumerate([
         ("thumb",.53,.94,.64,18),("index",.27,.402,1.055,17),("middle",.015,-.018,1.035,18),
         ("ring",-.26,-.412,.89,17),

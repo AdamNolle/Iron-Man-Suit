@@ -1,4 +1,4 @@
-"""Full-size assembly stations with the local body proxy and roller sleeve paths."""
+"""Full-size assembly stations with the local body proxy and cord sleeve paths."""
 import math
 import json
 
@@ -78,7 +78,7 @@ def station(book,reg,body,name,height,regions):
         for col in range(count[0]):
             tag=chr(65+row)+str(col+1)
             book.start("Full size   /   1 : 1    /    "+tag,name+"   ·   "+tag,
-                "Align all crosses and tile labels. The fine grid repeats every 25 mm. Blue follows the scan, black is common, amber is Mark 43 and red is Mark 46.",scale=True)
+                "Align all crosses and tile labels. The fine grid repeats every 25 mm. Blue follows the fitted body, black is common, amber is Mark 43 and red is Mark 46.",scale=True)
             p=start+[col,row]*tile
             pos=np.array([29.,62.])
             offset=pos-p
@@ -134,7 +134,7 @@ def cord_map(b,reg,opening):
             b.para(15,72,f"Run  {d[-1]:.1f} mm\nStroke  {abs(route0.length-route1.length):.2f} mm\nTo tab  {np.linalg.norm(route0.tail[-1]-route0.tail[0])+6:.1f} mm\nSleeve OD 6 mm · cord 2 mm",74,9.1,5.3,SOFT)
         else:
             b.txt(116,187,"FRONT TAB",9,BOLD,RED)
-            b.para(116,194,"Capture the sleeve on its own textile layer. Confirm free payout with both ends visible. Cut the line only after the loaded stand trial.",78,9.5,4.7,SOFT)
+            b.para(116,194,"Capture the sleeve on its own textile layer. Confirm free payout with both ends visible. Choose finished lengths after a weighted dummy test.",78,9.5,4.7,SOFT)
         b.txt(13,253,f"{title}   /   {tile+1} of 2   /   Match the two red crosses   /   Check with actual cord and guides",8.5,BOLD,SOFT)
     return [n,n+1]
 
@@ -148,7 +148,7 @@ def main():
     for name,level,regions in [
         ("Chest and light cassette",r.fit.reactor,{"Chest","Reactor","Entry","Back"}),
         ("Waist and moving leaves",r.fit.waist+33,{"Chest","Abdomen","Entry","Back"}),
-        ("Belt releases and power",r.fit.waist-68,{"Abdomen","Entry","Pelvis","Power"}),
+        ("Belt releases and waist",r.fit.waist-68,{"Abdomen","Entry","Pelvis","Power"}),
         ("Hip armor and front apron",r.fit.joint+72,{"Pelvis","Power","Thighs"})
     ]:
         zone,visible=station(b,r,body,name,level,regions)
