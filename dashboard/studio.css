@@ -231,10 +231,10 @@ body{font-family:Archivo,Arial,sans-serif}
   .angle-tools:has(.detail-menu:not([hidden])) button{min-height:1.8rem;padding-block:.18rem}
   .angle-tools:has(.detail-menu:not([hidden])) button[data-camera=front]{margin-top:.32rem}
 }
-.studio:has(#coverage-legend:not([hidden]),#steps:not([hidden]),#helmet-steps:not([hidden]),#belt-steps:not([hidden]),#grip-steps:not([hidden])) :is(#platform,#view-hint){display:none}
-:is(#helmet-steps,#belt-steps,#grip-steps){max-width:calc(100% - 1rem);width:max-content}
-:is(#helmet-steps,#belt-steps,#grip-steps) button{justify-content:center;min-width:0;flex:auto;padding-inline:clamp(.34rem,1.05vw,1rem)}
-@media(max-width:380px){:is(#helmet-steps,#belt-steps,#grip-steps) button{font-size:.72rem;padding-inline:.27rem}}
+.studio:has(#coverage-legend:not([hidden]),#steps:not([hidden]),#helmet-steps:not([hidden]),#belt-steps:not([hidden]),#shoe-steps:not([hidden]),#grip-steps:not([hidden])) :is(#platform,#view-hint){display:none}
+:is(#helmet-steps,#belt-steps,#shoe-steps,#grip-steps){max-width:calc(100% - 1rem);width:max-content}
+:is(#helmet-steps,#belt-steps,#shoe-steps,#grip-steps) button{justify-content:center;min-width:0;flex:auto;padding-inline:clamp(.34rem,1.05vw,1rem)}
+@media(max-width:380px){:is(#helmet-steps,#belt-steps,#shoe-steps,#grip-steps) button{font-size:.72rem;padding-inline:.27rem}}
 
 #coverage-legend{
   display:flex;gap:clamp(.52rem,1.5vw,1.2rem);color:#f1f2f1;
@@ -395,3 +395,11 @@ body{font-family:Archivo,Arial,sans-serif}
   .studio .angle-tools button,.studio .detail-menu select{font-size:.68rem}
 }
 @media(prefers-reduced-motion:reduce){.studio button{transition:none}}
+.studio .view-tools:has([value="shoes"]:checked) #display{width:8.5rem}
+.studio:has(#shoe-steps:not([hidden])) .pose-bar button{transition:none}
+@media(max-width:600px){
+  .studio:has(#shoe-steps:not([hidden])) .angle-tools{top:29%;transform:none}
+  .studio:has(#shoe-steps:not([hidden])) .zoom-tools{top:30%;transform:none}
+  .studio:has(#shoe-steps:not([hidden])) .angle-tools button:not([data-camera="home"]){display:none}
+}
+.shoe-fit{color:var(--accent);white-space:nowrap}

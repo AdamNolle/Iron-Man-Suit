@@ -50,7 +50,7 @@ class Alignment:
 
 LOWER = Alignment(0., 0., -90., -15.)
 UPPER = Alignment(0., 0., -60., 0.)
-CUTOFF = Alignment(15., -15., 60., 45.)
+PLUG = Alignment(15., 0., -60., 30.)
 
 
 def orientation(direction, alignment, sign):
@@ -87,7 +87,7 @@ def shoulder_witness(fit, sign, basis, grasp, location, alignment):
     return joint(basis @ forearm.T, rest, center), shoulder, elbow, center, bends[0], wrist_bend
 
 
-def hook_pose(fit, sign):
+def hook_pose(fit, sign, index_fraction=.88):
     grip = key_pose(fit, sign, 1., bend=28., stow=69.)
     thumb = key_pose(fit, sign, .23)
     for code in ("D41", "D42"):
@@ -99,7 +99,7 @@ def hook_pose(fit, sign):
         return fit.mm[key + "_" + side]
 
     palm = min(measure("palm_length"), measure("hand_length") - measure("middle_length"))
-    fraction = .88
+    fraction = index_fraction
     fingertip = [measure("palm_width") * (root_x + fraction * (tip_x-root_x)),
                  6. - width * .43,
                  -palm * start - fraction * measure("index_length")]
@@ -126,7 +126,7 @@ def plug_target(reg):
     frame, _ = support_frames(reg, 0)
     center = gauges[0].bounds.mean(axis=0)
     # Choose the exposed lower, outboard portion of the molded head.
-    contact = center + frame[:3, :3] @ [5., 12., -4.]
+    contact = center + frame[:3, :3] @ [5., 8., -4.]
     target = Target("C-Q05", "Chest plug after front removal", contact, out, 20., "CUT", 20.)
     return target, frame, center
 
@@ -251,7 +251,7 @@ def controls_report(reg):
                 target, cloth = peel_target(reg, mark, sign, kind)
                 rows.append(witness(reg, mark, sign, target, grip, alignment, hand, fixed,
                                     closed_space, cloth=cloth))
-        backup = witness(reg, mark, -1, cutoff, key_pose(reg.fit, -1, 1.), CUTOFF,
+        backup = witness(reg, mark, -1, cutoff, hook_pose(reg.fit, -1, .90), PLUG,
                          hand_clusters(reg, mark, -1), hard_environment(reg, mark, True), cutoff_aim,
                          reference_mark="46")
         origin = [0., 0., reg.fit.waist]

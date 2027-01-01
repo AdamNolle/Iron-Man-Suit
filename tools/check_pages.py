@@ -40,7 +40,7 @@ def check_mesh(path, identity):
 def run():
     model=read_json(EXAMPLE/"catalog.json")
     require(model["demo"] is True and not model["assets"],"Expected only the unfitted mannequin")
-    require(set(model)=={"ribbonTabs","parts","meshFiles","shapeId","belt","poses","presentation",
+    require(set(model)=={"ribbonTabs","footwear","parts","meshFiles","shapeId","belt","poses","presentation",
                         "colors","installation","assets","demo","revision","fitMethod","preview"},
             "Unexpected fields on the public catalog")
     fields={"id","name","mark","side","region","movement","mount","printable","finish","filament",
@@ -59,10 +59,21 @@ def run():
     require(set(check_mesh(EXAMPLE/"cords.glb",identity))<=set(names),"Unknown laces")
     for key in check_mesh(EXAMPLE/"stock.glb",identity):
         require(key in ("Neutral","Stance") or key.startswith("Cloth_") and key[6:] in names,key)
+    trial=model["footwear"]
+    require(set(trial)=={"physicalWearHold","excludedPartIds","addedParts"} and
+            trial["physicalWearHold"] is True,"Shoe safety status")
+    trainers={f"C-O{i:02}-{side}" for side in "LR" for i in (8,9)}
+    require(set(trial["excludedPartIds"])==trainers<=set(names),"Trainer substitution")
+    expected=sorted(f"C-WF{i:02}-{side}" for i in (1, 2, *range(10, 18)) for side in "LR")
+    require(sorted(p["id"] for p in trial["addedParts"])==expected and
+            sorted(check_mesh(EXAMPLE/"Footwear.glb",identity))==expected,"Printed shoe inventory")
+    require(all(set(p)=={"id","name","side","mark","region","finish","mount","movement",
+                        "filament","printable","optional"} and p["optional"] is True
+                for p in trial["addedParts"]),"Unexpected shoe data")
     thumbs=read_json(EXAMPLE/"Thumbs.json")
     require(thumbs["parts"]==names and thumbs["grid"]==10,"Mismatched thumbnail sheet")
     cells=len(names)+len(thumbs["mark46"])
-    assets=set(mesh_files)|{"cords.glb","stock.glb","catalog.json","Cameras.json","Thumbs.json"}
+    assets=set(mesh_files)|{"Footwear.glb","cords.glb","stock.glb","catalog.json","Cameras.json","Thumbs.json"}
     assets.update(f"Thumbs-{n}.webp" for n in range((cells+99)//100))
     assets.update(f"{name}-{mark}.webp" for name in VIEW for mark in (43,46))
     allowed=PUBLIC|{"reference/"+s for s in assets}

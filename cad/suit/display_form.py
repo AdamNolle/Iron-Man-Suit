@@ -106,6 +106,8 @@ def main():
     from ribbon_tabs import chart
     data=dict(ribbonTabs=chart(reg),parts=items,meshFiles=files,shapeId=routes["shapeId"],belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1",fitMethod="tape")
     (raw/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
+    from display_shoes import export_sample
+    export_sample()
     print(len(items),"mannequin items")
 
 

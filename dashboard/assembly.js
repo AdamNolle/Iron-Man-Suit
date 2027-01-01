@@ -15,9 +15,9 @@ const regions=["Helmet","Chest","Reactor","Back","Entry","Shoulders","Upper arms
 const stateLabels={pending:"To make",made:"Made / sourced",checked:"Fit checked",installed:"Installed"};
 const finishLabels={raw:"Unfinished",smoothed:"Smoothed",primed:"Primed",color:"Color applied",cured:"Cured",skip:"Leave bare"};
 const books=[
-  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Belt.pdf":"Belt removal","Coverage.pdf":"Layer coverage"}],
+  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Footwear/Footwear-fit.pdf":"Printed shoe gauges","Belt.pdf":"Belt removal","Coverage.pdf":"Layer coverage"}],
   ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Chest-cutoff.pdf":"Power cutoff","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
-  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Finish-masks.pdf":"Finish placement","Finish-masks.zip":"Finish mask SVGs","Torso-Templates.pdf":"Chest paint masks","Torso-Templates.zip":"Chest mask SVGs","Parts.zip":"All STLs"}],
+  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Finish-masks.pdf":"Finish placement","Finish-masks.zip":"Finish mask SVGs","Torso-Templates.pdf":"Chest paint masks","Torso-Templates.zip":"Chest mask SVGs","Parts.zip":"Armor STLs","Footwear/Footwear.zip":"TPU shoe trial"}],
   ["Design files",{"Workshop.blend":"Blender assembly","SuitAssembly.f3d":"Fusion assembly"}]
 ];
 const s={mark:"46",selected:"46-H10",view:"suit",body:true,isolated:false,emphasize:false,
@@ -44,8 +44,15 @@ const beltRegions=["Pelvis","Thighs","Abdomen"];
 const isGrip=()=>s.view.startsWith("grip-");
 const gripPiece=()=>[s.mark+"-H10","C-D01","C-S02","C-E01","C-D21","C-D42",s.mark+"-H10"][s.step]+
   ([0,6].includes(s.step)?"":s.view==="grip-left"?"-L":"-R");
-const studyModes=["entry","coverage","compare","scan","belt","helmet","grip-left","grip-right"];
+const isShoes=()=>s.view==="shoes";
+const studyModes=["shoes","entry","coverage","compare","scan","belt","helmet","grip-left","grip-right"];
 function notice() {
+  if(isShoes()&&!s.isolated)return [
+    "TPU 95A · Bench sample only. Test the paper gauges first.",
+    "Ten pieces per foot · Spacing shown for inspection only",
+    "The armor covers the printed shoe. Check the toe bend and release.",
+    "Printed shoe trial · Keep trainers for wear until the fit and traction pass."
+  ][s.step];
   if(isGrip())return [
     "Printed parts only · start with display eyes removed",
     "Move the elbow out to clear the hip",
@@ -111,6 +118,21 @@ function cameraMark(which){
   document.querySelectorAll("[data-camera][aria-pressed]").forEach(button=>
     press(button,button.dataset.camera===which));
 }
+function shoeInstructions(p) {
+  const helper={
+    WF01:"Seat the tapered tongue of the front sole in the rear ramp. Check from both sides.",
+    WF02:"Slide the front taper into the heel sole. The tread should lie flat.",
+    WF10:"Curve the toe roof on the trial form. Keep the vents open.",
+    WF11:"Press the cup onto the heel seats. Check the edge of the collar.",
+    WF12:"Connect the inside panel between the toe and heel. Keep the tongue free.",
+    WF13:"Close the outside panel from heel to toe. Keep the release band accessible.",
+    WF14:"Test the band by hand with the boot in place. Keep the tab clear.",
+    WF15:"Join the sole halves at the inside seam. Check that the link sits flush.",
+    WF16:"Join the sole halves at the outside seam. Check that the link sits flush.",
+    WF17:"Check the bumper edge against the curved toe roof and the boot shell."
+  };
+  return helper[p.id.split("-")[1]]+" Bench trial only.";
+}
 function renderInspector() {
   const p=selected(), had=s.hidden.has(p.id);
   $("part-code").textContent=p.id;
@@ -128,7 +150,7 @@ function renderInspector() {
     dot.title=finish+" detail";
     $("part-meta").append(dot,el("span",finish));
   }
-  $("part-notes").textContent=p.mount==="brow"?s.view==="show"?"Remove the opal inserts before wear. Lift or peel away the mask by hand.":"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
+  $("part-notes").textContent=p.optional?shoeInstructions(p):p.mount==="brow"?s.view==="show"?"Remove the opal inserts before wear. Lift or peel away the mask by hand.":"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
   if(getFinish(p.id)!=="raw")$("part-meta").append(el("span",finishLabels[getFinish(p.id)],"coat-name"));
   const engraving=p.details?.engravingCount;
   $("engraved").hidden=!engraving;
@@ -140,14 +162,23 @@ function renderInspector() {
   $("part-size").textContent=p.printable ? (p.printSize?[p.printSize.map(x=>+x.toFixed(1)).join(" × ")+" mm",
     p.grams!=null?Math.round(p.grams*10)/10+" g":"",p.seconds?shortTime(p.seconds):"",p.warnings?"Review slice":""].filter(Boolean).join("  ·  "):"Printed shell · display model") :
     "Buy or cut · reference geometry";
+  if(p.optional){
+    $("part-size").textContent="TPU 95A · "+(p.printSize?$("part-size").textContent:"Optional shoe");
+    const link=el("a","Open paper gauges ↗","shoe-fit");
+    if(model.assets?.includes("Footwear/Footwear-fit.pdf")){
+      link.href="/workshop/Footwear/Footwear-fit.pdf";
+      link.target="_blank";link.rel="noopener";
+      $("part-notes").append(" ",link);
+    }
+  }
   const link=$("print");
-  link.hidden=!p.printable || !!model.demo || !!model.review;
+  link.hidden=!!p.optional || !p.printable || !!model.demo || !!model.review;
   if(link.hidden)link.removeAttribute("href");
   else{
     link.href="/workshop/piece/"+encodeURIComponent(p.id)+".stl";
     link.download=p.id+".stl";
   }
-  $("isolate").lastElementChild.textContent=s.isolated?"Full suit":"Isolate";
+  $("isolate").lastElementChild.textContent=s.isolated?(isShoes()?"Rejoin":"Full suit"):"Isolate";
   $("hide").lastElementChild.textContent=had?"Unhide":"Hide";
   press($("hide"),had);
   press($("isolate"),s.isolated);
@@ -173,7 +204,7 @@ function match(p) {
     && (!k || (k==="hidden"?s.hidden.has(p.id): k==="print"?p.printable:k==="buy"?!p.printable:k==="shared"?p.mark==="Common":p.mark===s.mark));
 }
 function renderList(ensure=false){
-  parts=model.parts.filter(inSuit);
+  parts=isShoes()?model.footwear.addedParts:model.parts.filter(inSuit);
   const shown=parts.filter(match);
   const list=$("parts");
   const before=list.scrollTop;
@@ -202,6 +233,10 @@ function renderList(ensure=false){
   $("part-meter").style.width=(100*made/parts.length)+"%";
   const stock=new Set(parts.filter(p=>!p.printable).map(p=>p.stockGroup||p.id)).size;
   $("platform").textContent=prints+" prints  /  "+stock+" stock";
+  if(isShoes()){
+    const load=model.footwear.estimate?.pair;
+    $("platform").textContent=load?Math.round(load.grams)+" g  /  "+shortTime(load.hours*3600):"20 pieces  /  TPU trial";
+  }
   $("reset").hidden=shown.length===parts.length&&!s.hidden.size;
   $("reset").textContent=s.hidden.size?("Restore "+s.hidden.size):"Clear";
   list.scrollTop=before;
@@ -214,9 +249,12 @@ function renderList(ensure=false){
   }
 }
 function refresh(ensure=true) {
+  if(!isShoes()&&selected()?.optional){s.selected="C-O01-"+s.selected.slice(-1);s.emphasize=false;}
+  $("shoe-steps").hidden=!isShoes()||s.isolated;
+  document.querySelectorAll("[data-shoe]").forEach(el=>press(el,s.step===Number(el.dataset.shoe)));
   $("mark-number").textContent=s.mark;
   $("display").value=s.view;
-  s.body=s.view!=="armor"&&!isGrip();
+  s.body=s.view!=="armor"&&!isGrip()&&!isShoes();
   document.querySelectorAll("[data-mark]").forEach(el=>press(el,el.dataset.mark===s.mark));
   document.querySelectorAll("[data-pose]").forEach(el=>{
     const a=el.dataset.pose;
@@ -249,7 +287,7 @@ function refresh(ensure=true) {
   document.querySelectorAll("[data-belt]").forEach(el=>press(el,s.step===Number(el.dataset.belt)));
   $("steps").hidden=s.view!=="entry";
   document.querySelectorAll("[data-step]").forEach(el=>press(el,s.step===Number(el.dataset.step)));
-  $("model-mode").textContent=comparing?(model.demo?"Sample form · Compare fit":model.fitMethod==="tape"?"Tape fit · Paper trial":"Compare fit · Study"):s.view==="coverage"?"Neutral · visible layers":isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
+  $("model-mode").textContent=isShoes()?"Printed shoes · Fit on hold":comparing?(model.demo?"Sample form · Compare fit":model.fitMethod==="tape"?"Tape fit · Paper trial":"Compare fit · Study"):s.view==="coverage"?"Neutral · visible layers":isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
   photo?.update();
   renderInspector();
   renderList(ensure);
@@ -265,6 +303,8 @@ function refresh(ensure=true) {
 function select(id,fromScene=false,keyboard=false){
   if(!registry.has(id))return;
   const p=registry.get(id);
+  if(p.optional&&!isShoes()){s.view="shoes";s.step=0;}
+  if(isShoes()&&!p.optional){s.view="suit";s.step=0;}
   if(p.mark!=="Common")s.mark=p.mark;
   if(fromScene&&!match(p))clearFilters();
   s.selected=id;
@@ -413,7 +453,7 @@ function dialog(mode){
     };
     area.append(form);
   }else{
-    area.append(el("p",model.installation[p.mount]));
+    area.append(el("p",p.optional?shoeInstructions(p):model.installation[p.mount]));
     const refs=el("div",undefined,"page-links");
     for(const [file,caption,pages] of [
       ["Atlas","Atlas",p.atlasPages],["Stitches","Lace",p.stitchPages],["Mounting","Mounts",p.mountPages],["Patterns","Pattern",p.pages],
@@ -466,7 +506,7 @@ function dialog(mode){
       view.onclick=()=>{
         $("detail-dialog").close();
         s.pads=!s.pads;s.isolated=s.pads;s.hidden.delete(p.id);
-        if(studyModes.includes(s.view))s.view="suit";
+        if(!isShoes()&&studyModes.includes(s.view))s.view="suit";
         refresh();
       };
       area.append(view,el("p","Use these trial locations on the mock-up. They are not drill marks."));
@@ -527,9 +567,9 @@ function exportLog(){
     return '"'+plain.replaceAll('"','""')+'"';
   };
   const rows=[["ID","Name","Mark","Region","Side","Source","Status","Planned finish","Surface progress","Note","Edited","Grams","Minutes","Plate","Paper pages","Atlas pages","Section pages","Print book","Mounting pages","Reach pages","Lighting pages","Lacing pages"]];
-  for(const p of model.parts){
+  for(const p of registry.values()){
     const item=progress[p.id]??{};
-    rows.push([p.id,p.name,p.mark,p.region,p.side,p.printable?"Print":"Buy or cut",stateLabels[getState(p.id)],p.finish,finishLabels[getFinish(p.id)],item.note,item.updated,p.grams,p.seconds?Math.round(p.seconds/60):"",p.plate?.id,p.pages?.join(", "),p.atlasPages?.join(", "),p.sectionPages?.join(", "),p.printPages?.join(", "),p.mountPages?.join(", "),p.reachPages?.join(", "),p.lightPages?.join(", "),[p.stitchPages??[]].flat().join(", ")]);
+    rows.push([p.id,p.name,p.mark,p.region,p.side,p.optional?"Optional shoe":p.printable?"Print":"Buy or cut",stateLabels[getState(p.id)],p.finish,finishLabels[getFinish(p.id)],item.note,item.updated,p.grams,p.seconds?Math.round(p.seconds/60):"",p.plate?.id,p.pages?.join(", "),p.atlasPages?.join(", "),p.sectionPages?.join(", "),p.printPages?.join(", "),p.mountPages?.join(", "),p.reachPages?.join(", "),p.lightPages?.join(", "),[p.stitchPages??[]].flat().join(", ")]);
   }
   const data=rows.map(a=>a.map(cell).join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob(["\ufeff",data],{type:"text/csv;charset=utf-8"}));
@@ -683,9 +723,16 @@ function connect(){
     s.step=Number(b.dataset.grip);s.pads=false;s.isolated=false;s.emphasize=false;
     s.selected=gripPiece();clearFilters();refresh();
   });
+  document.querySelectorAll("[data-shoe]").forEach(b=>b.onclick=()=>{
+    s.step=Number(b.dataset.shoe);s.pads=false;s.isolated=false;s.emphasize=false;
+    s.hidden.clear();refresh();
+  });
   $("display").onchange=e=>{
     s.view=e.target.value;s.isolated=false;s.pads=false;
     if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
+    if(isShoes()){
+      s.step=0;s.selected="C-WF10-L";s.emphasize=false;s.pose={};s.hidden.clear();clearFilters();
+    }
     if(s.view==="show"){s.pose.off=false;s.pose.visor=false;}
     if(s.view==="coverage"||s.view==="compare"){s.pose={};s.hidden.clear();s.emphasize=false;clearFilters();}
     if(["entry","belt","helmet"].includes(s.view)||isGrip()){
@@ -696,7 +743,7 @@ function connect(){
     if(["scan","coverage","compare"].includes(s.view))scene?.viewAt("front");
   };
   $("focus").onclick=()=>{
-    if(studyModes.includes(s.view))s.view="suit";
+    if(!isShoes()&&studyModes.includes(s.view))s.view="suit";
     s.emphasize=true;s.isolated=false;s.hidden.delete(s.selected);
     if(selected().movement==="access")s.pose.access=false;
     refresh();
@@ -714,14 +761,14 @@ function connect(){
     if(matchMedia("(max-width: 940px)").matches)root.scrollIntoView({block:"start"});
   };
   $("isolate").onclick=()=>{
-    if(studyModes.includes(s.view))s.view="suit";
+    if(!isShoes()&&studyModes.includes(s.view))s.view="suit";
     s.isolated=!s.isolated;s.hidden.delete(s.selected);s.pads=false;
     if(selected().movement==="access")s.pose.access=false;
     s.emphasize=true;refresh();
   };
   $("hide").onclick=()=>{
     s.isolated=false;s.pads=false;
-    if(studyModes.includes(s.view))s.view="suit";
+    if(!isShoes()&&studyModes.includes(s.view))s.view="suit";
     if(s.hidden.has(s.selected))s.hidden.delete(s.selected);
     else s.hidden.add(s.selected);
     refresh();
@@ -772,6 +819,7 @@ async function start(){
     el.textContent=["Start","Peel","Lift","Cap","Nape","Off"][Number(el.dataset.don)];
   });
   if(!model.belt)$("display").querySelector('[value="belt"]').remove();
+  if(!model.footwear)$("display").querySelector('[value="shoes"]').remove();
   if(!model.approach)$("display").querySelector('[value="entry"]').remove();
   if(model.demo){
     if(local){
@@ -809,7 +857,8 @@ async function start(){
   }
   model.parts.sort((a,b)=>regions.indexOf(a.region)-regions.indexOf(b.region)||a.id.localeCompare(b.id));
   cells=new Map(model.parts.map(p=>p.id).sort().map((id,i)=>[id,i]));
-  registry=new Map(model.parts.map(p=>[p.id,p]));
+  model.footwear?.addedParts.sort((a,b)=>a.side.localeCompare(b.side)||a.id.localeCompare(b.id));
+  registry=new Map([...model.parts,...(model.footwear?.addedParts??[])].map(p=>[p.id,p]));
   for(const area of regions)$("region").add(new Option(area,area));
   for(const [value,name] of Object.entries(finishLabels))$("filter-finish").add(new Option(name,value));
   if(model.review){

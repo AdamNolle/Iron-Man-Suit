@@ -55,7 +55,7 @@
           </div>
           <div class="view-tools requires-3d" role="group" aria-label="Display mode">
             <label class="sr-only" for="display">Display mode</label>
-            <select id="display"><option value="show">Display</option><option value="suit">On body</option><option value="compare">Compare fit</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Rear pickup</option><option value="belt">Belt removal</option><option value="helmet">Helmet removal</option><option value="grip-left">Left visor grip</option><option value="grip-right">Right visor grip</option><option value="coverage">Coverage</option><option value="scan">Fit reference</option></select>
+            <select id="display"><option value="show">Display</option><option value="suit">On body</option><option value="compare">Compare fit</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="shoes">Printed shoes</option><option value="entry">Rear pickup</option><option value="belt">Belt removal</option><option value="helmet">Helmet removal</option><option value="grip-left">Left visor grip</option><option value="grip-right">Right visor grip</option><option value="coverage">Coverage</option><option value="scan">Fit reference</option></select>
             <button id="home" data-camera="home" aria-label="Reset view" title="Reset view">
               <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>
             </button>
@@ -120,6 +120,12 @@
             <button data-don="3" aria-pressed="false">Lift</button>
             <button data-don="4" aria-pressed="false">Clear</button>
             <button data-don="5" aria-pressed="false">Off</button>
+          </div>
+          <div id="shoe-steps" class="pose-bar requires-3d" role="group" aria-label="Printed footwear layers" hidden>
+            <button data-shoe="0" aria-pressed="true">Pair</button>
+            <button data-shoe="1" aria-pressed="false">Exploded</button>
+            <button data-shoe="2" aria-pressed="false">Boots</button>
+            <button data-shoe="3" aria-pressed="false">Suit</button>
           </div>
           <div id="belt-steps" class="pose-bar requires-3d" role="group" aria-label="Belt removal positions" hidden>
             <button data-belt="0" aria-pressed="true">Start</button>

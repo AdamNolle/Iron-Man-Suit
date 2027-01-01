@@ -13,6 +13,10 @@ assert.equal(ref.demo,true);
 assert(ref.parts.length && ref.meshFiles.every(n=>/^shells-\d+\.glb$/.test(n)));
 const all=new Set(ref.parts.map(p=>p.id));
 const left=new Set(all);
+const footwear=JSON.parse(read(join(home,"Footwear.json"),"utf8"));
+const shoes=new Set(footwear.addedParts.map(p=>p.id));
+assert.equal(shoes.size,20);
+assert(footwear.physicalWearHold && [...shoes].every(id=>/^C-WF(0[12]|1[0-7])-[LR]$/.test(id)));
 mkdirSync(out,{recursive:true});
 await Promise.all([E.ready,S.ready,D.ready]);
 const stride={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
@@ -75,6 +79,7 @@ function compact(name) {
   assert(model.nodes.length===model.meshes.length);
   for(const node of model.nodes){
     if(name.startsWith("shells"))assert(left.delete(node.name),node.name);
+    else if(name==="Footwear.glb")assert(shoes.delete(node.name),node.name);
     else if(name==="cords.glb")assert(all.has(node.name));
     else assert(["Stance","Neutral","Form","Body","Stock","Base"].includes(node.name)||
         node.name.startsWith("Cloth_")&&all.has(node.name.slice(6)),node.name);
@@ -149,8 +154,9 @@ function compact(name) {
   write(join(out,name),result);
   console.log(name,Math.round(bytes.length/1000),"=>",Math.round(result.length/1000),"kB");
 }
-for(const name of [...ref.meshFiles,"stock.glb","cords.glb"])compact(name);
+for(const name of [...ref.meshFiles,"stock.glb","cords.glb","Footwear.glb"])compact(name);
+assert.equal(shoes.size,0);
 assert.equal(left.size,0);
 const report={shapeId:ref.shapeId,sourceBytes,siteBytes,triangles,retained};
 console.log(report);
-write(join(out,"catalog.json"),JSON.stringify({...ref,preview:report}));
+write(join(out,"catalog.json"),JSON.stringify({...ref,footwear,preview:report}));

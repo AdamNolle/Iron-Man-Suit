@@ -94,7 +94,7 @@ const finishColors={
 };
 export function finish(part,colors){
   const id=part.finish;
-  const fabric=["Liner","Carbon","Matte"].includes(id)||part.mount==="textile";
+  const fabric=["Liner","Carbon","Matte"].includes(id)||part.mount==="textile"||!!part.optional;
   const alloy=["Gold","Champagne","Pewter","Steel"].includes(id);
   const lamp=["C-R03","C-D12-L","C-D12-R"].includes(part.id);
   const red=["Scarlet","Crimson","Garnet"].includes(id);

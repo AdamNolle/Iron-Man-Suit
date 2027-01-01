@@ -95,12 +95,12 @@ export async function setupPhotography(model,state) {
   function update(){
     const fallback=root.dataset.mode==="still";
     const active=enabled&&cameras[angle]&&(validPose()||fallback);
-    menu.parentElement.hidden=menu.options.length===1||state.isolated||["entry","scan","compare","belt","grip-left","grip-right"].includes(state.view);
+    menu.parentElement.hidden=menu.options.length===1||state.isolated||["entry","shoes","scan","compare","belt","grip-left","grip-right"].includes(state.view);
     menu.value=Object.hasOwn(closeups,angle)?angle:"";
     menu.classList.toggle("is-active",!!menu.value);
     const name=active?names[angle]:fallback?(cameras.hero?"Studio":"Front"):null;
-    source.hidden=!cameras.hero||state.isolated||["entry","belt","grip-left","grip-right"].includes(state.view)||fallback;
-    root.querySelectorAll("[data-photo]").forEach(b=>{b.hidden=!cameras[b.dataset.camera]||state.isolated||["entry","belt","grip-left","grip-right"].includes(state.view)||state.view==="scan"||state.view==="compare";});
+    source.hidden=!cameras.hero||state.isolated||["entry","shoes","belt","grip-left","grip-right"].includes(state.view)||fallback;
+    root.querySelectorAll("[data-photo]").forEach(b=>{b.hidden=!cameras[b.dataset.camera]||state.isolated||["entry","shoes","belt","grip-left","grip-right"].includes(state.view)||state.view==="scan"||state.view==="compare";});
     root.classList.toggle("close-shot",!!cameras[angle]&&isDetail(angle)&&!state.isolated);
     if(!name){
       pending="";

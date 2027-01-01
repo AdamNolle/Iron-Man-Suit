@@ -245,6 +245,48 @@ class WorkbenchContractTests(unittest.TestCase):
             self.assertNotIn("grips", view())
             self.assertEqual(check("Visor grip")["state"], "pending")
 
+    def test_shoes_are_optional_paired_and_private(self):
+        from shoe_view import REFERENCE, SHOES, PAPER, MESH, KIT
+        root = self.workshop
+        folder = root / "Footwear"
+        folder.mkdir()
+        path = root / "manifest.json"
+        manifest = dict(json.loads(path.read_bytes()), shapeId="current")
+        manifest["parts"].extend(dict(manifest["parts"][0], id=i) for i in REFERENCE)
+        path.write_text(json.dumps(manifest))
+        (root / "armor.glb").write_bytes(b"base")
+        (root / MESH).write_bytes(b"optional")
+        (root / PAPER).write_bytes(b"paper")
+        (root / KIT).write_bytes(b"trial")
+        source = dict(revision="TEST", shapeId="current", manifestSha256=fingerprint(path),
+                      armorSha256=fingerprint(root / "armor.glb"))
+        rows = [dict(id=i, name=i, side="left" if i.endswith("L") else "right", mark="Common",
+                     region="Boots", printable=True, optional=True, sha256=i, sourceFile="omitted",
+                     bounds=[[0, 0, 0], [20, 20, 20]]) for i in SHOES]
+        metadata = dict(source=source, variant="roomier", physicalWearHold=True)
+        view = dict(metadata, schema="iron-suit-footwear-view-v1", sceneUnits="m", axis="x,z,-y",
+                    assembly="Footwear.glb", artifacts={"Footwear.glb": {"sha256": fingerprint(root / MESH)}},
+                    excludedPartIds=sorted(REFERENCE), addedParts=rows)
+        inventory = dict(metadata, parts=rows, fittingPacket={"sha256": fingerprint(root / PAPER)})
+        (folder / "Footwear-view.json").write_text(json.dumps(view))
+        (folder / "Footwear-manifest.json").write_text(json.dumps(inventory))
+        with patch.object(workshop_api, "REVIEW", True):
+            current = json.loads(self.request(path="/api/assembly")[2])
+            self.assertEqual(len(current["parts"]), 5)
+            self.assertEqual(len(current["footwear"]["addedParts"]), 20)
+            self.assertFalse({"bounds", "sha256", "sourceFile"} & current["footwear"]["addedParts"][0].keys())
+            self.assertEqual(self.request(path="/workshop/"+MESH)[2], b"optional")
+            self.assertEqual(self.request(path="/workshop/"+PAPER)[2], b"paper")
+            for invalid in (KIT, "Footwear/Footwear-view.json", "Footwear/../armor.glb"):
+                self.assertEqual(self.request(path="/workshop/"+invalid)[0], 404)
+            log = dict(id="C-WF10-R", revision=0, state="made")
+            self.assertEqual(self.post_progress(log)[0], 200)
+            (root / "armor.glb").write_bytes(b"changed")
+            self.assertNotIn("footwear", json.loads(self.request(path="/api/assembly")[2]))
+            self.assertEqual(self.request(path="/workshop/"+MESH)[0], 404)
+            self.assertEqual(self.post_progress(dict(log,revision=1))[0], 400)
+            self.assertEqual(self.request(path="/workshop/armor.glb")[2], b"changed")
+
     def test_validation_boundaries(self):
         base = {"id": "C-C01", "revision": 0, "state": "made", "finish": "raw", "note": "x" * 800}
         status, _, body = self.post_progress(base)

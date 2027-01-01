@@ -32,17 +32,7 @@ from source_view import REMOVE, assets, digest
 from uppers import IDS, prototype_enclosed
 
 
-FINISHES={'heel-sole':'Carbon','toe-sole':'Carbon','heel-cup':'Crimson','vented-toe-vamp':'Crimson',
-          'medial-quarter':'Garnet','lateral-quarter':'Garnet','instep-band':'Carbon',
-          'medial-seam-link':'Pewter','lateral-seam-link':'Pewter','toe-bumper':'Garnet'}
-LABELS={'heel-sole':'Heel sole and receiving ramp','toe-sole':'Forefoot sole and scarf tongue',
-        'vented-toe-vamp':'Vented vamp and tongue','heel-cup':'Low heel cup','medial-quarter':'Medial quarter',
-        'lateral-quarter':'Lateral quarter','instep-band':'Adjustable lateral release band',
-        'medial-seam-link':'Medial sole lap link','lateral-seam-link':'Lateral sole lap link','toe-bumper':'Rounded toe bumper'}
-OFFSETS={'heel-sole':(-55,-29,-12),'toe-sole':(39,12,-13),'vented-toe-vamp':(68,15,15),
-         'heel-cup':(-91,-45,19),'medial-quarter':(-123,3,12),'lateral-quarter':(114,9,6),
-         'instep-band':(8,4,35),'medial-seam-link':(-76,-3,-1),'lateral-seam-link':(73,-1,-6),
-         'toe-bumper':(51,64,6)}
+from shoe_parts import FINISHES, LABELS, OFFSETS
 STOCK={'product':'Overture TPU 95A Matte Black, 1.75 mm, 1 kg','sku':'VFTBLK17511',
        'manufacturer':'Overture','checkedAt':'2027-01-01','listUSD':22.99,
        'url':'https://overture3d.com/products/overture-tpu','manufacturerNozzleC':[210,230]}
@@ -182,6 +172,8 @@ def archive_release(root):
     with ZipFile(archive) as out:
         if out.testzip() is not None:
             raise ValueError('Could not reopen the optional footwear package')
+    stamp = {name:digest(root/name) for name in ("Footwear.zip","Footwear-manifest.json","Footwear-view.json")}
+    json_out(root/"Footwear-checksums.json",stamp)
 
 
 def build(args, stage, fit, reg, source):
@@ -247,7 +239,7 @@ def main():
     with TemporaryDirectory(prefix='shoe-stage-',dir=destination) as tmp:
         stage=Path(tmp)
         build(args,stage,fit,reg,source)
-        order={'Footwear-view.json':1,'Footwear-manifest.json':2}
+        order={'Footwear-view.json':1,'Footwear-manifest.json':2,'Footwear-checksums.json':3}
         files=sorted([p for p in stage.rglob('*') if p.is_file()],key=lambda p:order.get(p.name,0))
         for file in files:
             to=destination/file.relative_to(stage)

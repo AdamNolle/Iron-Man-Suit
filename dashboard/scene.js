@@ -25,7 +25,9 @@ export async function loadScene(host,data,callbacks) {
   function lighting(enabled){bay=enabled;frame()}
   const loader=new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
   const base=data.demo?"reference/":"/workshop/";
-  const names=data.demo&&data.meshFiles?.length?data.meshFiles:[data.demo?"shells.glb":"armor.glb"];
+  const names=data.demo&&data.meshFiles?.length?[...data.meshFiles]:[data.demo?"shells.glb":"armor.glb"];
+  const trainers=new Set(data.footwear?.excludedPartIds);
+  if(data.footwear)names.push(data.demo?"Footwear.glb":"Footwear/Footwear.glb");
   const [assemblies,forms,cords]=await Promise.all([
     Promise.all(names.map(n=>loader.loadAsync(base+n))),
     loader.loadAsync(base+(data.demo?"stock":"forms")+".glb"),
@@ -41,10 +43,10 @@ export async function loadScene(host,data,callbacks) {
   scene.add(...assemblies.map(asset=>asset.scene),forms.scene);
   const gauging=inspectionFinish();
   const scale=host.parentElement.querySelector("#scale");
-  const lookup=new Map(data.parts.map(p=>[p.id,p]));
+  const lookup=new Map([...data.parts,...(data.footwear?.addedParts??[])].map(p=>[p.id,p]));
   const pieces=new Map(), bodies=new Map(), drapes=new Map();
   const stance=new Map(Object.entries(data.presentation?.matrices??{}).map(([id,m])=>[id,new T.Matrix4().set(...m.flat())]));
-  let lastState,usingStance=false;
+  let lastState,usingStance=false,shoePhase=-1;
   for(const armor of assemblies)armor.scene.traverse(obj=>{
     if(!obj.isMesh)return;
     const part=lookup.get(obj.name);
@@ -192,7 +194,7 @@ export async function loadScene(host,data,callbacks) {
   function draw(){
     pending=false;
     const half=span/(2*zoom);
-    camera=studio && !focusMode && !isolated && !["scan","coverage","entry","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
+    camera=studio && !focusMode && !isolated && !["scan","coverage","entry","shoes","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
     let distance=4;
     if(camera===flat){
       camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
@@ -235,12 +237,23 @@ export async function loadScene(host,data,callbacks) {
       pointer.querySelector("span").textContent=selected;
     }
     host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" && view!=="coverage" &&
-        !["entry","belt","helmet","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
+        !["entry","shoes","belt","helmet","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
   }
   function reset(){
     const raw=view==="scan";
     zoom=1;
     callbacks.scale?.(zoom);
+    if(view==="shoes"&&!isolated){
+      const box=new T.Box3();
+      for(const mesh of visible)box.union(bounds(mesh));
+      if(box.isEmpty())return;
+      box.getCenter(target);
+      const size=box.getSize(new T.Vector3());
+      const width=Math.hypot(size.x,size.z);
+      span=shoePhase===3?Math.max(2.53,1.21/aspect):Math.max(.57,size.y*1.8,width*1.12/aspect);
+      focusMode=false;
+      return;
+    }
     if(lastState?.grip && !isolated){
       const sign=view==="grip-left"?1:-1;
       const close=lastState.step>=4;
@@ -298,7 +311,16 @@ export async function loadScene(host,data,callbacks) {
     const key=p.movement==="wing"?"wing-"+p.side:p.movement;
     obj.matrix.copy(obj.userData.closed);
     const cloth=drapes.get(p.id);
-    const transform=stance.get(data.presentation?.groups[p.id]);
+    const anchor=p.optional?"C-O09-"+p.id.slice(-1):p.id;
+    const transform=stance.get(data.presentation?.groups[anchor]);
+    if(p.optional && view==="shoes" && step===1 && !isolated){
+      const [x,y,z]={
+        WF01:[0,-55,-37], WF02:[0,-55,43], WF10:[0,71,60], WF11:[0,31,-82],
+        WF12:[-75,40,-8], WF13:[77,40,-8], WF14:[0,136,-20], WF15:[-61,-44,0],
+        WF16:[61,-44,0], WF17:[0,29,123]
+      }[p.id.split("-")[1]];
+      obj.matrix.premultiply(new T.Matrix4().makeTranslation((p.side==="left"?1:-1)*(x+50)/1000,y/1000,z/1000));
+    }
     if(cloth)obj.geometry=usingStance?cloth.relaxed:cloth.rest;
     else if(usingStance && transform)obj.matrix.premultiply(transform);
     if(pivot[p.movement] && data.poses[key])obj.matrix.premultiply(new T.Matrix4().set(...data.poses[key].flat()));
@@ -328,17 +350,20 @@ export async function loadScene(host,data,callbacks) {
     host.classList.toggle("grip-close",!!s.grip && s.step>=4);
     ({selected,isolated,view,mark,emphasize}=s);
     const entry=view==="entry";
+    const footwear=view==="shoes", changeShoe=footwear&&shoePhase!==s.step;
+    shoePhase=footwear?s.step:-1;
     const phase=entry?data.approach.frames[s.step]:null;
     pivot=entry?{wing:true}:s.belt||s.grip||s.helmet?{}:s.pose;
-    if(!isolated && (one || previous!==view)){
-      if(entry){lens=null;heading=2.38;pitch=.135;callbacks.camera(null);}
+    if(!isolated && (one || previous!==view || changeShoe)){
+      if(footwear){lens=null;heading=shoePhase===3?-.42:shoePhase===1?-.84:-.72;pitch=shoePhase===3?.055:.43;callbacks.camera(null);}
+      else if(entry){lens=null;heading=2.38;pitch=.135;callbacks.camera(null);}
       else if(s.grip){lens=null;heading=view==="grip-left"?.47:-.47;pitch=.11;callbacks.camera(null);}
       else if(s.helmet){lens=null;heading=1.41;pitch=.07;callbacks.camera(null);}
       else if(s.belt){lens=null;heading=.84;pitch=.48;callbacks.camera(null);}
       else if(view==="coverage" || view==="compare"){lens=null;heading=0;pitch=0;callbacks.camera("front");}
-      else if(one || ["entry","coverage","compare","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
+      else if(one || ["entry","coverage","compare","shoes","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
     }
-    usingStance=(view==="compare" || (view==="show" && !!lens?.stance)) &&
+    usingStance=(shoePhase===3 || view==="compare" || (view==="show" && !!lens?.stance)) &&
       stance.size>0 && bodies.has("Stance") && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
     const layers=view==="coverage"&&!isolated;
     if(layers)chin.value=Infinity;
@@ -346,6 +371,7 @@ export async function loadScene(host,data,callbacks) {
     for(const obj of pieces.values()){
       const p=obj.userData.part,chosen=p.id===selected;
       obj.visible=(p.mark==="Common"||p.mark===mark) && view!=="scan" &&
+        (footwear?p.optional||(!trainers.has(p.id)&&(shoePhase===3||shoePhase===2&&p.region==="Boots")):!p.optional) &&
         (p.mount!=="display" || view==="show") &&
         (!s.helmet || p.region!=="Helmet" || (data.helmet.rear.includes(p.id)?s.helmet.nape:s.helmet.cap)) &&
         (!s.grip || p.printable) &&
@@ -403,7 +429,7 @@ export async function loadScene(host,data,callbacks) {
         pitch=.18;
         fitObject();
       }
-    }else if(one || previous!==view || gripZoom){
+    }else if(one || previous!==view || gripZoom || changeShoe){
       reset();
     }else if(focusMode)fitObject();
     frame();
@@ -512,5 +538,5 @@ export async function loadScene(host,data,callbacks) {
   const observer=new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  return {change,viewAt,flip,reveal,setRake,lighting,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
+  return {change,viewAt,flip,reveal,setRake,lighting,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:data.parts.length,optional:data.footwear?.addedParts.length??0,shown:visible.length})};
 }

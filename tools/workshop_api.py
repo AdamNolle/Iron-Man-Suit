@@ -13,8 +13,10 @@ from threading import Lock
 from urllib.parse import unquote, urlsplit
 
 if __package__:
+    from .shoe_view import overlay
     from .fit_evidence import summarize, helmet_path, standing_belt_path
 else:
+    from shoe_view import overlay
     from fit_evidence import summarize, helmet_path, standing_belt_path
 
 # Explicit local review mode keeps in-progress geometry separate from the
@@ -46,7 +48,7 @@ ASSETS = {
 def review_document(name, manifest=None):
     paired={"Coverage.pdf", "Patterns.pdf", "Patterns.zip",
             "Finish-masks.pdf", "Finish-masks.zip", "Torso-Templates.pdf", "Torso-Templates.zip"}
-    if name not in paired | {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf",
+    if name not in paired | {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf","Fit-sources.pdf",
                              "Stitches.pdf","Hand-controls.pdf","Helmet-entry.pdf"}:
         return False
     current=WORKSHOP/"manifest.json"
@@ -80,7 +82,8 @@ def load(name, default=None):
 
 def records():
     manifest=load("manifest.json",{})
-    return {p["id"]:p for p in manifest.get("parts",[]) if
+    trial=overlay(WORKSHOP,manifest,review=REVIEW) or {}
+    return {p["id"]:p for p in manifest.get("parts",[])+trial.get("addedParts",[]) if
             isinstance(p.get("id"),str) and re.fullmatch(r"(?:C|43|46)-[A-Z0-9]+(?:-[LR])?",p["id"])}
 
 
@@ -230,6 +233,9 @@ def public_view(manifest,report):
     if REVIEW:
         payload["review"]=True
         available={name for name in available if name=="Cameras.json" or name.endswith((".webp",".glb")) or review_document(name,manifest)}
+    if trial := overlay(WORKSHOP,manifest,review=REVIEW):
+        payload["footwear"]=trial
+        available.update(trial["assets"])
     payload["assets"]=sorted(available)
     return payload
 
@@ -262,10 +268,16 @@ class WorkshopRoutes:
                 self.reply_json(load("progress.json",{"parts":{},"version":1}))
             else:
                 name=path.removeprefix("/workshop/")
-                if REVIEW and name!="Cameras.json" and not (name in ASSETS and (name.endswith((".webp",".glb")) or review_document(name))):
+                if name.startswith("Footwear/"):
+                    trial=overlay(WORKSHOP,load("manifest.json",{}),review=REVIEW) or {}
+                    if name not in trial.get("assets",[]):
+                        self.send_error(404)
+                        return True
+                    file=WORKSHOP/name
+                elif REVIEW and name!="Cameras.json" and not (name in ASSETS and (name.endswith((".webp",".glb")) or review_document(name))):
                     self.send_error(404)
                     return True
-                if name in ASSETS:
+                elif name in ASSETS:
                     file=WORKSHOP/name
                 elif re.fullmatch(r"Plates/[a-zA-Z0-9_-]+\.(?:3mf|png)",name):
                     plate=plate_index().get(Path(name).stem,{})
@@ -275,7 +287,7 @@ class WorkshopRoutes:
                     file=WORKSHOP/name
                 elif name.startswith("piece/") and name.endswith(".stl"):
                     part=records().get(name[6:-4])
-                    if not part or not part["printable"] or part["mark"] not in {"Common","43","46"}:
+                    if not part or part.get("optional") or not part["printable"] or part["mark"] not in {"Common","43","46"}:
                         self.send_error(404)
                         return True
                     file=WORKSHOP/"Print"/part["mark"]/(part["id"]+".stl")

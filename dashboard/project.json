@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T16:55:00Z",
+  "updated": "2027-01-01T17:17:06Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -32,6 +32,14 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T17:17:06Z",
+      "name": "Added 20 optional TPU pieces to both viewers. Wear testing is still on hold."
+    },
+    {
+      "date": "2027-01-01T17:17:06Z",
+      "name": "Found a gloved hand position that clears the power plug on both marks in the model."
+    },
     {
       "date": "2027-01-01T16:55:00Z",
       "name": "Added a ray-traced floor and a switchable workshop background. Live 3D has a shadow map, painted-metal reflections and separate fabric shading."
@@ -87,14 +95,6 @@
     {
       "date": "2027-01-01T15:29:08Z",
       "name": "The enclosed footwear study cleared 11 toe positions per side. It still needs a traced foot outline and tests for seams and grip."
-    },
-    {
-      "date": "2027-01-01T15:15:05Z",
-      "name": "Built the figure from tape sections and joint lengths alone. The source scan is now a private comparison."
-    },
-    {
-      "date": "2027-01-01T15:15:05Z",
-      "name": "Moved both rear hinge rails inward and brought the shoulder caps down. Retesting the full pickup, release and clearance paths."
     }
   ],
   "files": [
@@ -505,6 +505,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "New workshop lighting. Use the cube under zoom for a plain background.",
-  "previewRevision": "figure-702-bay2"
+  "news": "Try Printed shoes in the view menu. Inspect the pair, separate parts, boot covers and full suit.",
+  "previewRevision": "figure-702-shoes"
 }
