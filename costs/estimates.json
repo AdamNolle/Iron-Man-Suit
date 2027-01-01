@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2027-01-01",
+  "currency": "USD",
+  "source": {
+    "revision": "B4",
+    "printer": "Original Prusa i3 MK3S & MK3S+",
+    "profile": "0.20mm QUALITY @MK3",
+    "material": "Generic PETG",
+    "supportStyle": "snug",
+    "slicerVersion": "PrusaSlicer-2.9.8 based on Slic3r (with GUI support)",
+    "plateCount": 255,
+    "wearablePartCount": 502,
+    "verifiedWearablePlateCount": 255,
+    "warningCount": 0
+  },
+  "groups": {
+    "common": {
+      "plateCount": 121,
+      "partCount": 242,
+      "filamentGrams": 5302.86,
+      "estimatedSeconds": 1789977,
+      "printHours": 497.215833,
+      "verifiedPlateCount": 121,
+      "warningCount": 0
+    },
+    "mark43": {
+      "plateCount": 66,
+      "partCount": 115,
+      "filamentGrams": 2372.82,
+      "estimatedSeconds": 817371,
+      "printHours": 227.0475,
+      "verifiedPlateCount": 66,
+      "warningCount": 0
+    },
+    "mark46": {
+      "plateCount": 68,
+      "partCount": 145,
+      "filamentGrams": 2244.77,
+      "estimatedSeconds": 756296,
+      "printHours": 210.082222,
+      "verifiedPlateCount": 68,
+      "warningCount": 0
+    },
+    "extras": {
+      "plateCount": 2,
+      "partCount": 7,
+      "filamentGrams": 76.4,
+      "estimatedSeconds": 24326,
+      "printHours": 6.757222,
+      "verifiedPlateCount": 2,
+      "warningCount": 0
+    }
+  },
+  "assumptions": {
+    "salesTaxRate": 0.0825,
+    "spareAllowanceRate": 0.1,
+    "contingencyRate": 0.15,
+    "shippingUsd": {
+      "oneSuit": 35,
+      "sharedBaseBothPanels": 50,
+      "twoSuits": 65
+    },
+    "printerAverageDrawKw": 0.1,
+    "electricityUsdPerKwh": 0.18,
+    "petgRollKg": 1,
+    "petgPriceUsdPerKg": {
+      "low": 25.49,
+      "budget": 25.49,
+      "high": 27.99
+    }
+  },
+  "scenarios": {
+    "mark43Alone": {
+      "lowUsd": 1565.934568485541,
+      "budgetUsd": 2338.6173854663016,
+      "highUsd": 3860.8804533244515,
+      "filamentKg": 7.752079999999999,
+      "printHours": 731.020555,
+      "petgRolls": 9,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 7.67568,
+      "wearablePrintHours": 724.263333,
+      "printedEnergyUsd": 13.158369989999999
+    },
+    "mark46Alone": {
+      "lowUsd": 1571.1078955190578,
+      "budgetUsd": 2350.561494258197,
+      "highUsd": 3884.9587477622945,
+      "filamentKg": 7.624029999999999,
+      "printHours": 714.0552769999999,
+      "petgRolls": 9,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 7.54763,
+      "wearablePrintHours": 707.298055,
+      "printedEnergyUsd": 12.852994985999999
+    },
+    "sharedBaseBothPanels": {
+      "lowUsd": 1659.3391219135578,
+      "budgetUsd": 2455.8907828763217,
+      "highUsd": 4024.116098189482,
+      "filamentKg": 9.996849999999998,
+      "printHours": 941.102777,
+      "petgRolls": 11,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 9.92045,
+      "wearablePrintHours": 934.345555,
+      "printedEnergyUsd": 16.939849986
+    },
+    "twoCompleteSets": {
+      "lowUsd": 2971.852531441583,
+      "budgetUsd": 4439.631914333226,
+      "highUsd": 7359.22615362484,
+      "filamentKg": 15.299710000000001,
+      "printHours": 1438.31861,
+      "petgRolls": 17,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 15.22331,
+      "wearablePrintHours": 1431.561388,
+      "printedEnergyUsd": 25.88973498
+    }
+  },
+  "financialRangesUsd": {
+    "mark43Alone": {
+      "lowUsd": 1565.934568485541,
+      "budgetUsd": 2338.6173854663016,
+      "highUsd": 3860.8804533244515,
+      "filamentKg": 7.752079999999999,
+      "printHours": 731.020555,
+      "petgRolls": 9,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 7.67568,
+      "wearablePrintHours": 724.263333,
+      "printedEnergyUsd": 13.158369989999999
+    },
+    "mark46Alone": {
+      "lowUsd": 1571.1078955190578,
+      "budgetUsd": 2350.561494258197,
+      "highUsd": 3884.9587477622945,
+      "filamentKg": 7.624029999999999,
+      "printHours": 714.0552769999999,
+      "petgRolls": 9,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 7.54763,
+      "wearablePrintHours": 707.298055,
+      "printedEnergyUsd": 12.852994985999999
+    },
+    "sharedBaseBothPanels": {
+      "lowUsd": 1659.3391219135578,
+      "budgetUsd": 2455.8907828763217,
+      "highUsd": 4024.116098189482,
+      "filamentKg": 9.996849999999998,
+      "printHours": 941.102777,
+      "petgRolls": 11,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 9.92045,
+      "wearablePrintHours": 934.345555,
+      "printedEnergyUsd": 16.939849986
+    },
+    "twoCompleteSets": {
+      "lowUsd": 2971.852531441583,
+      "budgetUsd": 4439.631914333226,
+      "highUsd": 7359.22615362484,
+      "filamentKg": 15.299710000000001,
+      "printHours": 1438.31861,
+      "petgRolls": 17,
+      "includesSharedFitAndPaintTests": true,
+      "wearableFilamentKg": 15.22331,
+      "wearablePrintHours": 1431.561388,
+      "printedEnergyUsd": 25.88973498
+    }
+  }
+}

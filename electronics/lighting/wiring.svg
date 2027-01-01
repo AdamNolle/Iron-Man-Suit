@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 794" width="1120" height="794" role="img" aria-labelledby="title description">
+  <title id="title">Shared chest and palm lights wiring</title>
+  <desc id="description">One 5 volt power bank port feeds a fuse, master switch and controller. Each of three identical load branches has a 330 ohm data resistor and a local 100 microfarad capacitor. A separate mode button bridges its input and ground.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, sans-serif; fill: #152338; }
+      .title { font-size: 39px; font-weight: 700; letter-spacing: -0.5px; }
+      .subtitle { font-size: 15px; fill: #263951; }
+      .heading { font-size: 21px; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 700; }
+      .normal { font-size: 14px; }
+      .small { font-size: 12.5px; }
+      .note { font-size: 13px; fill: #263951; }
+      .panel { fill: #f6f8fb; stroke: #ccd6e3; stroke-width: 1.1; }
+      .unit { fill: white; stroke: #95a5bb; stroke-width: 1.2; }
+      .rule { stroke: #cad5e2; stroke-width: 1; }
+      .power { stroke: #ad2b32; }
+      .ground { stroke: #35475e; }
+      .data { stroke: #08706e; }
+      .wire { stroke-width: 2.35; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .ptext { fill: #9d2229; }
+      .dtext { fill: #086c6d; }
+    </style>
+  </defs>
+  <rect width="1120" height="794" fill="#fff"/>
+  <rect x="0" y="0" width="1120" height="8" fill="#142338"/>
+  <text x="48" y="67" class="title">Shared chest and palm lights</text>
+  <text x="49" y="94" class="subtitle">Mark 43 and Mark 46 · Carrier A0 · Verify the pin numbers before inserting the plug contacts</text>
+
+  <rect x="46" y="120" width="1028" height="199" rx="10" class="panel"/>
+  <text x="70" y="155" class="heading">Battery and master cutoff</text>
+
+  <rect x="72" y="178" width="233" height="109" rx="5" class="unit"/>
+  <text x="90" y="203" class="label">USB battery pack</text>
+  <text x="90" y="225" class="normal">Use one 5 V / 2 A output</text>
+  <text x="291" y="226" class="small ptext" text-anchor="end">+5 V</text>
+  <text x="291" y="264" class="small" text-anchor="end">GND</text>
+
+  <line x1="305" x2="362" y1="222" y2="222" class="wire power"/>
+  <rect x="362" y="202" width="129" height="40" rx="5" class="unit"/>
+  <text x="426.5" y="227" class="normal" text-anchor="middle">1.5 A inline fuse</text>
+  <line x1="491" x2="547" y1="222" y2="222" class="wire power"/>
+  <rect x="547" y="202" width="146" height="40" rx="5" class="unit"/>
+  <text x="620" y="227" class="normal" text-anchor="middle">Master switch</text>
+  <line x1="693" x2="828" y1="222" y2="222" class="wire power"/>
+  <line x1="305" x2="828" y1="260" y2="260" class="wire ground"/>
+
+  <rect x="828" y="178" width="221" height="109" rx="5" class="unit"/>
+  <text x="845" y="203" class="label">J1 · Power input</text>
+  <text x="845" y="227" class="small ptext">Pin 2  +5 V</text>
+  <text x="845" y="265" class="small">Pin 1  GND</text>
+  <text x="72" y="307" class="note">Unplug the battery from the carrier before changing any connectors or working on the harness.</text>
+
+  <rect x="46" y="338" width="1028" height="271" rx="10" class="panel"/>
+  <text x="70" y="372" class="heading">Three separate lamp branches</text>
+  <line x1="365" x2="365" y1="397" y2="579" class="rule"/>
+  <text x="72" y="413" class="label">Carrier outputs</text>
+  <text x="72" y="443" class="normal">J2  Chest · 16-pixel ring</text>
+  <text x="72" y="470" class="normal">J3  Left palm · 7-pixel Jewel</text>
+  <text x="72" y="497" class="normal">J4  Right palm · 7-pixel Jewel</text>
+  <text x="72" y="530" class="label">Palm data only</text>
+  <text x="72" y="551" class="small dtext">Shoulder → 330 Ω → Flora DIN</text>
+  <text x="72" y="571" class="small dtext">Flora DOUT → cuff → 330 Ω → Jewel DIN</text>
+  <text x="72" y="591" class="small">Tee +5 V and GND to Flora with 47 µF.</text>
+
+  <text x="398" y="413" class="label">Repeat this connection at each visible light</text>
+  <text x="407" y="454" class="small ptext">Pin 2  +5 V</text>
+  <text x="407" y="504" class="small">Pin 1  GND</text>
+  <text x="407" y="554" class="small dtext">Pin 3 / DOUT</text>
+  <line x1="502" x2="860" y1="450" y2="450" class="wire power"/>
+  <line x1="502" x2="860" y1="500" y2="500" class="wire ground"/>
+  <line x1="502" x2="694" y1="550" y2="550" class="wire data"/>
+  <line x1="756" x2="860" y1="550" y2="550" class="wire data"/>
+
+  <rect x="694" y="538" width="62" height="24" rx="3" class="unit"/>
+  <text x="725" y="555" class="small dtext" text-anchor="middle">330 Ω</text>
+  <circle cx="627" cy="450" r="4" fill="#ad2b32"/>
+  <circle cx="627" cy="500" r="4" fill="#35475e"/>
+  <path d="M627 450v18m-12 0h24" class="wire power"/>
+  <path d="M615 482q12 -7 24 0m-12 -3v21" class="wire ground"/>
+  <text x="598" y="471" class="small ptext">+</text>
+  <text x="649" y="469" class="small">100 µF</text>
+  <text x="649" y="487" class="small">10 V or higher</text>
+
+  <rect x="860" y="425" width="189" height="147" rx="5" class="unit"/>
+  <text x="876" y="454" class="small ptext">+5 V pad</text>
+  <text x="876" y="504" class="small">GND pad</text>
+  <text x="876" y="554" class="small dtext">DIN pad</text>
+  <text x="398" y="589" class="note">Put the capacitor by the lamp and the resistor within 25 mm of DIN.</text>
+
+  <rect x="46" y="628" width="1028" height="114" rx="10" class="panel"/>
+  <text x="70" y="666" class="heading">Mode button</text>
+  <text x="72" y="699" class="normal">J5 pin 1  GP6</text>
+  <text x="819" y="699" class="normal">J5 pin 2  GND</text>
+  <path d="M208 695H443l51 -18M502 695H787" class="wire ground"/>
+  <circle cx="443" cy="695" r="3.5" fill="#35475e"/>
+  <circle cx="502" cy="695" r="3.5" fill="#35475e"/>
+  <text x="474" y="722" class="small" text-anchor="middle">Momentary, normally open</text>
+  <text x="49" y="772" class="note">Use the KiCad schematic for connections inside the carrier. Prototype A0 requires bench verification before installation.</text>
+</svg>

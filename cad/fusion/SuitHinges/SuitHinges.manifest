@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "id": "924022f1-038c-4f9f-9798-f7fd985c6ff4",
+  "author": "Suit Workbench",
+  "description": {"": "Model the common removable-pin hinge rail in mm and export a local archive, STEP, DXF and STL reference."},
+  "version": "1.0.0",
+  "runOnStartup": false,
+  "supportedOS": "windows"
+}

@@ -1,0 +1,44 @@
+Group,Reference,Qty,Part,Manufacturer or orderable example,Specification,Source
+PCB,PCB1,1,Shared lighting carrier,Rev A0,85 x 55 x 1.6 mm. FR-4. 2 layers. 0.035 mm copper both sides. four 3.4 mm NPTH,
+PCB,A1,1,Original Raspberry Pi Pico RP2040,SC0915 / Adafruit 4864,Micro-USB original Pico. unsoldered headers,https://www.adafruit.com/product/4864
+PCB,A1 socket,2,20-position female socket strip,Generic 2.54 mm through-hole,Match Pico header pin length. top entry. rated 2 A per power contact,
+PCB,A1 header,2,20-position male pin strip,Generic 2.54 mm through-hole,Match socket strips. install in the Pico with the long pins facing down,
+PCB,U2,1,Quad AHCT buffer,Texas Instruments SN74AHCT125N,14-pin PDIP. 4.5 to 5.5 V supply. TTL inputs,https://www.ti.com/product/SN74AHCT125
+PCB,U2 socket,1,14-pin low-profile DIP socket,Generic 7.62 mm row spacing,Through-hole. align notch with PCB,
+PCB,D1,1,Schottky rectifier,1N5817,DO-41. 1 A 20 V. marked band is cathode,
+PCB,C1,1,470 µF polarized electrolytic,Panasonic EEUFR1A471,10 V. 8 mm diameter. 11.5 mm body. 3.50 mm pitch,https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1A471
+PCB,"C2, C3, C4",3,100 nF unpolarized ceramic,Generic X7R,16 V or higher. 2.50 mm pitch. body at most 5 x 2.5 mm,
+PCB,"R1, R2, R3, R4",4,10 kΩ resistor,Generic metal film,1/4 W. 1%. 7.62 mm pitch,
+PCB,"R5, R6",2,22 kΩ resistor,Generic metal film,1/4 W. 1%. 7.62 mm pitch,
+PCB,J1,1,Two-position vertical keyed power header,JST B2P-VH(LF)(SN),VH series 3.96 mm pitch. shrouded through-hole,https://www.jst-mfg.com/product/detail_e.php?series=262
+PCB,"J2, J3, J4",3,Three-position vertical keyed lamp header,JST B3B-XH-A(LF)(SN),XH series 2.50 mm pitch. shrouded through-hole,https://www.jst-mfg.com/product/detail_e.php?series=277
+PCB,J5,1,Two-position vertical keyed button header,JST B2B-XH-A(LF)(SN),XH series 2.50 mm pitch. shrouded through-hole,https://www.jst-mfg.com/product/detail_e.php?series=277
+Harness,J1 cable,1,Two-position VH housing,JST VHR-2N,Accepts two compatible crimp contacts,
+Harness,J1 cable,2,VH female crimp contact,JST SVH-21T-P1.1,Use manufacturer-specified wire and crimp tool. order spares,
+Harness,"J2, J3, J4 cables",3,Three-position XH housing,JST XHP-3,Accepts three compatible crimp contacts,
+Harness,J5 cable,1,Two-position XH housing,JST XHP-2,Accepts two compatible crimp contacts,
+Harness,"J2–J5 cables",11,XH female crimp contact,JST SXH-001T-P0.6,Use manufacturer-specified wire and crimp tool. order spares,
+Harness,PS1,1,Protected commercial USB battery pack,Adafruit 1566,Use one 5 V 2 A USB-A output. 90.3 x 63 x 23 mm. listed at 212 g,https://www.adafruit.com/product/1566
+Harness,PS1 cable,1,USB-A male power pigtail,Generic +5 V/GND cable,22 AWG or thicker power conductors. no PD trigger. identify conductors with a multimeter,
+Harness,F1,1,Very-fast DC-rated inline fuse,Littelfuse 025101.5MXL,1.5 A 125 VDC. Enclose axial joints and strain-relieve both ends. Keep a spare fused pigtail.,https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/axial-radial-thru-hole-fuses/pico-fuses-axial-radial-thru-hole-fuses/251/025101-5
+Harness,SW1,1,Maintained series power cutoff,Littelfuse C&K 7101SYZQE,5 A at 28 VDC. SPDT using common and one throw. Guard handle and cover solder terminals.,https://www.littelfuse.com/products/switches/toggle-switches/7000/7101syzqe
+Harness,SW2,1,Normally-open momentary mode button,APEM 9533CD,Gold-plated dry contacts. 4.2 mm panel opening. 1.5 mm maximum panel thickness.,https://media.digikey.com/pdf/Data%20Sheets/APEM%20Components%20PDFs/9000_Series_.pdf
+Lamps,LED1,1,NeoPixel RGB 16 ring,Adafruit 1463,44.5 mm OD. 31.7 mm ID. 6.7 mm listed thickness,https://www.adafruit.com/product/1463
+Mount,"C-R05, C-R06",1,Independent B4 chest light tray and guard,Suit printed parts,Attach both webbing slots to a soft bib. Use the lower cable relief. Keep the shell-side lens and tunnel passive.,
+Mount,C-R07,1,B4 pod window,Clear sheet,49 mm diameter x 1 mm. Capture in the guard and deburr.,
+Mount,C-R71 through C-R73,3,M2 x 10 mm pod guard screws,Same screw type as repeater capsule,Verify pilot fit on the same print stock. Check board and cable clearance and screw tip retention.,
+Lamps,"LED2, LED3",2,NeoPixel RGB 7 Jewel,Adafruit 2226,23 mm diameter. 2 mm listed thickness,https://www.adafruit.com/product/2226
+Lamps,"RH1, RH2, RH3",3,Local DIN resistor,Generic 330 Ω,1/4 W. shrink-wrap both leads and the connections,
+Lamps,"CH1, CH2, CH3",3,Local supply capacitor,Generic 100 µF polarized electrolytic,10 V or higher. miniature body. mount beside LED board with insulation,
+Lamps,"L-S, L-C, R-S, R-C",4,Polarized 3-way inline arm connector pair,Adafruit 1663 JST SM cable set,One shoulder and one cuff disconnect per arm. Verify terminal retention and pin order.,https://www.adafruit.com/product/1663
+Harness,"CHEST, L-BELT, R-BELT",3,Polarized 3-way manual waist connector pair,Adafruit 1663 JST SM cable set,$1.50 per pair ($4.50 per power-belt set). 22 AWG tails. Use recessed contacts on belt feed. Verify pin order and latch access.,https://www.adafruit.com/product/1663
+Lamps,"L-X, R-X",2,Dark inline RGB NeoPixel repeater,Adafruit Flora RGB Smart NeoPixel v3 1260,12.5 mm diameter x 2.5 mm. 5 V 800 kHz SK6812. One four-pack covers two suits without spares.,https://www.adafruit.com/product/1260
+Lamps,"RX1, RX2",2,Repeater DIN resistor,Generic 330 Ω,1/4 W. Place within 25 mm of Flora DIN and insulate the leads.,
+Lamps,"CX1, CX2",2,Repeater supply capacitor,Generic 47 µF polarized electrolytic,10 V minimum. Compact body with short supported leads.,
+Mount,"L-X, R-X capsules",2,Opaque removable repeater capsule,Insulated case with independent jacket clamps,17.6 x 34.6 x 13 mm clear chamber. Two 8 x 4.4 mm wire tunnels. Mount on exterior upper-arm textile support with a reachable shoulder disconnect.,
+Mount,"H1, H2, H3, H4",4,PCB mounting screw and washer set,M3 x 6 mm pan head with flat washer,Use washer at most 7 mm OD and about 0.5 mm thick. Seat on the case's molded posts.,
+Mount,Controller PCB and lid inserts,8,M3 heat-set inserts,Four PCB and four lid inserts,Match the separate 4.2 mm and 4.5 mm case pockets. Test actual inserts on a print coupon. See cad/controller/ASSEMBLY.md.,
+Mount,Controller lid screws,4,M3 x 8 mm low-profile button-head screws,Head within 6.1 mm OD x 1.6 mm recess,Confirm actual engagement in the lid insert.,
+Mount,Controller grille screws,4,M2 x 6 mm 90-degree countersunk screws,4.0 mm head OD,Check flushness and bite in the 1.7 mm printed pilots.,
+Mount,Wire and support,1 set,Stranded harness and strain relief,22 AWG for +5 V and GND and 22–24 AWG for signals,Jacketed or bundled. heat shrink. soft clamps. edge grommets. removable battery pouch,
+Mount,Soft interfaces,1 set,Chest bib and waist service keepers,Scrap reinforced fabric and sew-on soft retainers,Separate undersuit bib pocket for the B4 light pod. Three waist connector park loops. Use existing textile and strap stock.,

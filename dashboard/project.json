@@ -1,32 +1,56 @@
 {
   "updated": "2026-12-31",
   "next": {
-    "title": "Get the first fitting back.",
-    "detail": "Complete the first fitting and helmet tabs before sizing the helmet or printing wearable parts."
+    "title": "Try the fit on paper.",
+    "detail": "Print at 100% and verify the scale bar. Check the arm lengths, ankle widths and adjustable belt before cutting straps or printing armor."
   },
   "workstreams": [
     {
-      "name": "Measurements & fitting",
-      "state": "waiting",
-      "detail": "Three blank templates are ready. First fitting and helmet measurements are pending."
+      "name": "Fitting & releases",
+      "state": "fitting",
+      "detail": "Test the rear opening, one-handed releases and seated access with a spotter."
     },
     {
-      "name": "Helmet & faceplate",
-      "state": "planned",
-      "detail": "Start with eye openings, a split fit band, and an unpowered hinge mockup."
+      "name": "Mark 43 & Mark 46",
+      "state": "model",
+      "detail": "639 items across both suits. The shared base has 242 printable pieces."
     },
     {
-      "name": "Body armor & print layout",
-      "state": "planned",
-      "detail": "Check joint alignment and plan seams for the Prusa i3 MK3S+."
+      "name": "Printing & finish",
+      "state": "bench",
+      "detail": "255 wearable plates verified. Check fit and finish samples on the actual MK3S+."
     },
     {
       "name": "Lighting & Jarvis",
-      "state": "planned",
-      "detail": "Define chest lighting, audio hardware, and the local voice interface."
+      "state": "bench",
+      "detail": "The chest lamp stays on the shirt during exit. Test wiring and headset fit. Jarvis can look up parts locally."
     }
   ],
   "activity": [
+    {
+      "date": "2026-12-31",
+      "name": "Separated the chest light from the armor and checked both entry paths"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "Mapped 1,338 possible attachment points and made full-size reflector patterns"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "Added the solo reach study, garment releases and preset grips for the two masks"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "Checked 29 modeled movements and the rear-entry path for both suits"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "Checked 502 individual slices and 255 grouped projects on the MK3S+ profile"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "Added wiring, a removable lighting controller and the local Jarvis voice client"
+    },
     {
       "date": "2026-12-31",
       "name": "Created the build dashboard and CAD verification coupon"
@@ -37,6 +61,176 @@
     }
   ],
   "files": [
+    {
+      "name": "Illustrated build guide",
+      "category": "Guides",
+      "format": "PDF",
+      "path": "output/pdf/mark43-46-build.pdf",
+      "key": "manual"
+    },
+    {
+      "name": "Shopping list and estimates",
+      "category": "Budget",
+      "format": "Excel",
+      "path": "outputs/mark43-46-budget/Mark 43 and 46 Suit Budget.xlsx",
+      "key": "budget"
+    },
+    {
+      "name": "Assembly steps and acceptance checks",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/BUILD.md"
+    },
+    {
+      "name": "Smoothing, masking and spray finishes",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/FINISH.md"
+    },
+    {
+      "name": "Fit calibration samples · MK3S+",
+      "category": "Printing",
+      "format": "3MF",
+      "path": "cad/finish/fit-calibration-kit.3mf"
+    },
+    {
+      "name": "Finish test samples · MK3S+",
+      "category": "Printing",
+      "format": "3MF",
+      "path": "cad/finish/finish-test-kit.3mf"
+    },
+    {
+      "name": "Print setup and plate checks",
+      "category": "Printing",
+      "format": "Markdown",
+      "path": "cad/suit/PLATES.md"
+    },
+    {
+      "name": "Shared rear rail · Fusion model",
+      "category": "CAD",
+      "format": "Fusion",
+      "path": "cad/fusion/rail/A1-rail.f3d"
+    },
+    {
+      "name": "Shared rear rail · exchange solid",
+      "category": "CAD",
+      "format": "STEP",
+      "path": "cad/fusion/rail/A1-rail.step"
+    },
+    {
+      "name": "Shared rear rail · drilling drawing",
+      "category": "CAD",
+      "format": "DXF",
+      "path": "cad/fusion/rail/A1-rail.dxf"
+    },
+    {
+      "name": "OpenSCAD lamps, mounts and hinge gauges",
+      "category": "CAD",
+      "format": "OpenSCAD",
+      "path": "cad/modules/modules.scad"
+    },
+    {
+      "name": "Rear-entry stand",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "cad/dock/README.md"
+    },
+    {
+      "name": "Stand layout",
+      "category": "Guides",
+      "format": "SVG",
+      "path": "cad/dock/Setup.svg"
+    },
+    {
+      "name": "Harness, buckles and belt",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "cad/carrier/README.md"
+    },
+    {
+      "name": "Mounts and nearby parts",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/ATLAS.md"
+    },
+    {
+      "name": "Joint clearance results",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/CLEARANCES.md"
+    },
+    {
+      "name": "Lighting integration and belt plugs",
+      "format": "Markdown",
+      "category": "Electronics",
+      "path": "electronics/lighting/INTEGRATION.md"
+    },
+    {
+      "name": "Electrical assembly and testing",
+      "category": "Electronics",
+      "format": "Markdown",
+      "path": "electronics/lighting/BUILD.md"
+    },
+    {
+      "name": "Lighting bench record",
+      "category": "Electronics",
+      "format": "PDF",
+      "path": "electronics/lighting/exports/shared-lighting-bench-record.pdf"
+    },
+    {
+      "name": "Controller wiring",
+      "category": "Electronics",
+      "format": "PDF",
+      "path": "electronics/lighting/exports/shared-lighting-wiring.pdf"
+    },
+    {
+      "name": "Blank wiring worksheet",
+      "format": "PDF",
+      "category": "Electronics",
+      "path": "electronics/lighting/Harness-template.pdf"
+    },
+    {
+      "name": "Controller schematic",
+      "category": "Electronics",
+      "format": "PDF",
+      "path": "electronics/lighting/exports/shared-lighting-schematic.pdf"
+    },
+    {
+      "name": "Lighting board and placement",
+      "category": "Electronics",
+      "format": "PDF",
+      "path": "electronics/lighting/exports/shared-lighting-assembly.pdf"
+    },
+    {
+      "name": "Lighting board project",
+      "category": "Electronics",
+      "format": "KiCad",
+      "path": "electronics/lighting/lighting.kicad_pro"
+    },
+    {
+      "name": "Lighting components",
+      "category": "Electronics",
+      "format": "CSV",
+      "path": "electronics/lighting/bom.csv"
+    },
+    {
+      "name": "Lighting firmware setup",
+      "category": "Firmware",
+      "format": "Markdown",
+      "path": "firmware/lighting/README.md"
+    },
+    {
+      "name": "Jarvis · setup & controls",
+      "category": "Jarvis",
+      "format": "Markdown",
+      "path": "jarvis/README.md"
+    },
+    {
+      "name": "Tool checks and versions",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/READINESS.md"
+    },
     {
       "name": "Blank fitting workbook",
       "category": "Fitting",
@@ -78,16 +272,28 @@
       "category": "Docs",
       "format": "Markdown",
       "path": "docs/CHAT.md"
+    },
+    {
+      "name": "Workshop rebuild and tests",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "cad/suit/README.md"
+    },
+    {
+      "name": "Weighing the assemblies",
+      "category": "Guides",
+      "format": "Markdown",
+      "path": "docs/WEIGHING.md"
     }
   ],
   "cad": {
-    "checkedAt": "2026-12-31T15:54:51+00:00",
+    "checkedAt": "2027-01-01T01:48:37+00:00",
     "rows": [
       {
         "id": "fusion",
         "state": "verified",
         "version": "2707.1.38",
-        "detail": "In-app solid and STL export passed."
+        "detail": "Native coupon and 11-parameter A1 rail exports matched the installed version."
       },
       {
         "id": "openscad",
@@ -98,7 +304,7 @@
       {
         "id": "blender",
         "state": "verified",
-        "version": "5.1.2",
+        "version": "5.3.1",
         "detail": "Modeled the millimeter coupon and saved a Blender scene."
       },
       {
@@ -111,12 +317,12 @@
         "id": "kicad",
         "state": "verified",
         "version": "10.0.9",
-        "detail": "KiCad CLI responded."
+        "detail": "Lighting A0 passed ERC, DRC and schematic parity."
       }
     ]
   },
   "mcp": {
-    "checkedAt": "2026-12-31T15:51:15+00:00",
+    "checkedAt": "2027-01-01T01:48:25+00:00",
     "rows": [
       {
         "id": "codex_app",
@@ -126,7 +332,8 @@
       {
         "id": "cua_repl",
         "state": "limited",
-        "detail": "Native app access passed. Browser access host unavailable."
+        "detail": "Native access passed. Browser access host unavailable. Session check Jan 01, 01:38 UTC.",
+        "checkedAt": "2027-01-01T01:38:04+00:00"
       },
       {
         "id": "headroom",
@@ -136,18 +343,53 @@
       {
         "id": "kinectic",
         "state": "connected",
-        "detail": "Initialized and listed 7 tools."
+        "detail": "Initialized and listed 10 tools."
       },
       {
         "id": "mark46",
         "state": "connected",
-        "detail": "Project and CAD status calls passed."
+        "detail": "Project, CAD and aggregate Workshop status calls passed."
       },
       {
         "id": "node_repl",
         "state": "connected",
-        "detail": "Ran the native Fusion smoke check in the Node session."
+        "detail": "The session evaluated a read-only expression. Session check Jan 01, 01:37 UTC.",
+        "checkedAt": "2027-01-01T01:37:57+00:00"
       }
     ]
+  },
+  "scenarios": {
+    "mark43Alone": {
+      "low": 1566,
+      "budget": 2339,
+      "high": 3861,
+      "filamentKg": 7.751,
+      "printHours": 730.8,
+      "rolls": 9
+    },
+    "mark46Alone": {
+      "low": 1571,
+      "budget": 2351,
+      "high": 3885,
+      "filamentKg": 7.623,
+      "printHours": 713.84,
+      "rolls": 9
+    },
+    "sharedBaseBothPanels": {
+      "low": 1659,
+      "budget": 2456,
+      "high": 4024,
+      "filamentKg": 9.996,
+      "printHours": 940.88,
+      "rolls": 11
+    },
+    "twoCompleteSets": {
+      "low": 2972,
+      "budget": 4440,
+      "high": 7359,
+      "filamentKg": 15.298,
+      "printHours": 1438.1,
+      "rolls": 17
+    }
   }
 }

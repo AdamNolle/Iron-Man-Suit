@@ -1,4 +1,4 @@
-"""Run the local dashboard and verify the Mark 46 desktop toolchain."""
+"""Run the loopback-only dashboard and verify the dual suit desktop toolchain."""
 
 import argparse
 from datetime import datetime, timezone
@@ -12,6 +12,11 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
+
+try:
+    from workshop_api import WorkshopRoutes
+except ImportError:
+    from .workshop_api import WorkshopRoutes
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +66,10 @@ def installed_executable(tool):
     if override:
         path = Path(override)
         return path if path.is_file() else None
+    if tool == "blender":
+        portable = ROOT / "build/tools/blender-5.3.1-windows-x64/blender.exe"
+        if portable.is_file():
+            return portable
     base, pattern = candidates()[tool]
     paths = list(base.glob(pattern))
     if tool == 'kicad':
@@ -101,6 +110,13 @@ def verify_tool(tool, exe, run_dir):
         if evidence.get('dimensions') == [60, 26, 6] and stl.is_file() and stl_dimensions(stl) == [60, 26, 6]:
             current = Path(evidence.get('executable') or '') == exe
             state = 'verified' if current else 'installed'
+            rail = read_json(BUILD / 'fusion-rail.json', {})
+            if (current and rail.get('success') and rail.get('fusion') == evidence.get('version')
+                    and rail.get('parameters') == 11
+                    and abs(rail.get('volume_mm3', 0) - 21405.44246) < .001
+                    and all((ROOT / 'cad' / 'fusion' / 'rail' / f'A1-rail.{suffix}').is_file()
+                            for suffix in ('stl', 'f3d', 'dxf', 'step'))):
+                return state, rail['fusion'], 'Native coupon and 11-parameter A1 rail exports matched the installed version.'
             return state, evidence.get('version', ''), (
                 'In-app solid and STL export passed.' if state == 'verified' else 'Run the Fusion smoke script for this installed build.'
             )
@@ -134,7 +150,15 @@ def verify_tool(tool, exe, run_dir):
             raise RuntimeError('Slicer produced no extrusion moves.')
         return 'verified', version, 'Sliced the coupon in the MK3S+ build envelope.'
 
-    return 'verified', version_from(command(exe, 'version')), 'KiCad CLI responded.'
+    version=version_from(command(exe, 'version'))
+    base = ROOT / 'electronics' / 'lighting' / 'lighting'
+    if not base.with_suffix('.kicad_sch').is_file() or not base.with_suffix('.kicad_pcb').is_file():
+        return 'installed', version, 'KiCad responded. The lighting files were unavailable.'
+    command(exe, 'sch', 'erc', '--severity-all', '--exit-code-violations',
+            '--output', run_dir/'erc.txt', base.with_suffix('.kicad_sch'))
+    command(exe, 'pcb', 'drc', '--severity-all', '--exit-code-violations', '--schematic-parity',
+            '--output', run_dir/'drc.txt', base.with_suffix('.kicad_pcb'))
+    return 'verified', version, 'Lighting A0 passed ERC, DRC and schematic parity.'
 
 
 def check_cad():
@@ -158,21 +182,53 @@ def check_cad():
 
 
 def local_files():
-    roots = ('cad', 'electronics', 'firmware', 'prints', 'fit', 'output', 'outputs')
+    roots = ('cad', 'electronics', 'firmware', 'prints', 'fit', 'output', 'outputs', 'jarvis', 'costs', 'docs', 'tools')
     try:
         files = command('git', '-c', 'core.quotepath=false', 'ls-files', '-z', '--', *roots)
     except (OSError, RuntimeError, subprocess.TimeoutExpired):
         return []
-    return sorted(path for path in set(files.strip('\n').split('\0')) if path and (ROOT / path).is_file())
+    return sorted(path for path in set(files.strip('\n').split('\0'))
+                  if path and not Path(path).name.startswith('.') and (ROOT / path).is_file()
+                  and not (ROOT / path).is_symlink())
 
 
-class WorkbenchHandler(SimpleHTTPRequestHandler):
+class WorkbenchHandler(WorkshopRoutes, SimpleHTTPRequestHandler):
+    now = staticmethod(timestamp)
+    save_data = staticmethod(write_json)
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".mjs": "text/javascript",
+        ".js": "text/javascript",
+        ".glb": "model/gltf-binary",
+        ".stl": "model/stl",
+        ".3mf": "model/3mf",
+        ".md": "text/plain; charset=utf-8",
+        ".woff2": "font/woff2",
+    }
+
+    def end_headers(self):
+        if urlsplit(self.path).path.startswith("/project-file/") and Path(urlsplit(self.path).path).suffix.lower() in {
+                ".3mf", ".stl", ".xlsx", ".zip", ".step", ".f3d", ".dxf", ".scad", ".kicad_sch", ".kicad_pcb"}:
+            self.send_header("Content-Disposition", "attachment")
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        super().end_headers()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DASHBOARD), **kwargs)
 
     def do_GET(self):
         if not self.loopback_host():
             self.send_error(403, 'Use a localhost address')
+            return
+        if self.handle_workshop():
             return
         if urlsplit(self.path).path == '/api/workbench':
             body = json.dumps({
@@ -193,10 +249,12 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
         if not self.loopback_host():
             self.send_error(403, 'Use a localhost address')
             return
-        super().do_HEAD()
+        if not self.handle_workshop():
+            super().do_HEAD()
 
     def loopback_host(self):
-        return self.headers.get('Host', '').lower().partition(':')[0] in ('localhost', '127.0.0.1')
+        host = self.headers.get('Host', '').lower()
+        return host in (f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}')
 
     def translate_path(self, path):
         decoded = unquote(urlsplit(path).path)
@@ -219,7 +277,7 @@ if __name__ == '__main__':
         print(json.dumps(report, indent=2))
         raise SystemExit(any(row['state'] in ('missing', 'failed') for row in report['rows']))
     with ThreadingHTTPServer(('127.0.0.1', args.port), WorkbenchHandler) as server:
-        print(f'Mark 46 Workbench is running at http://127.0.0.1:{args.port}/', flush=True)
+        print(f'Suit Workbench is running at http://127.0.0.1:{args.port}/', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

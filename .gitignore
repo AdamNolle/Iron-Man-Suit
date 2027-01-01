@@ -8,3 +8,6 @@ __pycache__/
 .env
 .env.*
 ~$*.xlsx
+/costs/.*.tmp.txt
+*.pyc
+*.blend1

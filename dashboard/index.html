@@ -3,59 +3,171 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
+    <meta name="theme-color" content="#f9f8f4" />
+    <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin />
     <meta
       name="description"
-      content="Mark 46 suit build progress, project files, and workstation checks."
+      content="Explore both armor assemblies, find parts, and record fitting and build progress."
     />
-    <title>Mark 46 · Build Workbench</title>
+    <title>Suit Workbench · Mark 43 and Mark 46</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="assembly.css" />
     <script type="module" src="app.js"></script>
+    <script type="module" src="assembly.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="site-header">
-      <div class="shell header-inner">
-        <a class="brand" href="./"
-          ><span class="brand-mark" aria-hidden="true">46</span> Suit
-          Workbench</a
-        >
+      <div class="header-inner">
+        <a class="brand" href="./"><img width="30" height="30" src="assets/mark.svg" alt="">Suit Workbench</a>
         <nav aria-label="Dashboard sections">
-          <a href="#build">Build</a><a href="#files">Files</a
-          ><a href="#tools">Tools &amp; MCP</a>
+          <a href="#assembly">Assembly</a><a href="#printing" id="print-nav" hidden>Print plan</a><a href="#build">Build log</a><a href="#budget">Cost</a><a href="#files">Files</a><a href="#tools">Tools &amp; MCP</a>
         </nav>
-        <a class="source" href="https://github.com/AdamNolle/Iron-Man-Suit"
-          >Repository <span aria-hidden="true">↗</span></a
-        >
+        <a class="source" href="https://github.com/AdamNolle/Iron-Man-Suit" target="_blank" rel="noreferrer">Repository
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+        </a>
       </div>
     </header>
-    <main id="main" class="shell">
-      <section class="hero" aria-labelledby="title">
-        <div class="hero-copy">
-          <p class="eyebrow">Wearable suit project</p>
-          <h1 id="title">Mark 46<br /><em>Build Workbench</em></h1>
-          <p class="intro">
-            Track the suit from first fitting to final assembly.
-          </p>
-          <div class="hero-actions">
-            <a class="button primary" href="#build"
-              >View build progress <span aria-hidden="true">↓</span></a
-            >
-            <a class="button secondary" href="#files">Browse project files</a>
+    <main id="main">
+      <section id="assembly" class="workspace" aria-label="Assembly and part inspector">
+        <section class="studio" aria-label="Armor study">
+          <div class="model-title">
+            <p class="serial" id="model-mode">Assembly study</p>
+            <h1>Mark <i id="mark-number">46</i></h1>
+            <div class="switch" role="group" aria-label="Select suit">
+              <button data-mark="43" aria-pressed="false">Mk 43</button>
+              <button data-mark="46" aria-pressed="true">Mk 46</button>
+            </div>
+          </div>
+          <div id="viewport" class="viewport">
+            <canvas tabindex="0" aria-label="Fitted assembly. Drag or use arrow keys to rotate. Use plus and minus to zoom and Home to reset. Select any piece or use the list."></canvas>
+            <img id="still" alt="Forward view of the digital assembly" hidden>
+            <span class="part-flag" hidden aria-hidden="true"><span></span></span>
+            <div class="loading" id="loading" role="status">Loading assembly…</div>
+          </div>
+          <div class="view-tools requires-3d" role="group" aria-label="Display mode">
+            <label class="sr-only" for="display">Display mode</label>
+            <select id="display"><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="dock">Entry stand</option><option value="scan">Scan reference</option></select>
+            <button id="home" data-camera="home" aria-label="Reset view" title="Reset view">
+              <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>
+            </button>
+          </div>
+          <div class="angle-tools requires-3d" role="group" aria-label="Camera positions">
+            <button data-camera="front">Front</button><button data-camera="back">Back</button><button data-camera="left">Left</button><button data-camera="right">Right</button>
+          </div>
+          <div class="zoom-tools requires-3d" role="group" aria-label="Zoom">
+            <button data-camera="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
+            <button data-camera="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+          </div>
+          <div class="camera-hint" id="view-hint">Drag to turn · Select a piece</div>
+          <span class="studio-index" id="platform" aria-live="polite"></span>
+          <div id="poses" class="pose-bar requires-3d" role="group" aria-label="Mechanism previews">
+            <button data-pose="wing" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 4 7 3v14l-7-3zm18 0-7 3v14l7-3z"/></svg><span>Rear entry</span></button>
+            <button data-pose="visor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m4 6 4-3h8l4 3v8l-4 6H8l-4-6zM5 9l5 2m9-2-5 2M9 16h6"/></svg><span>Lift visor</span></button>
+            <button data-pose="access" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5h16l-2 11-6 4-6-4zM9 9h6m-3 0v5"/></svg><span>Fly access</span></button>
+          </div>
+          <div id="steps" class="pose-bar requires-3d" role="group" aria-label="Entry stand positions" hidden>
+            <button data-step="0" aria-pressed="true">1 · Approach</button>
+            <button data-step="1" aria-pressed="false">2 · Align</button>
+            <button data-step="2" aria-pressed="false">3 · Lift clear</button>
+          </div>
+          <div id="view-alert" role="status" hidden></div>
+        </section>
+        <aside class="inspector" aria-label="Part inspector" aria-busy="true">
+          <div class="inspect-top">
+            <div class="topline"><span id="part-code" class="serial">Component</span><span id="compat"></span></div>
+            <h2 id="part-name">Loading parts…</h2>
+            <div id="part-meta"></div>
+            <div class="inspect-actions">
+              <a id="print" class="print-link" hidden>Get STL <svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4"/></svg></a>
+              <button id="focus" class="requires-3d" title="Zoom to selected part">Locate</button>
+              <button id="isolate" class="requires-3d" aria-pressed="false">Isolate</button>
+              <button id="hide" class="requires-3d" aria-pressed="false">Hide</button>
+            </div>
+            <div class="recipe">
+              <p id="part-notes"></p>
+              <p class="metrics" id="part-size"></p>
+              <div class="part-links">
+                <button id="part-details" class="quiet">Mounts &amp; checks ↗</button>
+                <button id="show-plate" class="quiet" hidden>Print plate ↗</button>
+              </div>
+            </div>
+            <div class="state-edit">
+              <label for="piece-state">Status</label>
+              <select id="piece-state">
+                <option value="pending">To make</option><option value="made">Made / sourced</option>
+                <option value="checked">Fit checked</option><option value="installed">Installed</option>
+              </select>
+              <button id="notes" class="quiet" title="Record surface finish and notes">Finish &amp; note</button>
+            </div>
+            <p id="save-state" role="status"></p>
+          </div>
+          <div class="inventory">
+            <div class="list-title">
+              <h3>Part index <span id="piece-count"></span></h3>
+              <button id="reset" class="quiet" hidden>Show all</button>
+              <button id="export" class="quiet" title="Download the progress log for both marks">Export log ↓</button>
+            </div>
+            <div class="filter-row">
+              <div class="lookup"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 5 5"/></svg>
+              <input type="search" id="find-part" aria-label="Search parts" placeholder="Search name or ID" autocomplete="off"></div>
+              <select id="region" aria-label="Filter by body area"><option value="">All areas</option></select>
+            </div>
+            <div class="index-summary"><span id="record-progress"></span><button id="index-filter" class="quiet" aria-expanded="false" aria-controls="more-filter">Filter</button></div>
+            <div id="more-filter" hidden>
+              <select id="filter-kind" aria-label="Filter by type"><option value="">All pieces</option><option value="print">3D printed</option><option value="buy">Buy or cut</option><option value="shared">Shared</option><option value="unique">Mark specific</option><option value="hidden">Hidden</option></select>
+              <select id="filter-state" aria-label="Filter by build status"><option value="">All statuses</option><option value="pending">Pending</option><option value="made">Made / sourced</option><option value="checked">Fit checked</option><option value="installed">Installed</option></select>
+              <select id="filter-finish" aria-label="Filter by surface finish"><option value="">All finishes</option></select>
+            </div>
+            <ul id="parts" aria-label="Parts in current suit"></ul>
+          </div>
+        </aside>
+      </section>
+      <div class="shell">
+      <section class="production section" id="printing" aria-labelledby="print-title" hidden>
+        <div class="section-title">
+          <h2 id="print-title">Print plan</h2>
+          <p>Original Prusa i3 MK3S+ &nbsp; / &nbsp; PETG &nbsp; / &nbsp; 0.4 mm nozzle</p>
+        </div>
+        <div class="production-layout">
+          <div>
+            <div class="plan-heading">
+              <label for="scope">Estimate for</label>
+              <select id="scope">
+                <option value="current">Mark 46</option>
+                <option value="both">Both · one shared base</option>
+                <option value="common">Shared base</option>
+                <option value="skin">Mark 46 extras</option>
+              </select>
+            </div>
+            <dl id="production-stats" aria-live="polite"></dl>
+            <p id="plan-method"></p>
+            <div id="print-actions"></div>
+          </div>
+          <div class="prep">
+            <h3>Before the full run</h3>
+            <p>Check the paper fit and emergency release. Print the fit and finish samples before committing to armor. Keep paint off moving and mating faces.</p>
+            <p id="sim-check"></p>
+            <p id="finish-progress"></p>
           </div>
         </div>
-        <figure class="hero-figure">
-          <img
-            src="assets/coupon.webp"
-            width="1040"
-            height="630"
-            alt="Copper-colored render of a rectangular calibration coupon with three bores."
-          />
-          <figcaption>
-            <span>CAD verification coupon</span><span>60 × 26 × 6 mm</span>
-          </figcaption>
-        </figure>
+        <details id="plate-drawer">
+          <summary>Browse print plates</summary>
+          <div class="rack-controls">
+            <input type="search" id="find-plate" placeholder="Part ID, area or plate" aria-label="Search print plates">
+            <label><input type="checkbox" id="unfinished"> Unfinished only</label>
+            <span id="plate-count" role="status"></span>
+          </div>
+          <ol id="plate-rack" aria-label="PrusaSlicer projects"></ol>
+        </details>
       </section>
+      <aside class="shop-links" id="shop-links" hidden>
+        <div class="section-title"><h2>Workshop files</h2><a class="text-link" id="shop-manual" href="#files">Illustrated build guide ↗</a></div>
+        <div id="local-files"></div>
+        <p id="local-disclaimer"></p>
+      </aside>
       <p id="load-error" class="notice" role="status" hidden></p>
       <section class="section" id="build" aria-labelledby="build-title">
         <div class="section-title">
@@ -68,7 +180,7 @@
             <h3 id="next-title"></h3>
             <p id="next-detail"></p>
             <a id="next-link" class="text-link" href="#files"
-              >Open the fitting files <span aria-hidden="true">↗</span></a
+              >Open the build files <span aria-hidden="true">↗</span></a
             >
           </aside>
           <ul class="rows" id="workstreams"></ul>
@@ -77,6 +189,32 @@
           <summary>Build activity</summary>
           <ul class="rows" id="activity"></ul>
         </details>
+      </section>
+      <section class="section" id="budget" aria-labelledby="budget-title">
+        <div class="section-title">
+          <h2 id="budget-title">Build cost</h2>
+          <a class="text-link" id="cost-file" href="#files">Editable budget ↗</a>
+        </div>
+        <div class="price-grid" id="price-grid" hidden>
+          <div>
+            <label for="scenario">Configuration</label>
+            <select id="scenario">
+              <option value="sharedBaseBothPanels">Both marks · one shared base</option>
+              <option value="mark43Alone">Mark 43</option>
+              <option value="mark46Alone">Mark 46</option>
+              <option value="twoCompleteSets">Two complete suits</option>
+            </select>
+            <div class="estimate" aria-live="polite">
+              <strong id="price"></strong>
+              <span id="range"></span>
+            </div>
+          </div>
+          <div class="price-detail">
+            <p id="price-basis"></p>
+            <p id="stock-needed"></p>
+            <p id="cost-method"></p>
+          </div>
+        </div>
       </section>
       <section class="section" id="files" aria-labelledby="files-title">
         <div class="section-title">
@@ -120,13 +258,20 @@
           </div>
         </div>
       </section>
+      </div>
     </main>
     <footer class="shell footer">
-      <span>Mark 46 · Suit Workbench</span
+      <span>Marks 43 &amp; 46 · Suit Workbench</span
       ><a
         href="https://github.com/AdamNolle/Iron-Man-Suit/blob/main/docs/HANDOFF.md"
         >Project handoff <span aria-hidden="true">↗</span></a
       >
     </footer>
+    <dialog id="detail-dialog">
+      <form method="dialog"><button class="quiet dialog-close" aria-label="Close details">Close ×</button></form>
+      <p class="serial" id="detail-id"></p>
+      <h2 id="detail-name"></h2>
+      <div id="detail-panel"></div>
+    </dialog>
   </body>
 </html>

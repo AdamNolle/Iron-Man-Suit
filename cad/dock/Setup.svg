@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660" role="img" aria-labelledby="title summary">
+  <title id="title">Passive rear-entry torso dock setup</title>
+  <desc id="summary">Plan and side views show the front-only wood stand, twin upward-opening soft seats, clear rear approach and direction of vertical lift.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, sans-serif; fill: #16293a; }
+      .heading { font-size: 31px; font-weight: 700; }
+      .section { font-size: 20px; font-weight: 700; }
+      .label { font-size: 14px; font-weight: 700; }
+      .note { font-size: 13px; fill: #3b5264; }
+      .wood { fill: #cfa371; stroke: #795a36; stroke-width: 2; }
+      .pad { fill: #247a75; stroke: #184e51; stroke-width: 2; }
+      .armor { fill: #f3dedc; stroke: #a04c56; stroke-width: 2; }
+      .guide { fill: none; stroke: #446879; stroke-width: 2; stroke-dasharray: 6 5; }
+      .leader { fill: none; stroke: #536f80; stroke-width: 1.3; }
+      .arrow { fill: none; stroke: #17675e; stroke-width: 3; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0l10 5-10 5z" fill="#17675e"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="660" fill="#fff"/>
+  <rect width="1000" height="8" fill="#16293a"/>
+  <text x="44" y="62" class="heading">Passive rear-entry torso dock</text>
+  <text x="46" y="88" class="note">Concept setup for both suit variants. Use the local cut sheet for the fitted bearing height.</text>
+
+  <rect x="43" y="109" width="446" height="477" rx="11" fill="#f5f8fa" stroke="#c8d4de"/>
+  <text x="65" y="146" class="section">Plan view</text>
+  <text x="68" y="175" class="label">Front of suit</text>
+  <rect x="113" y="188" width="305" height="128" rx="6" class="wood"/>
+  <rect x="128" y="258" width="275" height="15" rx="3" class="wood"/>
+  <rect x="128" y="285" width="275" height="15" rx="3" class="wood"/>
+  <rect x="181" y="255" width="31" height="82" rx="4" class="wood"/>
+  <rect x="319" y="255" width="31" height="82" rx="4" class="wood"/>
+  <rect x="181" y="315" width="31" height="22" rx="3" class="pad"/>
+  <rect x="319" y="315" width="31" height="22" rx="3" class="pad"/>
+  <path d="M138 402q44-47 127-44 83-3 127 44v20q-47-44-127-43-80-1-127 43z" class="armor"/>
+  <path d="M143 411l-37 63M387 411l37 63" stroke="#a04c56" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <path d="M213 338l9 29m97-29-9 29" stroke="#247a75" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 4"/>
+  <path d="M265 545v-96" class="arrow"/>
+  <text x="275" y="533" class="label">Open footpath</text>
+  <text x="69" y="557" class="note">Approach from the rear with both leaves open.</text>
+  <path d="M372 327h65" class="leader"/>
+  <text x="360" y="349" class="note">Soft seats</text>
+
+  <rect x="511" y="109" width="446" height="477" rx="11" fill="#f5f8fa" stroke="#c8d4de"/>
+  <text x="533" y="146" class="section">Side view</text>
+  <text x="534" y="175" class="label">Front of suit</text>
+  <text x="835" y="175" class="label">Rear approach</text>
+  <path d="M547 526h375" stroke="#8da1af" stroke-width="2"/>
+  <rect x="548" y="499" width="217" height="26" rx="4" class="wood"/>
+  <rect x="687" y="239" width="25" height="260" rx="3" class="wood"/>
+  <path d="M567 493l22 6 112-168-20-13z" class="wood"/>
+  <rect x="654" y="277" width="121" height="20" rx="4" class="wood"/>
+  <rect x="738" y="268" width="37" height="10" rx="3" class="pad"/>
+  <path d="M773 271l33-14" stroke="#247a75" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 4"/>
+  <path d="M805 229q24-15 54-4l17 45-15 64h-60l-8-51q0-24 12-54z" class="armor"/>
+  <path d="M799 213v-55" class="arrow"/>
+  <text x="676" y="208" class="label">Lift straight up</text>
+  <path d="M916 352l-48 23v43" class="arrow"/>
+  <text x="782" y="440" class="note">Settle after reaching</text>
+  <text x="782" y="458" class="note">the rear entry position.</text>
+  <path d="M552 484h103m-51 0v15" class="leader"/>
+  <text x="551" y="465" class="label">Fixed front base</text>
+  <text x="537" y="557" class="note">Test lift-off with ballast and a helper before wearing.</text>
+
+  <text x="45" y="620" class="note">The pad supports a sewn carrier shoe. Keep hard stock, fasteners and webbing off the lenses.</text>
+  <text x="45" y="641" class="note">No part of the stand spans the rear doorway or the wearer's feet.</text>
+</svg>

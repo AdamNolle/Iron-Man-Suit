@@ -242,8 +242,8 @@ sheets.forEach(({name,id,intro,notes,rows},i)=>{
    const label=element("label",group,"",side||"mm");
    const input=element("input",label,"","");
    input.type="number";
-   input.min="0.1";
-   input.step="0.1";
+   input.min="0.000001";
+   input.step="any";
    input.inputMode="decimal";
    input.name=key+(side?"_"+side:"");
    input.setAttribute("aria-label",[title,side,"millimeters"].filter(Boolean).join(" "));
@@ -283,7 +283,7 @@ get("next").onclick=()=>show((current+1)%pages.length);
 const message=text=>get("notice").textContent=text;
 main.oninput=()=>{
  dirty=true;
- message("Unsaved changes. Save JSON before closing. Use positive millimeters with at most one decimal place.");
+ message("Unsaved changes. Save JSON before closing. Use positive millimeters.");
  refresh();
 };
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
@@ -327,7 +327,7 @@ get("file").onchange=async e=>{
     const field=fields.get(key);
     if(!field || (field.type==="number")!==(group==="measurements")) throw Error();
     if(group==="measurements"){
-     if(typeof value!=="number" || value<=0 || !Number.isSafeInteger(value*10)) throw Error();
+     if(!Number.isFinite(value) || value<Number(field.min) || value>Number.MAX_SAFE_INTEGER) throw Error();
     }else if(typeof value!=="string") throw Error();
     values.set(key,value);
    }

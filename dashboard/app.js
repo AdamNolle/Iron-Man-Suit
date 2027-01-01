@@ -7,7 +7,7 @@ const cadNames = {
   kicad: "KiCad",
 };
 const mcpNames = {
-  mark46: "Mark 46",
+  mark46: "Suit workbench",
   cua_repl: "Computer Use",
   node_repl: "Node REPL",
   headroom: "Headroom",
@@ -15,6 +15,9 @@ const mcpNames = {
   codex_app: "Codex app tools",
 };
 const statusNames = {
+  fitting: "Paper trial",
+  bench: "Bench trial",
+  model: "Modeled",
   waiting: "Awaiting input",
   ready: "Ready",
   planned: "Planned",
@@ -27,7 +30,7 @@ const statusNames = {
   limited: "Partial check",
   disabled: "Disabled",
 };
-const local = ["127.0.0.1", "localhost"].includes(location.hostname);
+const local = ["127.0.0.1", "localhost"].includes(location.hostname) && ["/","/index.html"].includes(location.pathname);
 const get = (id) => document.getElementById(id);
 const search = get("search");
 const category = get("category");
@@ -62,13 +65,15 @@ function row({ name, state, detail, version }) {
   return item;
 }
 
+function fileURL(file) {
+  const path = file.path.split("/").map(encodeURIComponent).join("/");
+  return localPaths.has(file.path) ? `/project-file/${path}` : `${repo}/blob/main/${path}`;
+}
+
 function fileRow(file) {
   const li = el("li");
   const link = el("a");
-  const path = file.path.split("/").map(encodeURIComponent).join("/");
-  link.href = localPaths.has(file.path)
-    ? `/project-file/${path}`
-    : `${repo}/blob/main/${path}`;
+  link.href = fileURL(file);
   const copy = el("div");
   copy.append(
     el("div", "row-title", file.name),
@@ -107,6 +112,10 @@ function updateFiles(paths) {
     fit: "Fitting",
     output: "Output",
     outputs: "Output",
+    tools: "Workshop tools",
+    docs: "Guides",
+    costs: "Budget",
+    jarvis: "Jarvis",
   };
   const known = new Set(project.files.map(({ path }) => path));
   const additional = paths
@@ -123,6 +132,15 @@ function updateFiles(paths) {
           : "File",
       };
     });
+  for (const [id,key] of [["shop-manual","manual"],["cost-file","budget"]]) {
+    const target = project.files.find(f => f.key === key);
+    if (target) {
+      const link = get(id);
+      link.href = fileURL(target);
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+  }
   files = [...project.files, ...additional];
   const selected = category.value;
   const categories = [...new Set(files.map((file) => file.category))].sort();
@@ -169,10 +187,35 @@ async function loadLocal() {
   }
 }
 
+function setupCost() {
+  const prices = project.scenarios;
+  if (!prices) return;
+  const money = new Intl.NumberFormat("en-US", {style:"currency",currency:"USD",maximumFractionDigits:0});
+  const scenario = get("scenario");
+  const why = {
+    sharedBaseBothPanels: "One wearable suit with a shared base and both sets of interchangeable panels.",
+    mark43Alone: "One shared base and the Mark 43 panels. The second set of panels is excluded.",
+    mark46Alone: "One shared base and the Mark 46 panels. The second set of panels is excluded.",
+    twoCompleteSets: "Two wearable suits with separate bases and electronics. Fit the second wearer independently."
+  };
+  const show = () => {
+    const q = prices[scenario.value];
+    get("price").textContent = money.format(q.budget);
+    get("range").textContent = money.format(q.low)+" – "+money.format(q.high)+" USD";
+    get("price-basis").textContent = why[scenario.value];
+    get("stock-needed").textContent = q.filamentKg.toFixed(2)+" kg of PETG · "+q.rolls+" one-kg rolls with spares · "+Math.round(q.printHours).toLocaleString("en-US")+" printer hours including the two sample plates.";
+    get("cost-method").textContent = "Includes hardware, electronics, finishing, spares, shipping, tax and contingency. Excludes labor and major tools. Edit the workbook for local prices.";
+  };
+  scenario.addEventListener("change",show);
+  get("price-grid").hidden = false;
+  show();
+}
+
 async function start() {
   const response = await fetch("project.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("Project file unavailable");
   project = await response.json();
+  setupCost();
   get("updated").textContent =
     `Updated ${dayFormat.format(new Date(project.updated))}`;
   get("next-title").textContent = project.next.title;
