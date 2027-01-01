@@ -32,7 +32,7 @@
       </div>
     </header>
     <main id="main">
-      <section id="assembly" data-revision="C1" class="workspace" aria-label="Assembly and part inspector">
+      <section id="assembly" data-revision="C1" class="workspace showroom" aria-label="Assembly and part inspector">
         <section class="studio" aria-label="Armor study">
           <div class="model-title">
             <p class="serial" id="model-mode">Assembly study</p>
@@ -42,6 +42,7 @@
               <button data-mark="46" aria-pressed="true">Mk 46</button>
             </div>
           </div>
+          <div class="bay-room" aria-hidden="true"><i></i></div>
           <div class="plinth" aria-hidden="true"></div>
           <div id="viewport" class="viewport">
             <canvas tabindex="0" aria-label="Fitted assembly. Drag or use arrow keys to rotate. Use plus and minus to zoom and Home to reset. Select any piece or use the list."></canvas>
@@ -60,7 +61,7 @@
             </button>
           </div>
           <div class="angle-tools requires-3d" role="group" aria-label="Camera positions">
-            <button data-camera="hero" aria-pressed="true">Studio</button>
+            <button data-camera="hero" aria-pressed="true">Full suit</button>
         <button data-camera="portrait" data-photo aria-pressed="false" hidden>Portrait</button>
         <button data-camera="helmet" data-photo aria-pressed="false" hidden>Helmet</button>
         <button data-camera="rear" data-photo aria-pressed="false" hidden>Rear ¾</button>
@@ -75,12 +76,13 @@
           <div class="zoom-tools requires-3d" role="group" aria-label="Zoom">
             <button data-camera="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
             <button data-camera="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+            <button id="room-toggle" aria-label="Workshop background" aria-pressed="true" title="Switch between the workshop and a plain inspection background"><svg viewBox="0 0 24 24"><path d="M3 18V6l9-3 9 3v12l-9 3zM3 18l6-4h6l6 4M9 14V8h6v6M7 5l3 1h4l3-1"/></svg></button>
           </div>
           <div class="light-source" hidden id="source-view" role="group" aria-label="Render style">
         <button id="ray" aria-pressed="true" title="Blender Cycles render of the complete, closed suit with display eye inserts">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4.5 7h15M5 17h14M9 3.7l-4.5 13M15 3.7l4.5 13M9 20.3l-1.2-3.4M15 20.3l1.2-3.4"/></svg>Cycles</button>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4.5 7h15M5 17h14M9 3.7l-4.5 13M15 3.7l4.5 13M9 20.3l-1.2-3.4M15 20.3l1.2-3.4"/></svg>Render</button>
         <button id="live" aria-pressed="false" title="Inspect the interactive 3D assembly">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5zm0 20V12M3 7l9 5 9-5"/></svg>3D</button>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5zm0 20V12M3 7l9 5 9-5"/></svg>Live 3D</button>
           <button id="fit-open" type="button" aria-pressed="false" title="Compare the armor and clothed fitting form">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM12 2v20M6 9h3m-3 3h3m-3 3h3"/></svg>Fit</button>
       </div>
@@ -149,9 +151,9 @@
             </div>
             <div class="inspect-actions">
               <a id="print" class="print-link" hidden>Get STL <svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4"/></svg></a>
-              <button id="focus" class="requires-3d" title="Zoom to selected part">Locate</button>
-              <button id="isolate" class="requires-3d" aria-pressed="false">Isolate</button>
-              <button id="hide" class="requires-3d" aria-pressed="false">Hide</button>
+              <button id="focus" class="requires-3d" title="Zoom to selected part"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>Locate</span></button>
+              <button id="isolate" class="requires-3d" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M8 21H3v-5m18 0v5h-5M7 9l5-2.5L17 9v6l-5 2.5L7 15zm0 0 5 2.5L17 9m-5 2.5v6"/></svg><span>Isolate</span></button>
+              <button id="hide" class="requires-3d" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="m4 20 16-16"/></svg><span>Hide</span></button>
             </div>
             <div class="recipe">
               <p id="part-notes"></p>

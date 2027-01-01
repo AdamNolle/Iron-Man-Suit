@@ -147,8 +147,8 @@ function renderInspector() {
     link.href="/workshop/piece/"+encodeURIComponent(p.id)+".stl";
     link.download=p.id+".stl";
   }
-  $("isolate").textContent=s.isolated?"Full suit":"Isolate";
-  $("hide").textContent=had?"Unhide":"Hide";
+  $("isolate").lastElementChild.textContent=s.isolated?"Full suit":"Isolate";
+  $("hide").lastElementChild.textContent=had?"Unhide":"Hide";
   press($("hide"),had);
   press($("isolate"),s.isolated);
   $("piece-state").value=getState(p.id);
@@ -232,6 +232,7 @@ function refresh(ensure=true) {
   $("surface-tools").hidden=!s.isolated;
   $("scale").hidden=!s.isolated;
   root.classList.toggle("single-piece",s.isolated);
+  root.classList.toggle("study-view",studyModes.includes(s.view)||s.view==="scan"||s.view==="ghost");
   press($("rake"),s.rake);
   s.helmet=s.view==="helmet"?model.helmet.frames[s.step]:null;
   $("helmet-steps").hidden=!s.helmet;
@@ -638,6 +639,18 @@ function connect(){
       clearFilters();
     }
     photograph(key||"hero");
+  };
+  const room=$("room-toggle");
+  function showRoom(on){
+    root.classList.toggle("showroom",on);
+    press(room,on);
+    scene?.lighting(on);
+  }
+  try{showRoom(localStorage.getItem("armory-bay")!=="off");}catch{showRoom(true);}
+  room.onclick=()=>{
+    const enabled=!root.classList.contains("showroom");
+    showRoom(enabled);
+    try{localStorage.setItem("armory-bay",enabled?"on":"off");}catch{ /* Tab-local setting */ }
   };
   $("ray").onclick=()=>photograph(photo.current());
   $("live").onclick=()=>{

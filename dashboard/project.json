@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T16:34:55Z",
+  "updated": "2027-01-01T16:55:00Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -24,9 +24,26 @@
       "name": "Lighting & Jarvis",
       "state": "bench",
       "detail": "KiCad matched seven cable paths. Both wrist routes screened at 61 positions. Confirm gloved power disconnect and battery behavior before wear."
+    },
+    {
+      "name": "Printed shoe trial",
+      "state": "bench",
+      "detail": "The flexible sole, toe box and strap prototype uses 20 wearable parts per pair. Use an ordinary shoe for fitting until the prototype passes a separate bench and traction trial."
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T16:55:00Z",
+      "name": "Added a ray-traced floor and a switchable workshop background. Live 3D has a shadow map, painted-metal reflections and separate fabric shading."
+    },
+    {
+      "date": "2027-01-01T16:55:00Z",
+      "name": "Corrected seven thin areas. The narrowest of those surfaces now measures 1.17 mm in the local check. Full assembly recheck pending."
+    },
+    {
+      "date": "2027-01-01T16:55:00Z",
+      "name": "The emergency front and side releases cleared their latest digital paths. Keep wear on hold for shoulder reach, electrical disconnect and physical trials."
+    },
     {
       "date": "2027-01-01T16:34:55Z",
       "name": "Tested the sample figure on three screen sizes. Open Fit to compare the base with the shell."
@@ -78,18 +95,6 @@
     {
       "date": "2027-01-01T15:15:05Z",
       "name": "Moved both rear hinge rails inward and brought the shoulder caps down. Retesting the full pickup, release and clearance paths."
-    },
-    {
-      "date": "2027-01-01T15:15:05Z",
-      "name": "All 578 parts of the earlier print review sliced individually on the MK3S+ profile. The revised shell will be sliced again."
-    },
-    {
-      "date": "2027-01-01T15:15:05Z",
-      "name": "First flexible shoe study includes two joined tread sections and printable closures. An enclosed upper is in development."
-    },
-    {
-      "date": "2027-01-01T14:49:20Z",
-      "name": "The new figure will use measured loops and lengths. Conflicting waist and hip spans stay on the paper fitting list."
     }
   ],
   "files": [
@@ -500,6 +505,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Both suits now have 19 ray-traced views and a lighter 3D model.",
-  "previewRevision": "figure-702-r1"
+  "news": "New workshop lighting. Use the cube under zoom for a plain background.",
+  "previewRevision": "figure-702-bay2"
 }

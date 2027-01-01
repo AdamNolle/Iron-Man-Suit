@@ -5,7 +5,7 @@ const orbit = (angle, pitch) => new T.Vector3(
 );
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const cameraHeadings={hero:-.33,front:0, left:Math.PI/2, back:Math.PI, right:-Math.PI/2};
-import {studioLights,finish,contactLight,inspectionFinish} from "./studio.js";
+import {studioLights,finish,contactLight,inspectionFinish,opticalEffects} from "./studio.js";
 
 export async function loadScene(host,data,callbacks) {
   const canvas=host.querySelector("canvas");
@@ -20,7 +20,9 @@ export async function loadScene(host,data,callbacks) {
   const flat=new T.OrthographicCamera(-1,1,1,-1,.01,14);
   const portrait=new T.PerspectiveCamera(34,1,.01,14);
   let camera=portrait, studio=true;
-  studioLights(renderer,scene);
+  const lights=studioLights(renderer,scene);
+  let bay=host.closest("#assembly")?.classList.contains("showroom")??true;
+  function lighting(enabled){bay=enabled;frame()}
   const loader=new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
   const base=data.demo?"reference/":"/workshop/";
   const names=data.demo&&data.meshFiles?.length?data.meshFiles:[data.demo?"shells.glb":"armor.glb"];
@@ -51,6 +53,8 @@ export async function loadScene(host,data,callbacks) {
     obj.userData.paint=obj.material;
     obj.userData.base=obj.material.emissive.getHex();
     obj.userData.part=part;
+    obj.castShadow=part.finish!=="Ice";
+    obj.receiveShadow=true;
     // The precomputed neutral light field has no physical correspondence on bent cloth.
     if(!obj.name.startsWith("C-E") || part.printable)contactLight(obj);
     obj.geometry.computeBoundingBox();
@@ -96,12 +100,14 @@ export async function loadScene(host,data,callbacks) {
     }else{
       obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x171922,metalness:.04,roughness:.78,side:T.DoubleSide});
     }
+    obj.castShadow=obj.receiveShadow=true;
     obj.userData.paint=obj.material;
     bodies.set(obj.name,obj);
   });
   if(pieces.size!==lookup.size)throw Error("Part count mismatch.");
   // Match the ray survey's neutral classification. The head form extends up
   // from the lowest helmet edge and is limited to the central 304 mm.
+  const optics=opticalEffects(scene,pieces);
   const flatInk=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide,toneMapped:false});
   const layer={print:flatInk(0x952930),soft:flatInk(0x286c75),base:flatInk(0xe0a441)};
   const chin={value:0};
@@ -195,10 +201,16 @@ export async function loadScene(host,data,callbacks) {
       camera.fov=2*Math.atan(half/distance)*180/Math.PI;
       camera.aspect=aspect;
     }
+    camera.near=Math.max(.021,distance-half*1.34-1.25);
     camera.position.copy(target).addScaledVector(orbit(heading,pitch),distance);
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    const closeup=span/zoom<1.92 || focusMode || isolated;
+    host.classList.toggle("closeup",closeup);
+    const showFloor=!closeup&&Math.abs(pitch)<.29&&["suit","show","armor"].includes(view);
+    lights.set(bay,showFloor);
+    optics(camera,!isolated&&["suit","show","armor"].includes(view)&&!pivot.visor&&!pivot.off,showFloor&&bay);
     if(view==="compare"&&!isolated)drawComparison();
     else renderer.render(scene,camera);
     if(isolated){
@@ -309,6 +321,7 @@ export async function loadScene(host,data,callbacks) {
     obj.matrixWorldNeedsUpdate=true;
   }
   function change(s){
+    lights.pose();
     lastState=s;
     const old=selected, one=isolated, previous=view, oldMark=mark;
     const gripZoom=s.grip && (s.step>=4)!==host.classList.contains("grip-close");
@@ -347,7 +360,7 @@ export async function loadScene(host,data,callbacks) {
       }
       if(!obj.visible)continue;
       orientPart(obj,s.step);
-      const shaded=view==="show" && !isolated && !s.hidden.size && !pivot.wing && !pivot.access && !pivot.visor && !pivot.off;
+      const shaded=["show","suit","compare"].includes(view) && !isolated && !s.hidden.size && !pivot.wing && !pivot.access && !pivot.visor && !pivot.off;
       obj.userData.light?.value.set(shaded&&mark==="43"?1:0,shaded&&mark==="46"?1:0);
       if(obj.userData.trimMark)obj.userData.trimMark.value=Number(mark);
       visible.push(obj);
@@ -499,5 +512,5 @@ export async function loadScene(host,data,callbacks) {
   const observer=new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  return {change,viewAt,flip,reveal,setRake,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
+  return {change,viewAt,flip,reveal,setRake,lighting,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
 }

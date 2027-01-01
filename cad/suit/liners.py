@@ -102,11 +102,26 @@ def build_layers(reg):
             rear_scoop=12.4*np.clip((u-97)/14,0,1)*np.maximum(0,1-abs(v-75)/32)
             shape=upper*(wrap+rib)-rear_scoop
             return np.column_stack((start+x+shape+t,u,v))
-        reg.panel("G40","Sculpted axillary return","Crimson",sideband,
+
+        return_mesh=reg.panel("G40","Sculpted axillary return","Crimson",sideband,
                   [(-21,-17),(-12,27),(-24,54),(-42,87),(-42,104),(-27,106),
                    (3,108),(31,109),(54,108),(74,108),(87,124),(103,115),
                    (117,99),(118,81),(110,57),(101,21),(96,0),(101,-76),
                    (65,-96),(-15,-89)],offset=-5.82,area=15,wall=3.20)
+        # The steep aft wrap needs a local backing to retain the normal wall.
+        # Move only the inner surface after engraving, keeping the exact outer
+        # face, trim seats and outside bore rims in their original positions.
+        uv=return_mesh.metadata["uv"]
+        u,v=uv.T
+        backing=np.zeros_like(u)
+        for center_u,center_v,width,height,extra in (
+            (114.5,73.,11.,19.,1.28),
+            (102.,98.,13.,16.,.65),
+            (102.,27.,13.,19.,.55),
+        ):
+            radius=((u-center_u)/width)**2+((v-center_v)/height)**2
+            backing+=extra*np.maximum(0.,1.-radius)**2
+        return_mesh.vertices[:len(uv)]-=backing[:,None]*mat[:3,0]
         reg.trim("G41","Side stripe","Garnet",sideband,
                  [(-7,-56),(11,-28),(20,-32),(8,-51),(64,-80),(10,-70)],offset=-2.15)
         reg.trim("G42","Stepped axillary vane","Gold",sideband,

@@ -13,7 +13,7 @@ PUBLIC={"index.html","app.js","assembly.js","scene.js","photography.js","product
         "project.json","style.css","assembly.css","studio.css","vendor/viewer.js",
         "vendor/three-LICENSE.txt","vendor/meshoptimizer-LICENSE.txt","assets/archivo.woff2",
         "assets/instrument-serif.woff2","assets/instrument-serif-italic.woff2",
-        "assets/Archivo-OFL.txt","assets/InstrumentSerif-OFL.txt","assets/coupon.webp","assets/mark.svg"}
+        "assets/Archivo-OFL.txt","assets/InstrumentSerif-OFL.txt","assets/coupon.webp","assets/bay.webp","assets/mark.svg"}
 
 
 def require(value, reason):

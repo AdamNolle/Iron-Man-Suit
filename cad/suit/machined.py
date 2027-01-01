@@ -134,6 +134,45 @@ def cut_detail(shape,feature):
     return shape,constrain(feature,paths)
 
 
+def smooth_thin_relief(inner, outer, uv, faces, delta, depth, reverse, wall):
+    """Fade steep relief shoulders only where the actual normal wall needs it."""
+    def normals(vertices):
+        a, b, c = vertices[faces].transpose((1, 0, 2))
+        normal = np.cross(b - a, c - a)
+        return normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
+
+    bare_delta = delta[faces].mean(axis=1)
+    inner_normal = normals(inner)
+    outer_normal = normals(outer)
+    inner_projection = np.einsum("ij,ij->i", inner_normal, bare_delta)
+    outer_projection = np.einsum("ij,ij->i", outer_normal, bare_delta)
+    inner_sign = np.sign(inner_projection)
+    outer_sign = np.sign(outer_projection)
+    bare = np.minimum(np.abs(inner_projection), np.abs(outer_projection))
+    target = np.minimum(1.17, bare - .005)
+    gain = np.ones(len(uv))
+    # Start close to each affected shoulder and widen the transition if
+    # its new slope needs room. No relief vertex moves beyond the bare chart.
+    for radius in (1.4, 2.0, 2.8, 3.8, 5.0, 6.5, 8.0, 10., 13.):
+        sculpted = outer - delta * (depth * gain / wall)[:, None]
+        backing = inner + delta * (reverse * gain / wall)[:, None]
+        gap = (sculpted - backing)[faces].mean(axis=1)
+        clearance = np.minimum(
+            outer_sign * np.einsum("ij,ij->i", normals(sculpted), gap),
+            inner_sign * np.einsum("ij,ij->i", normals(backing), gap),
+        )
+        marginal = clearance < target
+        if not np.any(marginal):
+            break
+        seed = np.unique(faces[marginal])
+        distance = cKDTree(uv[seed]).query(uv)[0]
+        fade = np.clip(distance / radius, 0., 1.)
+        fade = fade * fade * (3. - 2. * fade)
+        gain = np.minimum(gain, fade)
+    depth *= gain
+    reverse *= gain
+
+
 def facets(inner,outer,uv,faces,poly,feature,wall):
     # A local thickness limit prevents a slanting surface from losing its
     # allowance. Use the shallower profile if steep curvature leaves less room.
@@ -181,6 +220,8 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
         close=np.unique(faces[marginal])
         depth[close]*=.55
         reverse[close]*=.55
+    if feature["code"] in {"A03", "B42", "B43"}:
+        smooth_thin_relief(inner, outer, uv, faces, delta, depth, reverse, wall)
     if feature.get("reliefCuts"):
         # Report the usable depth after the local wall-thickness pass.
         strength=np.maximum(relief,0.)

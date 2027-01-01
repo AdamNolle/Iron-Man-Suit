@@ -302,3 +302,96 @@ body{font-family:Archivo,Arial,sans-serif}
   .studio .view-tools:has([value="compare"]:checked) select{width:6.75rem}
   #fit-layers button{min-width:4.55rem}
 }
+
+/* Match the floor's optical centre to the Cycles camera, even on narrow screens. */
+.bay-room{position:absolute;inset:.5rem 0 5.4rem;z-index:-1;pointer-events:none;opacity:0;transition:opacity .22s ease}
+.bay-room::before{content:"";position:absolute;inset:-17% 0;
+  background:
+    linear-gradient(90deg,#060b10e8 0,#070a0fb5 13%,#080a0d12 36%,#070c0f0c 59%,#080e13a8 86%,#0a0d12db),
+    linear-gradient(0deg,#080b0fe5 0%,#0c121749 13%,#17232c28 27%,#1723312e 59%,#0c131d91 88%,#080d14ed),
+    #0b1116 url("assets/bay.webp") center/auto 100% no-repeat
+}
+.bay-room::after{content:"";position:absolute;inset:0;opacity:.8;
+  background:radial-gradient(ellipse 50% 73% at 49% 43%,#c5d8ed14,#14202e22 50%,#080f1800 77%)}
+.showroom:not(.study-view,.single-piece) .bay-room{opacity:1}
+.showroom:not(.study-view) .studio{background:#10151a}
+.showroom .studio::before{display:none}
+.showroom .plinth{display:none}
+.showroom:not(.study-view) .studio:after{opacity:0}
+.bay-room i{position:absolute;pointer-events:none;z-index:1;display:block;bottom:1.1%;left:50%;width:55%;max-width:48svh;height:8%;transform:translateX(-50%);opacity:0;
+  background:radial-gradient(ellipse 25% 42% at 34% 53%,#010305e0,transparent),
+             radial-gradient(ellipse 24% 35% at 67% 55%,#010305dc,transparent),
+             radial-gradient(ellipse closest-side,#020309b3,transparent)}
+.photographic:not(.photo-detail) .bay-room i{opacity:1}
+.workspace:not(.photographic):has(.on-ground) .bay-room i{opacity:.46}
+.showroom:has(.closeup) .bay-room,.showroom.photo-detail .bay-room{opacity:.53}
+.showroom:has(.closeup) .bay-room::before,.showroom.photo-detail .bay-room::before{filter:blur(1rem);transform:scale(1.23)}
+.showroom:has(.closeup) .bay-room i{opacity:0!important}
+.showroom .model-title,.showroom .angle-tools,.showroom .studio-index,.showroom .camera-hint,.showroom .light-source{filter:drop-shadow(0 .05rem .45rem #05080df0)}
+.showroom .studio:has(.on-ground) .model-title .serial,.showroom .studio-index,.showroom .camera-hint{color:#cfdae0}
+.showroom .pose-bar,.showroom .switch,.showroom .view-tools button,.showroom .view-tools select,.showroom .zoom-tools button{background-color:#090d12d4;backdrop-filter:blur(16px);border-color:#f0f5ff38}
+.showroom .angle-tools button{color:#d4dadd}
+.showroom .angle-tools button[aria-pressed=true]{color:#ffda9c}
+.showroom .angle-tools button:hover,.showroom #detail-view:hover{color:#ffead0}
+.showroom .model-title .serial::before{box-shadow:0 0 .8rem #f9a957a0}
+#room-toggle svg{fill:none;stroke-linejoin:round;stroke-width:1.5}
+#room-toggle[aria-pressed=true]{color:#ffd7a1;background-color:#24211fdb;border-color:#f9cb8d80}
+#room-toggle{margin-top:.8rem}
+.study-view #room-toggle,.single-piece #room-toggle{visibility:hidden}
+.showroom .viewport canvas{filter:contrast(1.018)}
+.showroom .studio .camera-hint,.showroom .studio .studio-index{font-weight:500}
+@media(max-width:725px){
+  .bay-room{inset:4.5rem 0 5.1rem}
+  .bay-room::before{background-image:
+      linear-gradient(90deg,#080d14c9,#08111b08 39%,#0d192414 68%,#0a0f16a8),
+      linear-gradient(0deg,#0c1016b8 0%,#0b101530 21%,#070e1915 60%,#0711216b 83%,#080b10f7),
+      url("assets/bay.webp")}
+  .close-shot #room-toggle{margin:0}
+  .showroom .angle-tools{filter:drop-shadow(0 .12rem .18rem #050709) drop-shadow(0 .09rem .36rem #050709)}
+  .showroom .camera-hint{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bay-room{transition:none}}
+/* Display controls stay clear of the visor and the corner of the plinth. */
+.studio .viewport.closeup:not(:has(#fit-reveal:not([hidden]))) canvas{
+  mask-image:linear-gradient(#000 0 91%,transparent)
+}
+.single-piece .studio .viewport.closeup canvas,.study-view .studio .viewport.closeup canvas{mask-image:none}
+.showroom .camera-hint{max-width:19ch}
+.showroom .model-title .serial{color:#ead7bd}
+.showroom .angle-tools button[aria-pressed=true]{font-weight:585}
+.showroom .light-source,.showroom .view-tools{z-index:3}
+.site-header{background:#0c0f13}
+.inspector{background:linear-gradient(140deg,#1d2229,#111519 64%);border-left-color:#383b40}
+#piece-preview{width:clamp(4.1rem,5.5vw,5.5rem);height:clamp(4.1rem,5.5vw,5.5rem)}
+#parts button .piece-thumb{width:2.83rem;height:2.83rem;margin-inline:-.32rem -.13rem}
+#parts button{min-height:3.42rem}
+.inspect-actions button{display:inline-flex;gap:.48rem;align-items:center;justify-content:center}
+.inspect-actions svg,.source svg{width:1.03rem;height:1.03rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
+#focus{background:#eed0a1;color:#231c14;border-color:transparent}
+#focus:hover{background:#ffdfae}
+#focus:disabled{opacity:.45}
+.inspect-actions :is(#focus,#isolate,#hide){flex:1}
+.print-link:not([hidden])~button svg{display:none}
+@media(min-width:941px) and (max-width:1220px){.showroom .workspace h1{font-size:3.8rem}.showroom .studio{--edge:1.52rem}}
+@media(max-width:725px){
+  .studio .light-source{left:.93rem;gap:.8rem;top:4.55rem}
+  .studio .light-source button{font-size:.765rem;gap:.24rem}
+  .studio .light-source button svg{display:none}
+  .studio .view-tools{top:4.4rem}
+  .studio .viewport,.bay-room{inset:6rem 0 4.5rem}
+  .studio .angle-tools{top:51%}
+  .studio .angle-tools button,.studio .detail-menu select{font-size:.72rem}
+  .studio .zoom-tools{gap:.55rem;right:.82rem}
+  .studio .zoom-tools button{width:2.37rem;height:2.37rem}
+  .workspace .studio .model-title h1{font-size:2.95rem}
+  .studio .pose-bar{bottom:.79rem}
+}
+@media(max-width:380px){
+  .studio .angle-tools button{min-height:2rem}
+  .studio .light-source{gap:.7rem;left:.92rem}
+  .workspace .studio .model-title h1{font-size:2.58rem}
+  .studio .angle-tools{left:.32rem}
+  .studio .zoom-tools{right:.61rem}
+  .studio .angle-tools button,.studio .detail-menu select{font-size:.68rem}
+}
+@media(prefers-reduced-motion:reduce){.studio button{transition:none}}
