@@ -45,7 +45,7 @@ def cli_args() -> argparse.Namespace:
     raw = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-only", action="store_true")
-    parser.add_argument("--review", nargs="?", const="SurfaceReview", choices=["SurfaceReview","MicroReview","UpdatedReview","CoverageReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","DetailReview"], help="Use a local geometry review folder only")
+    parser.add_argument("--review", nargs="?", const="SurfaceReview", choices=["SurfaceReview","MicroReview","UpdatedReview","CoverageReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","DetailReview"], help="Use a local geometry review folder only")
     parser.add_argument("--demo-only", action="store_true")
     parser.add_argument("--limit-sheets", type=int, default=0, help="Smoke-test leading sheets only; default renders all")
     parser.add_argument("--resolution", type=int, default=2000, help="Square sheet pixels; default gives 200 px cells")

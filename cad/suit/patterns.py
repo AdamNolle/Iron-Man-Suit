@@ -7,6 +7,7 @@ geometry is written under private/Workshop.
 from __future__ import annotations
 
 import argparse
+from html import escape
 from collections import defaultdict
 from dataclasses import dataclass
 import json
@@ -17,7 +18,8 @@ import zipfile
 
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import lsqr
+from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.linalg import splu
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 import trimesh
@@ -87,28 +89,118 @@ def _lscm(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
     ), axis=1) / dbl_area[:, None, None]
     weight = np.sqrt(np.abs(dbl_area) * 0.5)
     grads *= weight[:, None, None]
-    # Conformal residual rows: du/dx-dv/dy and du/dy+dv/dx.
-    rows, cols, vals = [], [], []
-    for t in range(len(faces)):
-        for j, vertex in enumerate(faces[t]):
-            rows += [2*t, 2*t, 2*t+1, 2*t+1]
-            cols += [2*vertex, 2*vertex+1, 2*vertex, 2*vertex+1]
-            vals += [grads[t, j, 0], -grads[t, j, 1], grads[t, j, 1], grads[t, j, 0]]
-    matrix = coo_matrix((vals, (rows, cols)), shape=(2*len(faces), 2*len(points))).tocsr()
+    # Keep both pins away from relief-scale vertices. A first-triangle
+    # chord can be smaller than one tessellation step on engraved faces.
+    # Intrinsic distance accounts for cylinders and wrap-around panels.
+    edges = np.sort(np.vstack((faces[:, [0,1]],faces[:, [1,2]],faces[:, [2,0]])),axis=1)
+    edges, counts = np.unique(edges, axis=0, return_counts=True)
+    u, v = edges.T
+    original = np.linalg.norm(points[u]-points[v],axis=1)
+    border = np.unique(edges[counts==1])
+    if len(border)<3 or np.any(counts>2):
+        raise ValueError("A single open panel is required")
+    graph = coo_matrix((original,(u,v)),shape=(len(points),len(points))).tocsr()
 
-    # Remove translation, rotation and scale null modes with three scalar pins.
-    anchor_a, anchor_b = map(int, faces[0, :2])
-    edge_len = float(np.linalg.norm(points[anchor_b] - points[anchor_a]))
-    fixed_ids = np.array([2*anchor_a, 2*anchor_a+1, 2*anchor_b, 2*anchor_b+1], dtype=np.int64)
-    fixed_values = np.array([0.0, 0.0, edge_len, 0.0])  # uA, vA, uB, vB
-    free = np.ones(2*len(points), dtype=bool)
-    free[fixed_ids] = False
-    rhs = -(matrix[:, fixed_ids] @ fixed_values)
-    solution = lsqr(matrix[:, free], rhs, atol=1e-10, btol=1e-10, iter_lim=800)[0]
-    flat = np.zeros(2*len(points), dtype=float)
-    flat[free] = solution
-    flat[fixed_ids] = fixed_values
-    return flat.reshape(-1, 2)
+    def farthest(i):
+        distances = dijkstra(graph,directed=False,indices=i)
+        if not np.isfinite(distances).all():
+            raise ValueError("Disconnected panel")
+        end = border[np.argmax(distances[border])]
+        return int(end),float(distances[end])
+
+    anchor_a,_ = farthest(int(border[0]))
+    anchor_b,span = farthest(anchor_a)
+    nt,n = len(faces),len(points)
+    ids = np.arange(2*nt).reshape(nt,2,1)
+    rows = np.broadcast_to(ids,(nt,2,3)).ravel()
+    cols = np.broadcast_to(faces[:,None,:],(nt,2,3)).ravel()
+    values = grads.transpose(0,2,1)
+    # G differentiates both planar coordinates on each local triangle.
+    # Each triangle already carries its area weight.
+    G = coo_matrix((values.ravel(),(rows,cols)),shape=(2*nt,n)).tocsr()
+    twist = np.stack((-values[:,1,:],values[:,0,:]),axis=1)
+    A = coo_matrix((np.r_[values.ravel(),twist.ravel()],
+                   (np.tile(rows,2),np.r_[cols,n+cols])),shape=(2*nt,2*n)).tocsr()
+    fixed = [anchor_a,anchor_b,n+anchor_a,n+anchor_b]
+    free = np.ones(2*n,dtype=bool)
+    free[fixed]=False
+    coordinates=np.zeros(2*n)
+    coordinates[anchor_b]=span
+    reduced=A[:,free]
+    normal=(reduced.T@reduced).tocsc()
+    coordinates[free]=splu(normal).solve(-reduced.T@(A@coordinates))
+    q=coordinates.reshape(2,n).T.copy()
+    typical=original>.65
+    if not typical.any():
+        typical=original>0
+    flat=np.linalg.norm(q[u]-q[v],axis=1)
+    q*=np.median(original[typical]/np.maximum(flat[typical],1.e-10))
+    if not np.isfinite(q).all():
+        raise ValueError("Invalid surface development")
+
+    def score(p):
+        # No accuracy credit for folding the chart back over itself.
+        tri=p[faces]
+        ab,ac=tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]
+        ratio=(ab[:,0]*ac[:,1]-ab[:,1]*ac[:,0])/area2
+        strain=np.abs(np.linalg.norm(p[u]-p[v],axis=1)/original-1.)
+        return (np.count_nonzero(ratio<=0.),max(np.percentile(strain,95),
+                .5*strain.max(),.55*np.percentile(abs(ratio-1),95)))
+
+    best=q.copy()
+    quality=score(best)
+    if quality[0]==0 and quality[1]<.0001:
+        return best
+
+    # As-rigid-as-possible refinement with one free orientation and
+    # a single fixed origin. Reuse the same factorization for all steps.
+    D=G[:,1:]
+    solve=splu((D.T@D).tocsc()).solve
+    q-=q[0].copy()
+    for step in range(24):
+        J=(G@q).reshape(nt,2,2)
+        dx=J[:,0,0]+J[:,1,1]
+        dy=J[:,0,1]-J[:,1,0]
+        fac=weight/np.maximum(np.hypot(dx,dy),1.e-16)
+        c,s=fac*dx,fac*dy
+        target=np.column_stack((c,s,-s,c)).reshape(-1,2)
+        next_xy=solve(D.T@target)
+        move=np.max(np.abs(next_xy-q[1:]))
+        q[1:]=next_xy
+        if step in (0,3,9,15,23) or move<.00001:
+            candidate=score(q)
+            if candidate<quality:
+                best=q.copy()
+                quality=candidate
+            if move<.00001:
+                break
+    # A small corner can still shrink too far under an area-weighted fit.
+    # Correct excess local strain with damped, reweighted edge-length steps.
+    # The regularizer removes the rigid null modes without fixing a short edge.
+    if not quality[0] and .036<quality[1]<.38:
+        current=best.copy()
+        basis=np.arange(len(u))
+        rows=np.repeat(basis,4)
+        pairs=np.column_stack([2*u,2*u+1,2*v,2*v+1]).ravel()
+        for step in range(5):
+            diff=current[u]-current[v]
+            sizes=np.linalg.norm(diff,axis=1)
+            relative=sizes/original-1.
+            if np.any(sizes<1.e-9):break
+            importance=1.+np.minimum(15.,np.maximum(0.,np.abs(relative)-.022)*100.)
+            deriv=diff*(importance/(original*sizes))[:,None]
+            J=coo_matrix((np.column_stack([deriv,-deriv]).ravel(),(rows,pairs)),
+                         shape=(len(basis),2*n)).tocsc()
+            normal=(J.T@J).tocsc()
+            normal.setdiag(normal.diagonal()+.00001)
+            delta=splu(normal).solve(-J.T@(relative*importance)).reshape(-1,2)
+            choices=[current+scale*delta for scale in (1.,.5,.25)]
+            updated=min(((score(p),i) for i,p in enumerate(choices)))
+            if updated[0]>=quality:break
+            quality,i=updated
+            best=current=choices[i]
+            if quality[1]<.027:break
+    return best
 
 
 def _boundary_loops(faces: np.ndarray) -> list[list[int]]:
@@ -182,6 +274,24 @@ def flatten_part(part, *, exterior=False) -> FlatPattern:
         "vertices": int(len(points2)),
         "triangles": int(len(faces)),
     }
+    # Face the printed side away from the wearer, including mirrored shells.
+    # Coordinates in the original chart remain in authoring order when the
+    # physical shape is reflected. Determine its actual outward winding in 3D.
+    n=len(points3)
+    columns=part.mesh.vertices[n:2*n]-part.mesh.vertices[:n]
+    t=points3[faces]
+    normals=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])
+    facing=np.einsum("ij,ij->i",normals,columns[faces].mean(axis=1))
+    if np.sum(facing)<0:
+        points2[:,0]*=-1.
+    metrics["mirrored_for_exterior"]=bool(np.sum(facing)<0)
+    # Align the efficient bounding box with the page. A rotation preserves scale.
+    from shapely import MultiPoint
+    box=np.asarray(MultiPoint(points2).minimum_rotated_rectangle.exterior.coords)
+    edge=np.diff(box,axis=0)
+    along=edge[np.argmin(np.linalg.norm(edge,axis=1))]
+    along/=np.linalg.norm(along)
+    points2=points2@np.array([[along[0],-along[1]],[along[1],along[0]]])
     points2 -= points2.min(axis=0)
     loops = _boundary_loops(faces)
     bounds = (0.0, 0.0, float(points2[:, 0].max()), float(points2[:, 1].max()))
@@ -207,7 +317,7 @@ def candidates(reg) -> list:
             continue
         # Curved structural shells are not paper patterns. The included set is
         # meant for fit samples, soft cut parts, trims and authored panel blanks.
-        if part.mount in {"digit", "textile", "overlay", "cuff", "thigh", "hand", "brow"}:
+        if part.mount in {"digit", "textile", "overlay", "cuff", "thigh", "hand", "brow", "cap"}:
             selected.append(part)
     return selected
 
@@ -234,7 +344,7 @@ def write_svg(pattern: FlatPattern, path: Path) -> None:
     title = f"{pattern.part.id} — {pattern.part.name} — {pattern.part.mark}"
     svg = f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="{width:.4f}mm" height="{height:.4f}mm" viewBox="0 0 {width:.4f} {height:.4f}">
-<title>{title}</title><desc>Full scale in millimeters. Flattened mesh strain is reported in the private pattern index.</desc>
+<title>{escape(title)}</title><desc>Full scale in millimeters. The printed face is the outside. See the local index for distortion.</desc>
 <path d="{d}" transform="translate(0,{height:.4f})" fill="none" stroke="#111" stroke-width="0.30" fill-rule="evenodd"/>
 </svg>\n'''
     path.write_text(svg, encoding="utf-8")

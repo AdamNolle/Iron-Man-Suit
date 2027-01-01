@@ -138,6 +138,10 @@ def main():
         items.append({k:getattr(p,k) for k in ("id","name","mark","side","region","movement","mount","printable","finish")})
         if group := p.mesh.metadata.get("stockGroup"):
             items[-1]["stockGroup"]=group
+        if tint := p.mesh.metadata.get("integratedTrimFinish"):
+            items[-1]["trimFinish"]=tint
+        if fields:=p.mesh.metadata.get("integratedTrimFields"):
+            items[-1]["trimFields"]=[dict(finish=tint,mark=mark) for (tint,mark),_ in fields]
         if p.printable:
             from recess import summary
             items[-1]["filament"]=FILAMENT[p.finish]

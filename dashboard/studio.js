@@ -62,6 +62,12 @@ export function contactLight(obj){
   if(!attr || attr.itemSize!==4 || obj.userData.part.movement==="cord" || obj.userData.part.finish==="Ice")return;
   const mix={value:new T.Vector2(0,0)};
   const wash=obj.geometry.getAttribute("_wash")?.itemSize===1;
+  const mark={value:46};
+  const fields=obj.userData.part.trimFields??
+    (obj.userData.part.trimFinish?[{finish:obj.userData.part.trimFinish,mark:"Common"}]:[]);
+  const trims=fields.map((field,i)=>({...field,slot:i,attr:i===0?"_trim":"_trim"+i}))
+    .filter(field=>finishColors[field.finish]&&obj.geometry.getAttribute(field.attr)?.itemSize===1);
+  if(trims.length)obj.userData.trimMark=mark;
   obj.userData.light=mix;
   obj.material.onBeforeCompile=shader=>{
     shader.uniforms.visibilityMix=mix;
@@ -81,8 +87,26 @@ export function contactLight(obj){
         "#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0152,.013,.0185),floorWash);`);
     }
+    if(trims.length){
+      shader.uniforms.trimMark=mark;
+      shader.fragmentShader="uniform float trimMark;\n"+shader.fragmentShader;
+    }
+    for(const field of trims){
+      const i=field.slot;
+      const mask="trimMask"+i;
+      const tone="trimTint"+i;
+      const applies=field.mark==="Common"?"1.":("(1.-step(.5,abs(trimMark-"+Number(field.mark)+".)))");
+      shader.uniforms[tone]={value:new T.Color(finishColors[field.finish])};
+      shader.vertexShader="attribute float "+field.attr+"; varying float "+mask+";\n"+
+        shader.vertexShader.replace("#include <begin_vertex>",
+          "#include <begin_vertex>\n"+mask+"=clamp("+field.attr+",0.,1.);");
+      shader.fragmentShader="uniform vec3 "+tone+"; varying float "+mask+";\n"+
+        shader.fragmentShader.replace("#include <color_fragment>",
+          "#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,"+tone+","+mask+"*"+applies+");");
+    }
   };
-  obj.material.customProgramCacheKey=()=>wash?"engraving-wash-v1":"closed-contact-v1";
+  obj.material.customProgramCacheKey=()=>[wash?"engraving-wash-v1":"closed-contact-v1",
+    ...trims.map(field=>field.slot+":"+field.mark)].join("-");
 }
 
 // Raking inspection uses the actual face normals of the isolated object.

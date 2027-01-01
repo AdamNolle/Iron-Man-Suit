@@ -245,7 +245,7 @@ def overview(c, per_side):
     step(134,"04","Fit the soft ankle layers first",
          "Set O12 on the collar. Add soft front and rear bridges O15 and O16. Set O18A on O12 using paired ties through the fabric receiver. Tuck the ends away from skin and leave room to move. Check heel lift, folds and pressure at both ankle bones.")
     step(163,"05","Make two independently moving groups",
-         "Fit O06/O07 at the heel, O03/O04 over the instep, O18/O19 at the shoe sides and O20–O22 on the quarters. Ahead of the bend group O01/O02, O13/O14 and both O23 corners with the toe. Tie to the upper only. Leave the trainer laces accessible.")
+         "Fit O06/O07 at the heel, O03/O04 over the instep, O18 on the sides and O20 and O22 on the quarters. Ahead of the bend group O01/O02, O13/O14 and both O23 corners with the toe. Tie to the upper only. Leave the trainer laces accessible.")
     step(192,"06","Fit both color sets and repeat with the shin cuffs",
          "Mark 46 adds a dashed heel reflector, 46-O11, to the common parts. Flex by hand, then try the paper mock-up with adult support. Check toe lift, ankle motion and fast removal. Stop for any catch, pressure, rubbing, trapped fabric or contact with the ground.")
     c.setFillColor(HexColor("#eef2f4"))

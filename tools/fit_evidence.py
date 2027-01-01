@@ -3,6 +3,64 @@
 from __future__ import annotations
 
 
+def helmet_path(report):
+    """Allow only both marks, both stop angles and the complete pair of sweeps."""
+    import math
+
+    if not (report.get("method") == "separate-nape" and report.get("passed") is True
+            and report.get("bodyTested") is True and report.get("synthetic") is False
+            and report.get("physicalTrial") == "hold" and report.get("units") == "mm"):
+        return None
+    opened = report.get("visorStop")
+    if not isinstance(opened, (int,float)) or not 0 < opened < 180:
+        return None
+    checks = report.get("tests", [])
+    expect = {(m,v,s,i) for m in ("43","46") for v in (0,opened)
+              for s in ("nape","cap") for i in range(3)}
+    if not isinstance(checks,list) or len(checks) != len(expect):
+        return None
+    limits = {"nape": 1.5, "cap": 3.}
+    for row in checks:
+        if not isinstance(row, dict):
+            return None
+        key = tuple(row.get(k) for k in ("mark","visor","stage","probe"))
+        if not all(isinstance(k,(str,int,float)) for k in key) or key not in expect:
+            return None
+        expect.remove(key)
+        if (row.get("passed") is not True or row.get("collision") is not False
+                or row.get("contacts") != []):
+            return None
+        for field, floor in (("minimum",limits[key[2]]), ("beyond",5.), ("triangles",1)):
+            value = row.get(field)
+            if not isinstance(value,(float,int)) or not math.isfinite(value) or value < floor:
+                return None
+    views = report.get("views")
+    if not isinstance(views,dict) or views.get("rear") != ["C-H01-L","C-H01-R"]:
+        return None
+    frames = views.get("frames")
+    if not isinstance(frames,list) or len(frames)!=6:
+        return None
+    # The renderer uses metres, with Z in CAD becoming Y in the browser.
+    # Match each displacement to the exact nominal probe in both marks.
+    for stage in ("cap","nape"):
+        delta = [x.get("delta") for x in checks if x["stage"]==stage and x["probe"]==0]
+        if not delta or any(d != delta[0] for d in delta):
+            return None
+        if not isinstance(delta[0],list) or len(delta[0])!=3:
+            return None
+        x,y,z = delta[0]
+        if not all(isinstance(k,(float,int)) and math.isfinite(k) for k in delta[0]):
+            return None
+        if x or (y<=0 if stage=="nape" else y>=0) or z<=0:
+            return None
+        scale = [0,.32,1,None,None,None] if stage=="nape" else [0,0,0,.18,.56,1]
+        for f,amount in zip(frames,scale):
+            target = None if amount is None else [round(k*amount*.001,7) for k in (x,z,-y)]
+            if not isinstance(f,dict) or stage not in f or f[stage]!=target:
+                return None
+    return views
+
+
 def summarize(manifest, read):
     """Hide statistics until the fit, revision and report identity agree."""
     identity = manifest.get("shapeId")
@@ -63,19 +121,17 @@ def summarize(manifest, read):
            "C-G53-L")
 
     helmet = current("Helmet-entry")
-    cases = helmet.get("tests", [])
-    vertical = helmet.get("method") == "vertical"
-    reviewed = bool(helmet.get("passed"))
-    if vertical:
-        valid = [t for t in cases if t.get("samples") and t.get("sample_count") == len(t["samples"])]
-        marks = {t.get("mark") for t in valid if all(s.get("collision") is False for s in t["samples"])}
-        reviewed = reviewed and marks == {"43", "46"}
-    description = ("Check the fitting sheet for the tested removal path." if reviewed else
-                   "The fixed shell catches during a straight lift, even with the mask off." if vertical else
-                   "No complete release path verified. Keep both helmets off the wearer.")
+    reviewed = (helmet.get("revision") == manifest.get("revision") and bool(helmet_path(helmet)))
+    if reviewed:
+        tight = min(t["minimum"] for t in helmet["tests"])
+        description = f"24 swept paths · {tight:.2f} mm minimum · nape first, cap second"
+    elif helmet.get("method") == "vertical":
+        description = "The shell catches on a straight lift. Leave it on the fixture."
+    else:
+        description = "No complete two-piece path verified. Keep both helmets off the wearer."
     record("Putting the helmet on and taking it off", reviewed if helmet else None, description,
-           "Use a paper shell on a head form. Never force the jaw or neck through a rigid opening.",
-           "C-H01-R", "Helmet-entry.pdf")
+           "Use a paper shell on a head form. Check both soft releases and the escape path before fitting.",
+           "C-H01-R", "Helmet-entry.pdf" if reviewed else None)
 
     posture = current("posture")
     head = posture.get("head", {})

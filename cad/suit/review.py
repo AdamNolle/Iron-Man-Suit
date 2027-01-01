@@ -31,6 +31,16 @@ def kit(reg, out):
             and all(row["cleared"] for row in light["insertion"] + light["serviceProbes"]["trials"]))
 
 
+def don(reg, out):
+    import helmet_entry
+    import helmet_book
+    trial = helmet_entry.report(reg)
+    save_json(out / "Helmet-entry.json", trial)
+    if trial["passed"]:
+        helmet_book.build(reg, trial, out / "Helmet-entry.pdf")
+    return trial["passed"]
+
+
 def visor(reg, out):
     import cap_reach
     import shoulder
@@ -90,7 +100,7 @@ def hand(reg, out):
     return report["passed"]
 
 
-GROUPS = dict(kit=kit, hand=hand, visor=visor, entry=entry, blocks=blocks, release=release, stance=stance)
+GROUPS = dict(kit=kit, don=don, hand=hand, visor=visor, entry=entry, blocks=blocks, release=release, stance=stance)
 
 
 def main():

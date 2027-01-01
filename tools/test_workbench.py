@@ -144,6 +144,40 @@ class WorkbenchContractTests(unittest.TestCase):
         self.assertEqual(current["parts"]["C-C01"]["revision"], 1,
                          "stale revisions must not overwrite the saved record")
 
+    def test_two_piece_helmet_checks_and_views_are_atomic(self):
+        path = self.workshop / "manifest.json"
+        manifest = dict(json.loads(path.read_bytes()), shapeId="same")
+        path.write_text(json.dumps(manifest))
+        rear, front = (0,180,84), (0,-280,334)
+        def shift(d, n):
+            return [0,round(d[2]*n/1000,7),round(-d[1]*n/1000,7)] if n is not None else None
+        frames = [dict(nape=shift(rear,a),cap=shift(front,b)) for a,b in
+                  [(0,0),(.32,0),(1,0),(None,.18),(None,.56),(None,1)]]
+        tests = [dict(mark=m,visor=v,stage=stage,probe=i,passed=True,collision=False,
+                      contacts=[],minimum=4.,beyond=23,triangles=200,delta=delta)
+                 for m in ("43","46") for v in (0,102)
+                 for stage,delta in (("cap",front),("nape",rear)) for i in range(3)]
+        record = dict(revision="TEST",shapeId="same",method="separate-nape",passed=True,
+                      units="mm",synthetic=False,bodyTested=True,physicalTrial="hold",visorStop=102,
+                      tests=tests,views=dict(rear=["C-H01-L","C-H01-R"],frames=frames))
+
+        def check(clear=False, **changes):
+            (self.workshop/"Helmet-entry.json").write_text(json.dumps(dict(record,**changes)))
+            payload = workshop_api.public_view(manifest,{})
+            row = next(p for p in payload["evidence"]["rows"] if "Putting the helmet" in p["title"])
+            self.assertEqual(row["state"]=="clear", clear)
+            self.assertEqual("helmet" in payload, clear)
+        check(True)
+        check(synthetic=True)
+        check(coarse=True)
+        check(tests=tests[:-1])
+        check(tests=[tests[1],*tests[1:]])
+        check(tests=[dict(tests[0],minimum=0.5),*tests[1:]])
+        check(tests=[dict(tests[0],collision=True),*tests[1:]])
+        check(shapeId="other")
+        check(method="unchecked")
+        check(views=dict(record["views"],frames=frames[::-1]))
+
     def test_review_evidence_follows_the_checked_shape(self):
         import os
         from unittest.mock import patch

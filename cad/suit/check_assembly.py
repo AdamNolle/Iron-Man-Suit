@@ -99,7 +99,7 @@ class Check:
         print("rest",self.report["contacts"][:15],"body",self.report["intrusions"],"walls",self.report["thin"],
               "backing",self.report["noBacking"],flush=True)
 
-    def travel(self,label,group,pose,steps,*,mobility=False,body=False,skip=None,link=None):
+    def travel(self,label,group,pose,steps,*,mobility=False,body=False,skip=None,link=None,deform=None):
         """Check every moving link against the fixed scene and other moving links."""
         moving=[i for i,p in enumerate(self.pieces) if group(p) and not (skip and skip(p))]
         if not moving:
@@ -145,7 +145,12 @@ class Check:
                     first.setdefault(p.id+" / "+q.id,d)
             for i in moving:
                 p=self.pieces[i]
-                if rear and p.movement=="cord":
+                bent=deform(p,d) if deform else None
+                if bent is not None:
+                    shape=solid(bent)
+                    key=link(p) if link else p.id
+                    points=bent.vertices
+                elif rear and p.movement=="cord":
                     mesh=cord_mesh(self.reg.fit,p,d)
                     shape=solid(mesh)
                     key=p.id
@@ -161,7 +166,7 @@ class Check:
                     clear.append(box[0,0]*2)
                 for j in keep[candidates(fixed,box)]:
                     contact(p,self.pieces[j],shape,self.solids[j])
-                if moving_bounds and (rear or link):
+                if moving_bounds and (rear or link or deform):
                     for j in candidates(np.asarray(moving_bounds),box):
                         other,other_solid,other_key=temp[j]
                         if key!=other_key:

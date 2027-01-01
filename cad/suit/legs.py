@@ -2,9 +2,10 @@
 import math
 
 import numpy as np
+import trimesh
 
 from fitting import SIDES, smoothstep, transform_matrix
-from geometry import MARKS, Sweep, circle
+from geometry import MARKS, Sweep, circle, rounded
 from thigh import Thigh, hip_fraction
 
 
@@ -161,16 +162,34 @@ def build_legs(reg):
         reg.split("L02","Boot spine","Garnet",shin,
                   [(99,-43),(147,-65),(146,-202),(165,bottom+14),(95,bottom+5),
                    (76,bottom+28),(88,-181)],horizontal=[-191])
+        # Keep the rigid V below the contracting hollow of the knee.
+        # Derive both lower returns from the same formed chart. The old
+        # upper station remains a flexible, open pleat of the leggings.
+        setback = 32.
+        margin = 1.2
+        bell = [(159,-68),(187,-89),(214,-106),(253,-109),(288,-89),(316,-75),
+                (309,-54),(275,-68),(235,-72),(185,-63),(165,-48)]
+        flash = [(171,-63),(209,-84),(243,-91),(293,-71),(284,-85),
+                 (251,-101),(221,-99),(191,-86)]
+        lowered = [(u,v-setback) for u,v in bell]
+        reserve = rounded(lowered).buffer(margin,join_style="round")
+        def clear(points):
+            net=rounded(points).difference(reserve)
+            if net.is_empty or net.geom_type!="Polygon" or not net.is_valid:
+                raise ValueError("Split calf contour below L06")
+            return net
         reg.trim("L03","Calf tendon","Scarlet",shin,
-                 [(185,-111),(234,-126),(285,-104),(297,-131),(234,-225),(208,-173)],offset=3.1)
+                 clear([(185,-111),(234,-126),(285,-104),(297,-131),(234,-225),(208,-173)]),offset=3.1)
         reg.trim("L04","Calf tendon inset","Steel",shin,
-                 [(218,-139),(255,-132),(281,-117),(242,-168),(231,-193)],offset=5.4)
+                 clear([(218,-139),(255,-132),(281,-117),(242,-168),(231,-193)]),offset=5.4)
         reg.panel("L06","Upper calf bell","Garnet",shin,
-                  [(159,-68),(187,-89),(214,-106),(253,-109),(288,-89),(316,-75),
-                   (309,-54),(275,-68),(235,-72),(185,-63),(165,-48)],area=18)
+                  lowered,area=18,offset=fit.a["shell"]+margin)
         reg.trim("L07","Calf bell flash","Pewter",shin,
-                 [(171,-63),(209,-84),(243,-91),(293,-71),(284,-85),
-                  (251,-101),(221,-99),(191,-86)],offset=2.8,area=13)
+                 [(u,v-setback) for u,v in flash],offset=5.4+fit.a["detail"]+.5,area=13)
+        upper=reg.panel("KF05","Calf knit fold 4","Garnet",shin,bell,offset=fit.a["shell"]+.2,
+                        wall=.8,area=5.,mount="textile",printable=False)
+        upper.metadata.update(stockGroup="compression-leggings",linkedSegment="Shins",
+                              flexible=True,openEnds="free return over the upper calf")
         reg.panel("L08","Ankle bell","Garnet",shin,
                   [(-57,bottom+4),(-39,bottom-4),(-9,bottom-6),(47,bottom-4),
                    (81,bottom-22),(110,bottom-29),(155,bottom-21),(158,bottom+5),
@@ -222,48 +241,85 @@ def build_legs(reg):
 
 
 def build_ankle_flex(reg, sign, measure, fit, knee, center, shin_bottom):
-    """Display a front textile bridge between the boot spat and shin cuff.
+    """Two soft sections of the same stretch gaiter, visible behind both cuffs.
 
-    It is a soft, non-printable reference patch.  Its measured inner face is
-    kept clear of the ankle; the sewn/elastic construction remains to be fitted.
+    The forward instep and the Achilles pieces meet at the side seams.
+    Both ends tuck under neighboring edges. No rigid ring spans the joint.
     """
     collar = measure("collar_height") - fit.a["sole_rise"]
-    lower = collar + 30.0
-    upper = min(149.0, knee + shin_bottom - 31.0)
-    if upper - lower < 15:
-        return
+    rear_low = collar + 33.
+    front_low = collar + 37.
+    shin = knee + shin_bottom
+    top = shin + 37.
+    if top - front_low < 38:
+        raise ValueError("Check cuff height against shoe collar for the ankle sleeve")
     ankle_radius = measure("ankle_loop") / (2*math.pi)
     rows = []
-    for world_z in np.linspace(lower,upper,4):
-        section = fit.section(world_z,"leg",sign)
-        clearance = fit.a["limb_gap"] + 2.0
-        rw = max(section["width"]/2,ankle_radius) + clearance
-        rd = max(section["depth"]/2,ankle_radius) + clearance
+    for world_z in np.linspace(rear_low,top+6,13):
+        section=fit.section(world_z,"leg",sign)
+        room = 10.24+.8*smoothstep((world_z-148.)/19.)
+        rw = max(section["width"]/2,ankle_radius) + room
+        rd = max(section["depth"]/2,ankle_radius) + room
         rows.append((world_z-knee,rw,rd,section["cx"],section["cy"]))
-    gaiter = Sweep(rows,48)
-    z0,z1=lower-knee,upper-knee
-    # The split zig-zag edges read as a stitched flex gusset.  It stays on the
-    # forward ankle quadrant and leaves the O12 side/back foam spat unobstructed.
-    outline=[(-26,z0),(-32,z0+4),(-29,z0+8),(-33,z1-6),(-29,z1),
-             (29,z1),(33,z1-6),(29,z0+8),(32,z0+4),(26,z0)]
+    # Form the raised returns on the garment, with the hem nearest the
+    # shoe sliding inside the shoe wrap. Use the back-facing arc for O16.
     reg.group("Boots",sign=sign,matrix=center,mount="textile")
-    flex=reg.panel("O15","Soft front ankle flex bridge","Matte",gaiter,outline,
-                   offset=5.0,wall=1.2,area=10,printable=False)
-    emboss_outer(flex,[(z0,0,23,0),(z0+5,0,26,.65),(z0+10,0,26,0),
-                       (z0+15,0,26,.65),(z1,0,23,0)])
+    for back, label, code, low in [(False,"Instep","O15",front_low),(True,"Achilles","O16",rear_low)]:
+        arc = Sweep(rows,48,start=180 if back else 0)
+        half = (np.pi*48-54. if back else 54.)-.45
+        lo=low-knee
+        hi=top-knee
+        def knit(u,v,t):
+            edge=smoothstep((half-np.abs(u))/13.)
+            cover=smoothstep((hi-v)/13.) * smoothstep((v-lo)/(31. if back else 15.))
+            # Short return, broad slope, then a fine valley on each fold.
+            turn=(v-lo+(3.5 if back else -4.)*np.hypot(u/half,.22))/15.
+            phase=turn-np.floor(turn)
+            rib=np.interp(phase,[0.,.1,.24,.75,.93,1.],[0.,.2,.98,.65,.1,0.])
+            drape=cover*edge*(2.6 if back else 2.35)*rib
+            return arc(u,v,t+drape)
+        points=[(-half,lo+4.),(-half*.76,lo+1.),(0.,lo+4.),(half*.76,lo+1.),
+                (half,lo+4.),(half,hi-5.),(.88*half,hi-1.),(0.,hi+3.),
+                (-.88*half,hi-1.),(-half,hi-5.)]
+        patch=reg.panel(code,label+" · pleated stretch gaiter","Garnet" if back else "Crimson",
+                        knit,points,wall=1.2,area=2.55,radius=2.,printable=False)
+        patch.metadata["stockGroup"]="ankle-gaiter-pair"
+        patch.metadata["gaiter"]=dict(rear=back,span=(hi,lo),rows=rows,frame=center)
 
-    # Rear Achilles bridge stays inside the side seams of the existing O12
-    # spat, clear of the forefoot's lace shield. This is a flexible reference
-    # patch, not a rigid cuff or a printed part.
-    rear_lower = collar + 22.0
-    rear_upper = min(172.0, knee + shin_bottom - 31.0)
-    rear_z0, rear_z1 = rear_lower-knee, rear_upper-knee
-    if rear_z1-rear_z0 >= 15:
-        rear=[(-42,rear_z0),(-45,rear_z0+6),(-42,rear_z0+12),
-              (-45,rear_z1-8),(-40,rear_z1),(40,rear_z1),
-              (45,rear_z1-8),(42,rear_z0+12),(45,rear_z0+6),(42,rear_z0)]
-        reg.panel("O16","Soft rear ankle flex bridge","Matte",gaiter,rear,
-                  offset=2.0,wall=1.2,area=12,printable=False)
+
+def ankle_fold(mesh, degrees, roll=False):
+    """Compress the ankle textile vertically, preserving its inner radii.
+
+    A soft fitting hypothesis. Every fold stays on its own shin chart.
+    The assembly is also checked against the shoe at every angle.
+    """
+    data = mesh.metadata["gaiter"]
+    uv = mesh.metadata["uv"]
+    back = data["rear"]
+    angle = abs(degrees)
+    # Trial targets for the free hem. The gaiter needs a sliding edge,
+    # not a fixed strap to the lower shoe. Verify with actual material.
+    if roll:
+        lift=np.interp(angle,[0.,2.,5.,8.],[0.,14.,26.,30.])
+    elif back:
+        lift=np.interp(degrees,[-16.,-6.,0.,3.,6.,12.,16.],[15.,9.,0.,18.,26.,34.,37.])
+    else:
+        lift=np.interp(degrees,[-16.,-12.,-8.,-4.,0.],[44.,40.,31.,16.,0.])
+    if not lift:return mesh
+    high,low = data["span"]
+    z = np.tile(uv[:,1],2)
+    u = np.tile(uv[:,0],2)
+    # Hold the root fixed. Folds gather into a shorter length over the opening.
+    t = np.clip((high-z)/(high-low),0.,1.)
+    height=z+lift*t
+    chart=Sweep(data["rows"],48,start=180 if back else 0)
+    frame=data["frame"]
+    def upper(v):
+        q=chart(u,v,np.zeros(len(u)))
+        return q@frame[:3,:3].T+frame[:3,3]
+    moved=trimesh.Trimesh(mesh.vertices+upper(height)-upper(z),mesh.faces,process=False)
+    if not moved.is_volume:raise ValueError("Soft ankle fold reversed at "+str(degrees))
+    return moved
 
 
 def build_boot(reg, sign, measure, sec):
@@ -317,7 +373,8 @@ def build_boot(reg, sign, measure, sec):
               area=6,offset=2.92,wall=2.0)
     from boot_rails import ribbing, shoe_rails, shoe_apron
     shield=reg.panel("O03","Lace shield","Crimson",shoe,
-              [(-86,98),(-47,111),(-22,peak-4),(22,peak-4),(45,111),(85,98),
+              [(-86,98),(-47,111),(-22,peak-4),(-14,peak-1.55),(-7,peak+1.04),
+               (0,peak+3),(7,peak+1.04),(14,peak-1.55),(22,peak-4),(45,111),(85,98),
                (84,flex+4),(60,flex-4),(35,flex-6),(0,flex),
                (-36,flex-6),(-62,flex-4),(-88,flex+4)],area=19,offset=3.0)
     ribbing(shield,108.,151.,7.,.22)

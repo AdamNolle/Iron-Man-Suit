@@ -1,6 +1,6 @@
 """Plan the C1 plug-in lighting routes from the local fitted assembly."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, ArgumentTypeError
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -446,6 +446,40 @@ def acceptance_page(book):
               'plug engagement, cord friction, live flex durability, battery shutoff or human reach. Check real hardware.', 26)
 
 
+def usb_access_page(book, case, service, index):
+    def dimensions(values):
+        return ' × '.join(f'{value:g}' for value in values) + ' mm'
+
+    book.start(f'A{index:02d} / Access gauges', 'USB-A removal and approach',
+               'Boxes represent the entered sizes. Width × thickness × projection. '
+               'Review the contacts and repeat this check on the supported carrier with the stock parts.')
+    book.txt(13, 45, f"Plug {dimensions(case['plugMm'])}    Grip {dimensions(case['gripMm'])}",
+             10.3, BOLD, INK)
+    columns=(13,32,100,129,166)
+    y=56
+    row(book,y,('MARK','TRIAL','GAP','NEAREST PRINT','SCREEN'),columns,heading=True)
+    labels=(('chestFromRight','Chest approach from wearer-right'),
+            ('chestClosed','Chest unplug, carrier closed'),
+            ('chestPeeled','Chest unplug, front removed'),
+            ('leftForearm','Wearer-left forearm, seated plug'),
+            ('rightForearm','Wearer-right forearm, seated plug'))
+    for mark,results in case['marks'].items():
+        for name,label in labels:
+            sample=results[name]
+            close=sample['minimum']
+            gap=f"{close['gapMm']:.2f} mm" if close['fixed'] else f"≥{close['gapMm']:g} mm"
+            y+=10.2
+            row(book,y,(mark,label,gap,close['fixed'] or 'Outside probe range',
+                        'Clear in CAD' if sample['passed'] else 'Review'),columns)
+    book.note(177,'Run the physical check',
+              'Gauge lengths are entered by the operator. A clear result describes only the tested straight path '
+              'with the current printed shells. Verify the whole gloved hand, nearby cloth, button travel, '
+              'retention and the unpowered manual exit before attempting powered wear.',32)
+    book.para(13,216,f"Straight withdrawal: {service['withdrawalMm']:g} mm. "
+              f"Right-side approach: {service['rightApproachMm']:g} mm. "
+              f"Distances capped at {service['clearanceCapMm']:g} mm.",W-26,9.1,4.6)
+
+
 def write_packet(reg, report, destination):
     book = Book(destination, 'C1 plug-in lighting routes and acceptance', 'Mark 43 / 46   /   C1 lighting')
     links = {link['id']: link for link in report['links']}
@@ -454,12 +488,29 @@ def write_packet(reg, report, destination):
     forearm_page(book, reg, links)
     guide_page(book, reg, links)
     acceptance_page(book)
+    if service:=report.get('usbService'):
+        for i,case in enumerate(service['scenarios'],1):
+            usb_access_page(book,case,service,i)
     book.save()
+
+
+def parse_service_size(text):
+    fields=text.split(',')
+    try:
+        values=tuple(float(value) for value in fields)
+    except ValueError as exc:
+        raise ArgumentTypeError('Enter width,thickness,projection in mm') from exc
+    if len(values)!=3 or any(not np.isfinite(value) or value<=0 for value in values):
+        raise ArgumentTypeError('Enter three finite positive dimensions in mm')
+    return values
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, default=OUT, help='Local ignored output folder')
+    parser.add_argument('--usb-fit',nargs=2,action='append',type=parse_service_size,
+                        metavar=('PLUG_MM','GRIP_MM'),
+                        help='Add one USB access trial. Use width,thickness,projection for each envelope. Repeat to compare.')
     args = parser.parse_args()
     destination = args.output_dir.resolve()
     if not any(destination.is_relative_to(path.resolve()) for path in LOCAL_OUTPUTS):
@@ -476,6 +527,9 @@ def main():
                           'At each wrist station the line-to-print lower bound subtracts half the probe spacing.',
                           'All links screen nominal centerline crossings. No cable radius or bend is modeled.',
                           'No plug, flex, power, temperature, wear or egress approval follows from route length.'])
+    if args.usb_fit:
+        from chest_cutoff import connector_access
+        report['usbService']=connector_access(reg,args.usb_fit)
     scratch = ROOT / 'build'
     scratch.mkdir(exist_ok=True)
     destination.mkdir(parents=True, exist_ok=True)

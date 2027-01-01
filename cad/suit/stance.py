@@ -116,7 +116,7 @@ class Stance:
         for p in parts.values():
             if p.region=="Helmet":
                 self.links[p.id]="helmet"
-            elif p.region in ARM or p.region=="Boots":
+            elif p.region in ARM or (p.region=="Boots" and "gaiter" not in p.mesh.metadata):
                 code=p.id.split("-")[1]
                 if code in ("D91","D92","D93"):
                     code="D8"+code[2:]

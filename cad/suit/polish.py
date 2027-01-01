@@ -57,4 +57,12 @@ def polish(mesh, angle=25., weight=.23):
     if wash is not None and len(mesh.vertices)==2*len(wash):
         # First layer of vertices is always the untouched inner skin.
         result.vertex_attributes["_WASH"]=np.concatenate((np.zeros_like(wash),wash))[index]
+    fields=mesh.metadata.get("integratedTrimFields",())
+    if not fields and (trim:=mesh.metadata.get("integratedTrimMask")) is not None:
+        fields=((None,trim),)
+    for i,(_,trim) in enumerate(fields):
+        if len(mesh.vertices)!=2*len(trim):
+            raise ValueError("Integral trim mask must describe the outer skin")
+        name="_TRIM" if i==0 else f"_TRIM{i}"
+        result.vertex_attributes[name]=np.concatenate((np.zeros_like(trim),trim))[index]
     return result

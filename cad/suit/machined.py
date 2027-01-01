@@ -120,7 +120,12 @@ def cut_detail(shape,feature):
             deep=shape.buffer(-distance,quad_segs=3,join_style="round").simplify(.16,preserve_topology=True)
         for island in sh.get_parts(deep):
             if island.area<5.0 or not shape.contains(island):continue
-            for path in [island.exterior,*island.interiors]:
+            # H10's styling groove follows the *exterior* only. Eye reliefs
+            # use the single edge roll. Deeper rings around the two apertures
+            # cross the brow ridges and create acute triangulation constraints.
+            rings=([island.exterior] if feature["code"]=="H10" and distance>2
+                   else [island.exterior,*island.interiors])
+            for path in rings:
                 pts=np.array(path.coords)
                 if len(pts)>3 and np.linalg.norm(np.diff(pts,axis=0),axis=1).min()>.012:
                     paths.append(path)
@@ -337,4 +342,8 @@ def plan(reg):
     for key, feature in design.items():
         p=reg.parts[key]
         plan_panel(p,pierced(p.mesh.metadata["outline"],feature),feature)
+    from integral_trim import transfer
+    transfer(reg,design,pierced)
+    from torso_relief import staged_plan
+    staged_plan(reg,design,pierced)
     return design

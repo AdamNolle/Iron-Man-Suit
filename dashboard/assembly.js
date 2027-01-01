@@ -37,12 +37,13 @@ function explain(message) {
   $("view-alert").textContent=message;
   $("view-alert").hidden=!message;
 }
+const helmetPart=()=>s.step<3?"C-H01-L":s.mark+"-H10";
 const beltParts=["C-P16-L","C-P01","C-P03","C-P05-L","C-P08-L","C-P07-L"];
 const beltRegions=["Pelvis","Thighs","Abdomen"];
 const isGrip=()=>s.view.startsWith("grip-");
 const gripPiece=()=>[s.mark+"-H10","C-D01","C-S02","C-E01","C-D21","C-D42",s.mark+"-H10"][s.step]+
   ([0,6].includes(s.step)?"":s.view==="grip-left"?"-L":"-R");
-const studyModes=["entry","scan","belt","grip-left","grip-right"];
+const studyModes=["entry","scan","belt","helmet","grip-left","grip-right"];
 function notice() {
   if(isGrip())return [
     "Printed parts only · start with display eyes removed",
@@ -52,6 +53,14 @@ function notice() {
     "Approach the pull with the thumb open",
     "Pinch the 24 mm fabric tab against the index finger",
     "First 9° only · support the visor and remove it before walking"
+  ][s.step];
+  if(s.view==="helmet")return [
+    "Head form only · remove both sets of display lenses before fitting",
+    "Release both soft tabs · draw the nape back and up about 25°",
+    "Set the complete rear pad aside · support the front cap",
+    "Bring the cap forward and up about 50° · keep the chin clear",
+    "Hold the cap level · check both ear returns and the brow",
+    "Keep the helmet off the wearer · reverse on a paper form first"
   ][s.step];
   if(s.view==="belt")return [
     "Stand with support · release both P16 apron tabs",
@@ -197,11 +206,14 @@ function refresh(ensure=true) {
     el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Apron"})[a];
   });
   if(!s.isolated)s.rake=false;
-  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||isGrip();
+  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||s.view==="helmet"||isGrip();
   $("surface-tools").hidden=!s.isolated;
   $("scale").hidden=!s.isolated;
   root.classList.toggle("single-piece",s.isolated);
   press($("rake"),s.rake);
+  s.helmet=s.view==="helmet"?model.helmet.frames[s.step]:null;
+  $("helmet-steps").hidden=!s.helmet;
+  document.querySelectorAll("[data-don]").forEach(el=>press(el,s.step===Number(el.dataset.don)));
   s.belt=s.view==="belt"?{...model.belt.frames[s.step],regions:beltRegions}:null;
   s.grip=null;
   if(isGrip()){
@@ -234,6 +246,7 @@ function select(id,fromScene=false,keyboard=false){
   if(fromScene&&!match(p))clearFilters();
   s.selected=id;
   if(s.view==="scan" || (isGrip()&&!p.printable) || (s.view==="entry" && !model.approach.regions.includes(p.region)) ||
+     (s.helmet && !s.helmet.nape && model.helmet.rear.includes(id)) ||
      (s.belt && (!beltRegions.includes(p.region)||s.belt.hidden.includes(id))))s.view="suit";
   if(p.mount==="display"){s.view="show";s.pose.visor=false;s.pose.off=false;}
   s.emphasize=true;
@@ -305,6 +318,20 @@ function showFitChecks(){
         $("focus").focus({preventScroll:true});
       };
       links.append(locate);
+    }
+    const mode=({"Helmet-entry.pdf":"helmet","Belt.pdf":"belt","Visor.pdf":"grip-left"})[row.sheet];
+    if(mode && (mode==="grip-left"?model.grips:model[mode])){
+      const path=el("button","View steps");
+      path.type="button";
+      path.setAttribute("aria-label",row.title+" steps in 3D");
+      path.onclick=()=>{
+        $("display").value=mode;
+        $("display").dispatchEvent(new Event("change"));
+        photo.live();
+        root.scrollIntoView({block:"start"});
+        $("display").focus({preventScroll:true});
+      };
+      links.append(path);
     }
     if(row.sheet&&model.assets.includes(row.sheet)){
       const link=el("a","Fitting sheet ↗");
@@ -534,6 +561,10 @@ function connect(){
     s.step=Number(b.dataset.step);s.pads=false;s.isolated=false;s.emphasize=false;
     refresh(false);
   });
+  document.querySelectorAll("[data-don]").forEach(b=>b.onclick=()=>{
+    s.step=Number(b.dataset.don);s.pads=false;s.isolated=false;s.emphasize=false;
+    s.selected=helmetPart();clearFilters();refresh();
+  });
   document.querySelectorAll("[data-belt]").forEach(b=>b.onclick=()=>{
     s.step=Number(b.dataset.belt);s.pads=false;s.isolated=false;s.emphasize=false;
     s.selected=beltParts[s.step];clearFilters();refresh();
@@ -546,8 +577,8 @@ function connect(){
     s.view=e.target.value;s.isolated=false;s.pads=false;
     if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
     if(s.view==="show"){s.pose.off=false;s.pose.visor=false;}
-    if(["entry","belt"].includes(s.view)||isGrip()){
-      s.step=0;s.selected=s.view==="entry"?"C-G49-L":isGrip()?gripPiece():beltParts[0];s.emphasize=false;
+    if(["entry","belt","helmet"].includes(s.view)||isGrip()){
+      s.step=0;s.selected=s.view==="entry"?"C-G49-L":isGrip()?gripPiece():s.view==="helmet"?helmetPart():beltParts[0];s.emphasize=false;
       s.pose={};s.hidden.clear();clearFilters();
     }
     refresh();
@@ -614,6 +645,7 @@ async function start(){
   photo=await setupPhotography(model,s);
   photo.update();
   if(!model.grips)$("display").querySelectorAll('[value^="grip-"]').forEach(el=>el.remove());
+  if(!model.helmet)$("display").querySelector('[value="helmet"]').remove();
   if(!model.belt)$("display").querySelector('[value="belt"]').remove();
   if(!model.approach)$("display").querySelector('[value="entry"]').remove();
   if(model.demo){

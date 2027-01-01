@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
@@ -212,6 +212,54 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
             links.new(source.outputs["Fac"],dry.inputs["Value"])
             links.new(dry.outputs["Result"],bsdf.inputs["Coat Weight"])
     return material
+def trim_paint(base,fields,finishes):
+    """Apply the physically masked crest color on the same printed mesh."""
+    material=base.copy()
+    material.name=f"{base.name} / integral detail"
+    nodes=material.node_tree.nodes
+    links=material.node_tree.links
+    bsdf=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
+    color=bsdf.inputs["Base Color"]
+    for i,field in enumerate(fields):
+        source=nodes.new("ShaderNodeAttribute")
+        source.attribute_name="_TRIM" if i==0 else f"_TRIM{i}"
+        source.label="Integral crest paint"
+        source.location=(-360,840+i*295)
+        shade=nodes.new("ShaderNodeMixRGB")
+        shade.location=(0,550+i*295)
+        shade.inputs[1].default_value=color.default_value
+        shade.inputs[2].default_value=finishes[field["finish"]].diffuse_color
+        if color.is_linked:
+            links.new(color.links[0].from_socket,shade.inputs[1])
+        amount=source.outputs["Fac"]
+        if field["mark"]!="Common":
+            scene=bpy.context.scene
+            if "Trim Mark" not in scene:
+                scene["Trim Mark"]=46.
+            active=nodes.new("ShaderNodeValue")
+            active.label="Current suit ID"
+            curve=active.outputs[0].driver_add("default_value")
+            variable=curve.driver.variables.new()
+            variable.name="active_mark"
+            variable.targets[0].id_type="SCENE"
+            variable.targets[0].id=scene
+            variable.targets[0].data_path='["Trim Mark"]'
+            curve.driver.expression="active_mark"
+            check=nodes.new("ShaderNodeMath")
+            check.operation="COMPARE"
+            check.inputs[1].default_value=float(field["mark"])
+            check.inputs[2].default_value=.25
+            links.new(active.outputs[0],check.inputs[0])
+            visible=nodes.new("ShaderNodeMath")
+            visible.operation="MULTIPLY"
+            links.new(amount,visible.inputs[0])
+            links.new(check.outputs[0],visible.inputs[1])
+            amount=visible.outputs[0]
+        links.new(amount,shade.inputs[0])
+        links.new(shade.outputs["Color"],color)
+    return material
+
+
 def measured_relief(lens, nodes, links, coord):
     """Map the imported rear cut geometry onto the lens in local space.
 
@@ -661,7 +709,11 @@ def create_scene():
             obj.data.materials.clear()
             surface=p["finish"]
             if surface=="Ice" and p["mount"]=="display":surface="Opal"
-            obj.data.materials.append(knit[surface] if cloth and surface in knit else finishes[surface])
+            medium=knit[surface] if cloth and surface in knit else finishes[surface]
+            fields=p.get("trimFields") or ([dict(finish=p["trimFinish"],mark="Common")] if p.get("trimFinish") else ())
+            if fields:
+                medium=trim_paint(medium,fields,finishes)
+            obj.data.materials.append(medium)
         if p["movement"] in ("wing","visor"):
             pivot=controls["wing-"+p["side"] if p["movement"]=="wing" else "visor"]
             obj.parent=pivot
@@ -731,6 +783,7 @@ def create_scene():
     scene.camera=camera
     projections={}
     def choose(mark,view,use_stance=False):
+        scene["Trim Mark"]=float(mark)
         if "Stance" in forms:
             forms["Stance"].hide_render=forms["Stance"].hide_viewport=not use_stance
         forms["Neutral"].hide_render=forms["Neutral"].hide_viewport=use_stance

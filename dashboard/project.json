@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T12:38:45Z",
+  "updated": "2027-01-01T13:03:12Z",
   "next": {
     "title": "Try the visor grip on paper",
     "detail": "Under Display, choose Left visor grip and step from Start to Lift. Repeat with Right visor grip. Practice on a padded form with the display inserts out, then check the paper glove with an adult helper."
@@ -27,6 +27,18 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T13:03:12Z",
+      "name": "Both marks cleared 24 two-part helmet sweeps on each form. A one-piece lift still makes contact."
+    },
+    {
+      "date": "2027-01-01T13:03:12Z",
+      "name": "Both glove poses now connect all ten fabric fingers to the measured-length saddles."
+    },
+    {
+      "date": "2027-01-01T13:03:12Z",
+      "name": "26 revised panels with raised trim sliced without warnings across nine MK3S+ test plates."
+    },
     {
       "date": "2027-01-01T12:38:45Z",
       "name": "The 879-piece review includes 38 Cycles stills. Its 37 motion tests cover 2,421 sampled positions."
@@ -78,18 +90,6 @@
     {
       "date": "2027-01-01T11:45:44Z",
       "name": "Checked 37 motions and 49 rear-door combinations. These tests start with the armor already on."
-    },
-    {
-      "date": "2027-01-01T11:29:48Z",
-      "name": "Found and corrected a catch between the apron and the hip bridge. The tightest sampled clearance over the pull is 2.58 mm."
-    },
-    {
-      "date": "2027-01-01T11:29:48Z",
-      "name": "Added a two-slot ribbon mount to each finger scale and shaped the outer guards around the rear release cords."
-    },
-    {
-      "date": "2027-01-01T11:12:43Z",
-      "name": "Tested nine MK3S+ plate layouts for all 58 glove prints. No slicer warnings in the trial."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Faceplates, lenses and glove ribbons are live. Helmet removal remains on hold. Use the paper trials only.",
+  "news": "The next fit review is testing a removable nape panel, full glove coverage and formed trim. Keep the helmets on a head form and hold the full print.",
   "previewRevision": "atelier-879-r1"
 }

@@ -15,7 +15,7 @@ from check_assembly import overlaps, solid
 from controls import cord_mesh
 from entry import WORN
 from escape import section
-from fitting import OUT, ROOT
+from fitting import OUT, ROOT, SIDES
 from geometry import BOTH, MARKS
 from paper import BOLD, BOOK, COOL, INK, MIST, RULE, SOFT, W, Book
 from plug_lights import chest_links, power_link
@@ -69,8 +69,8 @@ def sweep(movers, stationary, offset, stations):
                 passed=not hits and nearest['gapMm']>0.)
 
 
-def plug_boxes(reg, plug, fingers):
-    placement, _ = support_frames(reg, 0)
+def plug_boxes(reg, plug, fingers, sign=0):
+    placement, _ = support_frames(reg, sign)
     face = BANK_SIZE[1]/2
     height = FLOOR+BANK_SIZE[2]/2+2.
     result = []
@@ -82,6 +82,43 @@ def plug_boxes(reg, plug, fingers):
         mesh.apply_transform(placement)
         result.append(Gauge.from_solid(name,solid(mesh)))
     return result, placement[:3,1]
+
+
+def connector_access(reg, envelopes, *, withdrawal=20, approach=180):
+    """Screen the current printed access for multiple USB and grip envelopes."""
+    torso={"Chest","Entry","Abdomen","Back","Power","Reactor","Helmet"}
+    arms={"Shoulders","Upper arms","Elbows","Forearms","Hands"}
+    printed={p.id:p for p in reg.parts.values() if p.printable and p.region in (torso|arms)}
+    fixed={key:Gauge.from_solid(key,solid(p.mesh)) for key,p in printed.items()}
+    withdraw_stations=tuple(range(withdrawal+1))
+    right_stations=tuple(range(0,approach,2))+(approach,)
+    scenarios=[]
+    for plug,fingers in envelopes:
+        plug,fingers=valid_size(plug),valid_size(fingers)
+        if len(plug)!=3 or len(fingers)!=3:
+            raise ValueError("Each access envelope requires width, thickness and projecting length")
+        marks={}
+        for mark in MARKS:
+            present={key:p for key,p in printed.items() if p.mark in (BOTH,mark)}
+            closed=[fixed[key] for key in present]
+            peeled=[fixed[key] for key,p in present.items() if p.region in torso and section(p)!="chest"]
+            gauges,axis=plug_boxes(reg,plug,fingers)
+            rows=dict(
+                chestFromRight=sweep(gauges[-1:],closed,np.array([-1.,0.,0.]),right_stations),
+                chestClosed=sweep(gauges,closed,axis,withdraw_stations),
+                chestPeeled=sweep(gauges,peeled,axis,withdraw_stations))
+            for sign,side in SIDES.items():
+                sleeve=[fixed[key] for key,p in present.items()
+                        if p.side==side and p.region in ("Forearms","Hands")]
+                gauges,axis=plug_boxes(reg,plug,fingers,sign)
+                rows[side+"Forearm"]=sweep(gauges,sleeve,axis,withdraw_stations)
+            marks[mark]=rows
+        scenarios.append(dict(plugMm=plug,gripMm=fingers,marks=marks))
+    return dict(scenarios=scenarios,withdrawalMm=withdrawal,rightApproachMm=approach,
+                clearanceCapMm=DISTANCE_CAP,physicalAcceptance="pending",
+                limits="Straight provisional or measured envelope trials at neutral. Chest approach is a right-side "
+                       "finger box and forearm trials begin seated at each plug. Whole-hand access, fabrics, "
+                       "wearer motion, button travel and plug retention require a physical check.")
 
 
 def bib_set(reg, cable_diameter):

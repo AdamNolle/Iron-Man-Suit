@@ -1,6 +1,6 @@
 """The visible surface of the two-piece stretch suit, socks and gloves.
 
-The geometry is the unchanged, closed fitting proxy in millimeters. A common
+A separate glove layer completes the fingers over the unchanged fitting proxy. A common
 UV field describes where the continuous cloth shows through flex breaks.
 It is a finish study. It adds no rigid volume and grants no extra clearance.
 """

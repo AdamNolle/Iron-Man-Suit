@@ -148,18 +148,24 @@ def plan_panel(piece, shape, feature):
 
 def constrain(feature, paths):
     items = feature.get("reliefCuts", [])
-    if not items:
+    paint = [_read(q["meshLoops"]) for q in feature.get("paintTrims", ())]
+    if not items and not paint:
         return paths
     rims = [_read(k["rim"]) for k in items]
     if feature["crown"]:
         # Crown guides affect subdivision only. Retain the outer bevel and
         # all interior contours that cannot cross a recessed motif.
-        area = sh.union_all(rims).buffer(.35, quad_segs=2)
+        area = sh.union_all([*rims,*paint]).buffer(.35, quad_segs=2)
         paths = [path for path in paths if path.disjoint(area)]
     for command, rim in zip(items, rims):
         paths.extend(_paths(rim))
         for floor in command["floor"]:
             paths.extend(_paths(_read(floor)))
+    for region in paint:
+        paths.extend(_paths(region))
+        for inner in _polygons(region.buffer(-.78,quad_segs=3)):
+            if (smooth:=_clean(inner)) is not None:
+                paths.extend(_paths(smooth))
     return paths
 
 

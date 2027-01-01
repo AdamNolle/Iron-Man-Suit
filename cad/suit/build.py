@@ -184,6 +184,8 @@ def open_cords(reg,out):
 def garment_variants(scene,reg,rig,neutral):
     """Export two stills of the garment. Only flexible sectors change shape."""
     from garment import dressed
+    from glove_layer import complete_gloves
+    neutral=trimesh.util.concatenate([neutral,*complete_gloves(reg)])
     add=scene.add_geometry
     mesh=rig.model(neutral)
     add(dressed(mesh,reg.fit,VIEW,neutral),node_name="Stance",geom_name="Stance")
@@ -212,6 +214,10 @@ def export(reg,out=OUT,*,prints=True,models=True):
                  volume=round(float(p.mesh.volume),2) if p.printable else None)
         if group := p.mesh.metadata.get("stockGroup"):
             row["stockGroup"]=group
+        if tint := p.mesh.metadata.get("integratedTrimFinish"):
+            row["trimFinish"]=tint
+        if fields:=p.mesh.metadata.get("integratedTrimFields"):
+            row["trimFields"]=[dict(finish=tint,mark=mark) for (tint,mark),_ in fields]
         if p.printable:
             row["filament"]=FILAMENT[p.finish]
             if p.id in (reg.details or {}):

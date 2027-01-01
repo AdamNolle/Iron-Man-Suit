@@ -38,9 +38,12 @@ def populate(fit,details=None):
 
 def finish_form(fit):
     from machined import plan
+    from integral_trim import remove_realized
     draft=populate(fit)
     features=plan(draft)
-    return populate(fit,features)
+    detailed=populate(fit,features)
+    remove_realized(detailed)
+    return detailed
 
 
 def assembly(scan=None, measurement=None, *, detailed=True):

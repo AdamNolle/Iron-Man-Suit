@@ -136,7 +136,7 @@ export async function loadScene(host,data,callbacks) {
   function draw(){
     pending=false;
     const half=span/(2*zoom);
-    camera=studio && !focusMode && !isolated && !["scan","entry","belt","grip-left","grip-right"].includes(view)?portrait:flat;
+    camera=studio && !focusMode && !isolated && !["scan","entry","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
     let distance=4;
     if(camera===flat){
       camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
@@ -172,7 +172,7 @@ export async function loadScene(host,data,callbacks) {
       pointer.querySelector("span").textContent=selected;
     }
     host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" &&
-        !["entry","belt","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
+        !["entry","belt","helmet","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
   }
   function reset(){
     const raw=view==="scan";
@@ -183,6 +183,14 @@ export async function loadScene(host,data,callbacks) {
       const close=lastState.step>=4;
       target.set(sign*(close?.055:.12),close?1.61:1.35,close?.186:.095);
       span=close?Math.max(.89,.93/aspect):Math.max(1.49,1.38/aspect);
+      focusMode=false;
+      return;
+    }
+    if(view==="helmet"&&!isolated){
+      const part=pieces.get("C-H03-L");
+      part.geometry.boundingBox.clone().applyMatrix4(part.userData.closed).getCenter(target);
+      target.set(0,target.y-.015,.07);
+      span=Math.max(1.01,1.02/aspect);
       focusMode=false;
       return;
     }
@@ -232,6 +240,10 @@ export async function loadScene(host,data,callbacks) {
     else if(usingStance && transform)obj.matrix.premultiply(transform);
     if(pivot[p.movement] && data.poses[key])obj.matrix.premultiply(new T.Matrix4().set(...data.poses[key].flat()));
     if(p.movement==="cord")obj.geometry=pivot.wing?obj.userData.open:obj.userData.original;
+    if(lastState.helmet && p.region==="Helmet"){
+      const delta=lastState.helmet[data.helmet.rear.includes(p.id)?"nape":"cap"];
+      if(delta)obj.matrix.premultiply(new T.Matrix4().makeTranslation(...delta));
+    }
     const g=lastState.grip;
     const move=g?g.position[g.groups[p.id]]:lastState.belt?.position[p.id];
     if(move)obj.matrix.premultiply(new T.Matrix4().set(...move.flat()));
@@ -253,12 +265,13 @@ export async function loadScene(host,data,callbacks) {
     ({selected,isolated,view,mark,emphasize}=s);
     const entry=view==="entry";
     const phase=entry?data.approach.frames[s.step]:null;
-    pivot=entry?{wing:true}:s.belt||s.grip?{}:s.pose;
+    pivot=entry?{wing:true}:s.belt||s.grip||s.helmet?{}:s.pose;
     if(!isolated && (one || previous!==view)){
       if(entry){lens=null;heading=2.38;pitch=.135;callbacks.camera(null);}
       else if(s.grip){lens=null;heading=view==="grip-left"?.47:-.47;pitch=.11;callbacks.camera(null);}
+      else if(s.helmet){lens=null;heading=1.41;pitch=.07;callbacks.camera(null);}
       else if(s.belt){lens=null;heading=.84;pitch=.48;callbacks.camera(null);}
-      else if(one || ["entry","scan","belt","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
+      else if(one || ["entry","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
     }
     usingStance=!!lens?.stance && stance.size>0 && bodies.has("Stance") &&
       view==="show" && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
@@ -267,6 +280,7 @@ export async function loadScene(host,data,callbacks) {
       const p=obj.userData.part,chosen=p.id===selected;
       obj.visible=(p.mark==="Common"||p.mark===mark) && view!=="scan" &&
         (p.mount!=="display" || view==="show") &&
+        (!s.helmet || s.helmet.nape || !data.helmet.rear.includes(p.id)) &&
         (!s.grip || p.printable) &&
         (!s.belt || (s.belt.regions.includes(p.region)&&!s.belt.hidden.includes(p.id))) &&
         (!entry || data.approach.regions.includes(p.region)) &&
@@ -277,6 +291,7 @@ export async function loadScene(host,data,callbacks) {
       orientPart(obj,s.step);
       const shaded=view==="show" && !isolated && !s.hidden.size && !pivot.wing && !pivot.access && !pivot.visor && !pivot.off;
       obj.userData.light?.value.set(shaded&&mark==="43"?1:0,shaded&&mark==="46"?1:0);
+      if(obj.userData.trimMark)obj.userData.trimMark.value=Number(mark);
       visible.push(obj);
       const ghost=(view==="ghost" && !chosen && !isolated);
       if(obj.userData.ribbon)obj.userData.ribbon.visible=!ghost&&!isolated;

@@ -39,8 +39,16 @@ def advanced(test):
         ankle=k-dims["shin_length_"+side]
         foot=f.section(max(ankle,115),"leg",sign)
         center=[sign*foot['cx'],foot['cy'],ankle]
-        test.travel(side+" ankle",lambda p:p.side==side and p.region=="Boots",
-                    lambda p,d:pitch(d,center),range(-16,17),mobility=True)
+        from legs import ankle_fold
+        def shoe(p):
+            return p.side==side and p.region=="Boots"
+        def foot_group(p):
+            return p.id if "gaiter" in p.mesh.metadata else "boot"
+        for label,axis,limit in ((" ankle",[1,0,0],16),(" heel roll",[0,1,0],8)):
+            test.travel(side+label,shoe,lambda p,d:turn(d,axis,center),range(-limit,limit+1),
+                        mobility=True,link=foot_group,
+                        deform=lambda p,d:ankle_fold(p.mesh,d,axis[1]==1)
+                        if "gaiter" in p.mesh.metadata else None)
         # Move the cap, lip and both toe corners as one group. The trainer
         # and stretch gusset flex in use. Check that fold on the real shoe.
         toe=[center[0],foot["cy"]+.225*dims["shoe_length_"+side]-dims["bend_set_"+side],16]
