@@ -1,0 +1,253 @@
+"""Recessed service seams and small mechanical details on the upper limb skins."""
+
+
+def shoulder(pen):
+    code = pen.code
+    classic = pen.mark == "43"
+    if code == "S10A1":
+        if classic:
+            pen.line([(-37,-12),(-12,1),(9,5),(31,22),(57,29)], 2.2, .46, "Pauldron leading seam")
+            pen.line([(-10,-14),(11,-10),(29,4),(49,11)], 1.45, .34, "Pauldron return")
+            pen.cell([(26,-30),(40,-25),(61,-30),(65,-39),(56,-43),(36,-36)], .38, "Shoulder inset")
+        else:
+            pen.line([(-37,-8),(-13,1),(4,18),(27,30),(48,26),(61,36)], 2.25, .47, "Pauldron leading seam")
+            pen.line([(0,-14),(19,2),(41,10),(50,8)], 1.5, .37, "Pauldron return")
+            pen.cell([(24,-31),(41,-23),(61,-28),(66,-36),(58,-46),(40,-37)], .39, "Shoulder inset")
+            pen.slots(52,-14,10,2,pitch=4,angle=149,width=1.5)
+    elif code == "S10B1":
+        if classic:
+            pen.line([(88,61),(100,45),(127,39),(148,26),(164,7),(166,-8)], 2.3, .46, "Outer shoulder seam")
+            pen.line([(88,-34),(109,-51),(136,-52),(158,-41),(169,-26)], 1.8, .40, "Lower shoulder return")
+            pen.slots(106,21,15,3,pitch=4.5,angle=147,width=1.65)
+            pen.bolt(137,-20,radius=4.1,angle=30)
+        else:
+            pen.line([(90,61),(109,49),(137,49),(164,35),(178,18),(179,0)], 2.5, .49, "Outer shoulder seam")
+            pen.line([(91,-39),(112,-57),(138,-56),(160,-43),(168,-21),(167,-10)], 2.2, .46, "Lower shoulder return")
+            pen.line([(115,-47),(137,-47),(151,-38)], 1.43, .35, "Lower shoulder inner edge")
+            pen.slots(106,21,15,3,pitch=4.7,angle=141,width=1.7)
+            pen.bolt(141,-19,radius=4.5,angle=15)
+    elif code == "S01":
+        pen.line([(-48,-41),(-26,-47),(-8,-46),(18,-37),(43,-45),(76,-73)],1.65,.38,"Skirt sweep")
+        pen.slots(-7,-38,12,3,pitch=4,angle=157,width=1.65)
+        pen.bolt(-35,-48,3.85,30)
+        pen.line([(27,-77),(57,-92),(94,-96),(142,-97),(194,-100)], 1.75, .38, "Pauldron skirt hem")
+        pen.slots(179,-87,14,2,pitch=4.2,angle=14,width=1.6)
+    elif code == "S02":
+        pen.line([(200,-58),(227,-47),(255,-50),(270,-33),(289,-24),(300,-4),(307,27)], 2.35, .46, "Rear pauldron seam")
+        pen.line([(214,38),(235,46),(248,59),(264,62),(285,50)], 1.55, .37, "Rear cap return")
+        pen.cell([(243,-72),(262,-80),(279,-76),(283,-65),(268,-60),(252,-63)], .36, "Rear cap inset")
+        pen.slots(269,19,25,3,pitch=5,angle=55,width=1.75)
+        pen.bolt(232,-13,radius=4.2,angle=30)
+    elif code == "S03":
+        pen.line([(-34,51),(9,74),(73,88),(137,87),(193,78),(225,76)],1.75,.41,"Cap perimeter")
+        pen.slots(126,79,14,5,pitch=5,angle=89,width=1.8)
+    elif code == "S04":
+        pen.line([(-25,-66),(3,-69),(30,-79)],1.3,.31,"Lower lip")
+    elif code == "S05":
+        pen.slots(254,-69,14,4,pitch=4,angle=151,width=1.46)
+    elif code == "S40":
+        pen.line([(136,99),(170,104),(188,73),(191,44),(186,16)],1.81,.4,"Shoulder return seam")
+        pen.line([(136,68),(158,52),(181,12)],1.59,.36)
+        pen.bolt(138,98,4.1,30)
+        pen.bolt(187,12,4.1,30)
+    elif code == "S41":
+        pen.line([(145,84),(171,73),(185,32)],1.45,.35)
+        pen.slots(165,81,8,4,pitch=3.6,angle=66,width=1.5)
+    elif code == "S42":
+        pen.line([(217,326),(222,308),(236,283),(240,289),(241,329)],1.75,.34,"Deltoid groove")
+        pen.line([(215,390),(221,416),(234,397),(237,359)],1.47,.34)
+        pen.bolt(225,422,3.8,30)
+    elif code == "S43":
+        pen.line([(220,340),(228,325),(237,305)],1.48,.34)
+        pen.slots(224,356,10,4,pitch=4.4,angle=-18,width=1.66)
+    elif code == "S44":
+        pen.line([(202,358),(211,316),(230,282),(241,301),(249,356)],1.73,.42,"Rear socket parting")
+        pen.bolt(244,367,4.5,30)
+        pen.slots(231,398,17,5,pitch=5.0,angle=8,width=1.83)
+        pen.line([(225,421),(234,428),(249,385)],1.45,.38)
+    elif code == "S45":
+        pen.line([(216,338),(208,371),(214,395)],1.43,.34)
+    elif code == "S11" and classic:
+        pen.line([(-34,26),(-13,47),(15,60),(38,64)], 1.5, .36, "Crown key seam")
+
+
+def biceps(pen):
+    code = pen.code
+    classic = pen.mark == "43"
+    _, low, _, high = pen.shape.bounds
+    if code == "U10A2":
+        if classic:
+            pen.line([(-59,-105),(-47,-114),(-39,-134),(-40,-151),(-32,-179),
+                      (-16,-199),(6,-208)],2.1,.46,"Gold biceps outer return")
+            pen.line([(-47,-176),(-42,-191),(-20,-211)],1.42,.33,"Gold biceps shoulder of fold")
+            pen.line([(55,-107),(70,-122),(75,-150),(82,-167),(93,-175)],1.55,.37,"Gold biceps tendon seam")
+            pen.cell([(-26,-103),(-13,-96),(13,-98),(26,-107),(14,-115),(-8,-119)],.36,"Gold biceps proximal inset")
+            pen.slots(40,-184,15,3,pitch=5.0,angle=69,width=1.65)
+        else:
+            pen.line([(-59,-108),(-48,-121),(-43,-146),(-35,-169),
+                      (-18,-190),(3,-201),(28,-203)],2.2,.47,"Biceps lower rake")
+            pen.line([(-47,-162),(-38,-185),(-14,-202),(8,-212)],1.53,.35,"Biceps outer fold")
+            pen.line([(46,-99),(57,-118),(54,-148),(62,-166),(76,-177)],1.64,.38,"Biceps tendon line")
+            pen.cell([(-30,-103),(-11,-95),(7,-98),(18,-108),(13,-119),(-12,-125),(-27,-118)],.37,"Biceps proximal inset")
+            pen.slots(30,-174,16,3,pitch=4.7,angle=62,width=1.66)
+        pen.bolt(43,-127,radius=4.25,angle=30)
+    elif code == "U10A1":
+        span = high - low
+        highland, mid = high-.16*span, high-.46*span
+        if classic:
+            pen.line([(-34,highland),(-29,mid+4),(-42,mid-13),(-51,low+38)],1.85,.40,"Biceps lower cheek")
+            pen.line([(25,highland-3),(41,mid+9),(61,mid-4),(93,low+29)],1.58,.36,"Gold cuff bevel")
+            pen.slots(-15,mid+4,14,3,pitch=4.3,angle=75,width=1.62)
+        else:
+            pen.line([(-41,highland),(-26,highland-11),(2,mid+7),(32,mid+11),
+                      (54,highland-15)],1.85,.41,"Biceps gold collar saddle")
+            pen.line([(96,mid+2),(103,mid-16),(114,low+20)],1.52,.36,"Biceps outboard return")
+            pen.slots(-54,mid-5,12,2,pitch=4.3,angle=65,width=1.64)
+    elif code == "U01A2":
+        pen.line([(139,-101),(152,-120),(161,-142),(159,-164),(169,-187),
+                  (193,-214),(211,-227)],2.2,.46,"Triceps long head bevel")
+        pen.line([(203,-101),(219,-117),(220,-135),(211,-161),
+                  (212,-180),(228,-204)],1.74,.40,"Triceps lateral head seam")
+        pen.line([(146,-167),(149,-186),(167,-215),(180,-226)],1.54,.35,"Triceps lower return")
+        pen.cell([(194,-103),(209,-95),(226,-99),(234,-108),(229,-119),
+                  (213,-122),(201,-116)],.36,"Triceps shoulder of cover")
+        pen.slots(221,-155,20,3,pitch=5.,angle=66,width=1.7)
+        pen.bolt(203,-183,radius=4.1,angle=30)
+    elif code == "U01A1":
+        span = high - low
+        top,mid=high-.14*span,high-.49*span
+        pen.line([(148,top),(156,mid),(174,mid-18),(201,low+15)],2.0,.40,"Triceps long-head return")
+        pen.line([(212,top-5),(219,mid+4),(207,mid-12)],1.54,.36,"Triceps distal edge")
+        pen.slots(176,top-12,15,3,pitch=4.3,angle=73,width=1.62)
+    elif code == "U11":
+        if classic:
+            pen.line([(90,-104),(95,-128),(94,-145),(101,-171),(100,-188)],1.46,.35,"Biceps keel ridge")
+        else:
+            pen.line([(-42,low+9),(-20,low+33),(13,high-11),
+                      (40,high-17),(82,low+13)],1.45,.34,"Lower biceps collar break")
+
+def elbow(pen):
+    if pen.code == "E01":
+        pen.line([(-14,26),(0,31),(24,30),(42,21),(48,6)], 1.9, .40, "Elbow cup rim")
+        pen.line([(25,-29),(40,-20),(46,-12)], 1.5, .34, "Elbow cup return")
+        pen.slots(39,-6,11,2,pitch=4,angle=118,width=1.5)
+    elif pen.code == "E03":
+        pen.cell([(-5,-2),(-2,5),(5,8),(12,5),(13,-2),(8,-7),(0,-7)], .32, "Elbow cap inset")
+    elif pen.code in {"E04", "E05", "E06", "E07"}:
+        _, low, _, high = pen.shape.bounds
+        center = (low + high) * .5
+        pen.line([(-122,center),(-109,center+1.2),(-91,center+1.2),(-77,center)], 1.45, .31, "Elbow scale break")
+
+
+def forearm(pen):
+    code = pen.code
+    classic = pen.mark == "43"
+    _, low, _, high = pen.shape.bounds
+    if code == "F10A2":
+        if classic:
+            pen.line([(-65,-77),(-54,-85),(-49,-96)], 2.2, .46, "Gauntlet leading edge")
+            pen.line([(-40,-120),(-41,-142),(-23,-169),(-19,-180)], 2.2, .48, "Gauntlet leading seam")
+            pen.line([(-53,-123),(-53,-150),(-43,-174)], 1.55, .35, "Gauntlet leading return")
+            pen.line([(58,-159),(55,-179)], 1.7, .37, "Gauntlet side seam")
+            pen.slots(29,-177,16,3,pitch=4.5,angle=112,width=1.6)
+        else:
+            pen.line([(-65,-79),(-53,-83),(-40,-86),(-25,-85),(-9,-90)], 1.65, .42, "Vent header seam")
+            pen.line([(-62,-106),(-61,-129)], 2.0, .42, "Gauntlet leading edge")
+            pen.line([(-46,-150),(-40,-163),(-44,-180)], 2.15, .47, "Gauntlet leading seam")
+            pen.line([(-56,-146),(-53,-161),(-58,-176)], 1.45, .35, "Gauntlet leading return")
+            pen.line([(4,-100),(15,-113),(35,-120),(56,-121)], 1.7, .38, "Gauntlet service cover edge")
+            pen.bolt(18,-120,radius=3.9,angle=30)
+    elif code == "F10A1":
+        span = high - low
+        top, mid = high - .13 * span, high - .53 * span
+        if classic:
+            pen.line([(-35,top),(-22,top-20),(-17,mid),(-25,low+27)], 2.15, .45, "Wrist panel seam")
+            pen.line([(39,top-4),(44,mid),(53,low+22)], 1.6, .36, "Wrist outer return")
+            pen.slots(19,mid-6,14,3,pitch=4.25,angle=72,width=1.55)
+        else:
+            pen.line([(-48,top),(-42,top-23),(-49,mid-15),(-48,low+26)], 2.1, .43, "Wrist panel seam")
+            pen.line([(43,top),(51,mid),(62,mid-14),(62,low+22)], 1.65, .36, "Wrist outer return")
+            pen.slots(17,mid+15,14,3,pitch=4.5,angle=76,width=1.6)
+    elif code == "F01A2":
+        pen.line([(151,-60),(159,-78),(168,-113),(164,-138),(180,-168),(203,-177)], 2.25, .46, "Forearm inner service seam")
+        pen.line([(178,-82),(199,-72),(223,-75),(241,-93),(243,-128),(232,-151),(218,-162)], 1.85, .41, "Forearm service cover return")
+        pen.slots(205,-111,28,4,pitch=5.2,angle=77,width=1.8)
+        pen.bolt(204,-147,radius=4.35,angle=0)
+    elif code == "F01A1":
+        span = high - low
+        top, mid = high - .15 * span, high - .43 * span
+        pen.line([(154,top),(172,mid),(201,mid-8),(222,low+17)], 2.2, .42, "Forearm inner wrist seam")
+        pen.line([(219,top-3),(240,mid),(246,low+23)], 1.65, .36, "Forearm wrist return")
+        pen.slots(186,low+28,18,3,pitch=4.6,angle=75,width=1.65)
+    elif code in {"F02A1", "F02A2"}:
+        span = high - low
+        top, mid, end = (high - f * span for f in (.14, .49, .80))
+        pen.line([(94,top),(101,mid),(96,end)], 1.6, .35, "Gauntlet edge rail seam")
+    elif code == "F05":
+        pen.line([(-13,29),(-11,37),(-6,42),(6,42),(12,35)], 1.65, .41, "Bank hood upper bevel")
+        pen.line([(-10,-25),(-7,-30),(6,-30),(11,-26)], 1.5, .36, "Recessed socket rim")
+        pen.line([(-12,-18),(-10,-8),(-10,14),(-12,23)], 1.53, .38, "Left rail reveal")
+        pen.line([(12,-19),(10,-8),(10,14),(12,23)], 1.53, .38, "Right rail reveal")
+        pen.cell([(-5,-20),(5,-20),(7,-15),(6,-8),(-6,-8),(-7,-15)], .32, "Bank hood inset")
+        pen.slots(0,13,11.5,4,pitch=4.4,angle=0,width=1.7)
+        pen.bolt(0,33,radius=3.75,angle=30)
+    elif code == "F06":
+        pen.line([(-17,8),(-12,6),(-7,10),(-3,15),(3,16),(8,10),(14,7),(18,8)],
+                 1.45, .32, "Dock grip rim")
+        pen.cell([(-3,4),(3,4),(6,9),(3,13),(-3,13),(-6,9)], .32, "Dock keel inset")
+        pen.line([(-5,18),(-2,22),(2,22),(5,18)], 1.38, .29, "Dock upper return")
+    elif code == "F11":
+        if classic:
+            pen.line([(-55,-107),(-40,-103),(-26,-117),(-16,-135),(7,-150),(35,-150),(50,-142)], 1.75, .39, "Gold gauntlet seam")
+        else:
+            pen.line([(-49,-146),(-41,-141),(-28,-150),(-9,-170),(14,-179),(37,-184),(51,-182)], 1.75, .39, "Gold gauntlet seam")
+            pen.line([(10,-194),(31,-188),(49,-189)], 1.45, .32, "Gold gauntlet return")
+    elif code == "F12" and classic:
+        pen.bolt(55,-115,radius=3.8,angle=30)
+        pen.line([(35,-124),(50,-133),(61,-125)],1.45,.35,"Service plate return")
+        pen.slots(46,-119,9,2,pitch=4.1,angle=31,width=1.61)
+    elif code == "F14" and not classic:
+        pen.line([(-23,low+17),(-13,high-11),(4,high-9),(27,low+14)], 1.45, .35, "Wrist key seam")
+
+
+def hand(pen):
+    code = pen.code
+    lo_x, low, hi_x, high = pen.shape.bounds
+    if code == "D01":
+        pen.line([(-34,-34),(-29,-26),(-19,-19),(-9,-17)], 1.6, .36, "Glove wrist facet")
+        pen.line([(-33,-42),(-30,-57),(-24,low+20),(-19,low+16)], 1.65, .36, "Glove metacarpal side seam")
+        pen.slots(-25,-51,8,2,pitch=3.9,angle=75,width=1.45)
+        pen.line([(3,low+13),(11,low+12),(18,low+15),(24,low+19)], 1.45, .33, "Knuckle seat seam")
+    elif code == "D02":
+        pen.line([(-11,-29),(-9,-42),(-1,-54),(10,-65),(17,low+9)], 1.9, .42, "Glove gearbox seam")
+        pen.cell([(1,-29),(10,-29),(22,-40),(23,-47),(17,-50),(12,-44),(5,-40)], .35, "Glove service inset")
+        pen.slots(22,-61,11,3,pitch=4.1,angle=126,width=1.6)
+        pen.line([(28,-45),(33,-53),(34,-66),(29,low+8)], 1.4, .35, "Glove keel return")
+        pen.line([(4,-58),(13,-68),(20,-71)], 1.45, .34, "Glove bevel return")
+    elif code in {"D31", "D32", "D33", "D34"}:
+        x = (lo_x + hi_x) * .5
+        y = (low + high) * .5
+        pen.line([(x-3,y+1),(x-1,y-1),(x+2,y-1),(x+3,y)], 1.4,.30,"Knuckle cap facet")
+    elif code in {"D21", "D23"}:
+        pen.line([(26,high-10),(33,high-12),(38,high-21),(42,high-24)], 1.38, .33, "Palm wing edge")
+    elif code in {"D41", "D51", "D61", "D71", "D81"}:
+        height = high - low
+        y = high - height * .37
+        pen.line([(-4,y),(-2,y-3),(2,y-3),(4,y)], 1.4, .30, "Finger hinge cap seam")
+    elif code in {"D42", "D53", "D63", "D73", "D83"}:
+        y = high - (high-low) * .66
+        pen.line([(-3,y+1),(-1.4,y-1.3),(1.4,y-1.3),(3,y+1)], 1.4,.31,"Dorsal tip facet")
+
+
+def layout(piece, pen):
+    """Apply only to the visible plate charts, away from strap and lamp hardware."""
+    if piece.region == "Shoulders":
+        shoulder(pen)
+    elif piece.region == "Upper arms":
+        biceps(pen)
+    elif piece.region == "Elbows":
+        elbow(pen)
+    elif piece.region == "Forearms":
+        forearm(pen)
+    elif piece.region == "Hands":
+        hand(pen)

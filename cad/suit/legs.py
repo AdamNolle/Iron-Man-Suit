@@ -3,8 +3,31 @@ import math
 
 import numpy as np
 
-from fitting import SIDES, transform_matrix
+from fitting import SIDES, smoothstep, transform_matrix
 from geometry import MARKS, Sweep, circle
+from thigh import Thigh, hip_fraction
+
+
+def emboss_outer(mesh, stations):
+    """Raise an existing panel's outside while keeping the fit face fixed.
+
+    Stations are (surface-height, centerline, half-width, relief-mm).
+    """
+    count = int(mesh.metadata["inner_count"])
+    uv = np.asarray(mesh.metadata["uv"], dtype=float)
+    z, center, half_width, peak = np.asarray(sorted(stations), dtype=float).T
+    c = np.interp(uv[:, 1], z, center)
+    w = np.maximum(np.interp(uv[:, 1], z, half_width), 1.)
+    h = np.interp(uv[:, 1], z, peak)
+    q = np.clip(1. - np.abs(uv[:, 0] - c) / w, 0., 1.)
+    q = np.minimum(q / .22, 1.)
+    direction = mesh.vertices[count:2*count] - mesh.vertices[:count]
+    direction /= np.maximum(np.linalg.norm(direction, axis=1, keepdims=True), 1e-8)
+    vertices = mesh.vertices.copy()
+    vertices[count:2*count] += direction * (h*q)[:, None]
+    mesh.vertices = vertices
+    mesh.fix_normals()
+    return mesh
 
 
 def build_legs(reg):
@@ -18,32 +41,24 @@ def build_legs(reg):
         ankle = knee - measure("shin_length")
         gap = fit.a["limb_gap"] + fit.a["limb_growth"]
         center = transform_matrix((0,0,knee),side=sign)
-        # The photographed shorts and stance dominate some scan sections.
-        # The shells leave a medial opening instead of forcibly enclosing that region.
         def row(z, minimum, extra=0):
             s = fit.section(knee+z,"leg",sign)
             rw = max(s["width"]/2, minimum) + gap + extra
             rd = max(s["depth"]/2, minimum) + gap + extra
             return (z,rw,rd,s["cx"],s["cy"])
 
-        lower = measure("lower_thigh")/(2*math.pi)
-        upper = max(measure("thigh_loop"), measure("seated_thigh"))/(2*math.pi)
         knee_r = max(measure("knee_width")/2,measure("knee_bent")/(2*math.pi))
         thigh_end = thigh - 69
-        rows = [row(z,np.interp(z,[62,thigh*.62],[lower,upper]))
-                for z in np.linspace(38,thigh_end,12)]
-        # Blend sharp changes in the shorts scan into one taper. The support line
-        # never shrinks the local maximum below the sampled limb section.
-        def blend(i):
-            z, rw, rd, x, y = rows[i]
-            low, high = rows[0][0], rows[-1][0]
-            w = np.clip((z-low)/(high-low),0,1)
-            center = rows[0][3]*(1-w)+rows[-1][3]*w
-            wide = max(rw+abs(center-x)*.6, min(1.16*w,1)*(max(r[1] for r in rows)-rows[0][1])+rows[0][1])
-            dee = max(rd,min(1.04*w,1)*(rows[-1][2]-rows[0][2])+rows[0][2])
-            return z,wide,dee,center,y
-        quad = Sweep([blend(i) for i in range(len(rows))],102)
-        joint = Sweep([row(z,knee_r,6) for z in [-81,-40,0,40,82]],85)
+        form = Sweep(Thigh(fit,sign).rows(38,thigh_end),102)
+        crown_lift=28.-6.*hip_fraction(fit)
+        def quad(u,v,t):
+            x,y,z=form(u,v,t).T
+            # Lift the quadriceps crown through its midline and let its
+            # upper edge pass outside the rolling belt scale.
+            mid=smoothstep((u+76)/68)*smoothstep((113-u)/69)
+            lift=crown_lift*mid*smoothstep((v-thigh+248)/119)
+            return np.column_stack((x,y-lift,z))
+        joint = Sweep([row(z,knee_r,6+5*smoothstep((z+6)/48)) for z in [-81,-40,0,40,82]],85)
         reg.group("Thighs",sign=sign,matrix=center,mount="thigh")
         reg.split("T01","Hamstring shield","Garnet",quad,
                   [(204,93),(233,120),(290,142),(333,142),(386,117),(382,227),(334,272),
@@ -57,18 +72,19 @@ def build_legs(reg):
         reg.trim("T09","Hamstring blade","Pewter",quad,
                  [(220,112),(250,142),(301,157),(344,153),(361,141),
                   (329,149),(293,150),(245,132)],offset=6.3,area=13)
-        reg.panel("T03","Adductor return","Steel",quad,
-                  [(-150,76),(-111,70),(-94,98),(-96,150),(-114,152),(-136,119)])
+        reg.panel("T03","Adductor return","Garnet",quad,
+                  [(-153,88),(-128,74),(-108,78),(-93,107),(-88,162),
+                   (-86,193),(-101,219),(-125,179),(-151,129)],area=17)
         reg.trim("T04","Upper track","Pewter",quad,
                  [(160,225),(184,211),(192,261),(209,307),(176,thigh_end-36),(161,310)],offset=2.9,area=20)
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Thighs",mark,sign,matrix=center,mount="thigh")
             outer = ([(-90,99),(-56,58),(12,41),(95,56),(119,83),(118,282),
-                      (139,thigh_end-12),(89,thigh_end-23),(22,thigh_end-74),
-                      (-47,thigh_end-106),(-79,218)] if classic else
+                      (139,thigh_end-12),(93,thigh_end-33),(46,thigh_end-60),(13,thigh_end-58),
+                      (-17,thigh_end-78),(-50,thigh_end-102),(-79,218)] if classic else
                      [(-90,99),(-44,63),(9,50),(78,60),(119,79),(114,282),
-                      (139,thigh_end-8),(97,thigh_end-18),(38,thigh_end-47),
+                      (139,thigh_end-8),(96,thigh_end-31),(51,thigh_end-54),(10,thigh_end-58),
                       (-44,thigh_end-87),(-78,202)])
             reg.split("T10","Quadriceps shield","Gold" if classic else "Crimson",quad,
                       outer,vertical=[33],horizontal=[205],area=20)
@@ -84,10 +100,10 @@ def build_legs(reg):
                           (14,72),(-53,79)])
             else:
                 reg.split("T11","Thigh channel","Gold",quad,
-                         [(23,173),(53,277),(98,thigh_end-29),(112,thigh_end-22),
-                          (108,232),(78,183),(71,138),(37,94),(11,108)],horizontal=[225],mount="overlay",offset=2.9,wall=1.6,area=18)
+                         [(15,165),(45,238),(75,thigh_end-48),(92,thigh_end-37),
+                          (92,247),(70,195),(58,143),(36,101),(15,113)],horizontal=[218],mount="overlay",offset=2.9,wall=1.6,area=18)
                 reg.trim("T12","Channel rib","Pewter",quad,
-                         [(51,190),(65,273),(89,309),(91,258),(75,232),(60,169)],offset=5.2,area=18)
+                         [(-17,190),(-2,273),(20,309),(31,258),(16,232),(-5,169)],offset=5.2,area=18)
                 reg.trim("T13","Knee return","Scarlet",quad,
                          [(-74,118),(-30,94),(5,91),(25,71),(-28,68),(-84,103)])
             reg.trim("T14","Inner sweep","Champagne" if classic else "Garnet",quad,
@@ -99,25 +115,55 @@ def build_legs(reg):
         reg.panel("K01","Floating knee cup","Crimson",joint,
                   [(-83,22),(-45,59),(0,66),(49,59),(89,26),(92,-11),
                    (52,-57),(28,-76),(-23,-76),(-75,-41)],radius=4)
-        reg.panel("K04","Knee outrigger","Steel",joint,[(83,27),(124,21),(133,-21),(88,-27),(66,-38)],offset=-3)
+        reg.panel("K04","Knee hinge bridge","Steel",joint,
+                  [(96,39),(116,42),(126,20),(146,6),(153,-28),(142,-51),
+                   (115,-65),(96,-48),(102,-20),(102,20)],offset=-3,area=18)
         reg.panel("K02","Outer knee disc","Steel",joint,circle(123,0,27),radius=0)
         reg.trim("K03","Knee disc plug","Gold",joint,circle(123,0,19),radius=0)
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Knees",mark,sign,matrix=center,mount="float")
-            reg.trim("K10","Knee chamfer","Pewter" if classic else "Garnet",joint,
-                     [(-74,15),(-43,48),(2,57),(46,48),(78,19),(58,-5),
-                      (35,11),(-32,11),(-57,-6)])
-            reg.trim("K11","Knee crown","Steel" if classic else "Crimson",joint,
-                     [(-45,18),(-30,34),(25,34),(49,19),(32,-37),(17,-59),
-                      (-15,-59),(-37,-32)],offset=4.55)
+            # Low, broad socket bezel follows the common floating cup.
+            # The smaller crown exposes a variant-colored shoulder instead
+            # of one large flat block across the front of the knee.
+            bezel = [(-72,16),(-56,39),(-31,52),(0,58),(31,52),(56,39),
+                     (73,16),(65,-5),(49,-34),(24,-53),(-3,-58),
+                     (-31,-47),(-55,-27),(-68,-5)]
+            bezel_opening = [(-65,14),(-51,33),(-28,45),(0,51),(28,45),(51,33),
+                             (66,14),(58,-4),(43,-29),(21,-47),(-3,-52),
+                             (-28,-42),(-50,-24),(-62,-5)]
+            reg.trim("K10", "Knee socket bezel", "Gold" if classic else "Pewter",
+                     joint, bezel, offset=2.6, holes=[bezel_opening], radius=2.0, area=18)
             if classic:
-                for i in range(3):
-                    v = 6 - i*14
-                    reg.trim("K2"+str(i+1),"Knee louver","Pewter",joint,
-                             [(-28+i*3,v),(-27+i*3,v-5),(26-i*3,v-5),(28-i*3,v)],offset=6.65)
+                crown = [(-37,12),(-28,25),(-14,31),(1,33),(18,30),(31,22),
+                         (38,9),(32,-4),(23,-19),(11,-27),(-5,-29),
+                         (-20,-24),(-31,-14),(-36,-3)]
+                vents = [[(-12,13),(12,13),(12,10),(-12,10)],
+                         [(-10,2),(10,2),(10,-1),(-10,-1)],
+                         [(-8,-9),(8,-9),(8,-12),(-8,-12)]]
+                blades = ((18, 23), (20, 6), (16, -22))
             else:
-                reg.trim("K12","Knee reflector","Ice",joint,circle(121,0,7),offset=4.6,radius=0)
+                crown = [(-32,23),(-22,37),(0,43),(22,37),(34,22),
+                         (32,-5),(24,-27),(9,-41),(-9,-41),(-25,-27),(-33,-6)]
+                vents = [[(-17,16),(17,16),(17,12),(-17,12)],
+                         [(-15,3),(15,3),(15,-1),(-15,-1)],
+                         [(-12,-10),(12,-10),(12,-14),(-12,-14)]]
+                blades = ((20, 31), (21, -5), (18, -28))
+            reg.trim("K11", "Inset patella shield", "Steel" if classic else "Garnet",
+                     joint, crown, offset=4.55, holes=vents, radius=2.0, area=12)
+
+            # Three short blades sit inside the recessed scoring.
+            for i, (width, v) in enumerate(blades, 1):
+                half = width / 2
+                reg.trim("K2" + str(i), "Knee vent blade",
+                         "Gold" if classic else "Steel", joint,
+                         [(-half + 2, v + 1.5), (half - 2, v + 1.5),
+                          (half, v), (half - 2, v - 1.5),
+                          (-half + 2, v - 1.5), (-half, v)],
+                         offset=6.65, radius=0.55, area=5)
+            if not classic:
+                reg.trim("K12", "Knee reflector", "Ice", joint,
+                         circle(121,0,7), offset=4.6, radius=0)
 
         calf = measure("calf_loop")/(2*math.pi)
         ank = max(measure("ankle_loop")/(2*math.pi),measure("heel_width")*.44)
@@ -162,22 +208,77 @@ def build_legs(reg):
                      [(-90,-89),(-60,-53),(-26,-73),(24,-79),(64,-45),(93,-44),
                       (81,-183),(66,bottom+24),(38,bottom),(-17,bottom+9),(-74,bottom+4),(-76,-217)])
             reg.split("L10","Shin guard","Crimson",shin,front,horizontal=[-196])
-            reg.trim("L11","Tibial ridge","Scarlet",shin,
-                     [(-39,-99),(-5,-95),(35,-88),(36,-158),(13,-249),(-7,-241),(-28,-190)])
+            crest = reg.trim("L11","Tibial ridge","Scarlet",shin,
+                             [(-39,-99),(-5,-95),(35,-88),(36,-158),(13,-249),(-7,-241),(-28,-190)])
+            emboss_outer(crest,[(-249,2,15,2),(-170,0,20,5),(-88,-2,15,2)])
             if classic:
-                reg.trim("L12","Boot pinstripe","Gold",shin,
-                         [(48,-74),(78,-61),(74,-174),(50,-220),(40,-167)])
-                reg.trim("L13","Ankle return","Pewter",shin,
-                         [(-61,bottom+18),(-47,bottom+32),(2,bottom+22),(30,bottom+34),
-                          (52,bottom+55),(40,bottom+14),(2,bottom+16)])
+                blade=reg.panel("L12","Outer greave blade","Gold",shin,
+                                [(43,-77),(62,-58),(89,-75),(83,-151),(75,-209),
+                                 (57,-239),(42,-218),(50,-153)],
+                                offset=3.4,wall=2.4,area=18,mount="overlay")
+                emboss_outer(blade,[(-241,60,18,2),(-157,65,22,5),(-58,65,18,2)])
+                reg.trim("L13","Ankle hinge return","Pewter",shin,
+                         [(-38,bottom+10),(-27,bottom+20),(0,bottom+22),
+                          (27,bottom+20),(38,bottom+10),(28,bottom+15),
+                          (0,bottom+17),(-28,bottom+15)],offset=6.0)
             else:
-                reg.trim("L12","Boot pinstripe","Pewter",shin,
-                         [(47,-80),(79,-64),(73,-173),(52,-244),(36,-224)])
-                reg.trim("L13","Ankle return","Gold",shin,
-                         [(21,-233),(33,-272),(46,bottom+19),(63,bottom+36),(61,-236),
-                          (42,-199)],offset=4.7)
+                blade=reg.panel("L12","Outer greave blade","Pewter",shin,
+                                [(43,-82),(64,-59),(91,-78),(86,-156),(77,-220),
+                                 (58,-246),(42,-223),(50,-159)],
+                                offset=3.4,wall=2.4,area=18,mount="overlay")
+                emboss_outer(blade,[(-248,61,18,2),(-162,66,22,5),(-62,66,18,2)])
+                reg.trim("L13","Ankle hinge return","Garnet",shin,
+                         [(-38,bottom+11),(-27,bottom+21),(0,bottom+23),
+                          (27,bottom+21),(38,bottom+11),(28,bottom+16),
+                          (0,bottom+18),(-28,bottom+16)],offset=6.0)
                 reg.trim("L14","Shin reflector","Ice",shin,circle(115,-142,8),radius=0,offset=2.5)
         build_boot(reg, sign, measure, fit.section(max(ankle,115),"leg",sign))
+        build_ankle_flex(reg,sign,measure,fit,knee,center,bottom)
+
+
+def build_ankle_flex(reg, sign, measure, fit, knee, center, shin_bottom):
+    """Display a front textile bridge between the boot spat and shin cuff.
+
+    It is a soft, non-printable reference patch.  Its measured inner face is
+    kept clear of the ankle; the sewn/elastic construction remains to be fitted.
+    """
+    collar = measure("collar_height") - fit.a["sole_rise"]
+    lower = collar + 30.0
+    upper = min(149.0, knee + shin_bottom - 31.0)
+    if upper - lower < 15:
+        return
+    ankle_radius = measure("ankle_loop") / (2*math.pi)
+    rows = []
+    for world_z in np.linspace(lower,upper,4):
+        section = fit.section(world_z,"leg",sign)
+        clearance = fit.a["limb_gap"] + 2.0
+        rw = max(section["width"]/2,ankle_radius) + clearance
+        rd = max(section["depth"]/2,ankle_radius) + clearance
+        rows.append((world_z-knee,rw,rd,section["cx"],section["cy"]))
+    gaiter = Sweep(rows,48)
+    z0,z1=lower-knee,upper-knee
+    # The split zig-zag edges read as a stitched flex gusset.  It stays on the
+    # forward ankle quadrant and leaves the O12 side/back foam spat unobstructed.
+    outline=[(-26,z0),(-32,z0+4),(-29,z0+8),(-33,z1-6),(-29,z1),
+             (29,z1),(33,z1-6),(29,z0+8),(32,z0+4),(26,z0)]
+    reg.group("Boots",sign=sign,matrix=center,mount="textile")
+    flex=reg.panel("O15","Soft front ankle flex bridge","Matte",gaiter,outline,
+                   offset=5.0,wall=1.2,area=10,printable=False)
+    emboss_outer(flex,[(z0,0,23,0),(z0+5,0,26,.65),(z0+10,0,26,0),
+                       (z0+15,0,26,.65),(z1,0,23,0)])
+
+    # Rear Achilles bridge stays inside the side seams of the existing O12
+    # spat, clear of the forefoot's lace shield. This is a flexible reference
+    # patch, not a rigid cuff or a printed part.
+    rear_lower = collar + 22.0
+    rear_upper = min(172.0, knee + shin_bottom - 31.0)
+    rear_z0, rear_z1 = rear_lower-knee, rear_upper-knee
+    if rear_z1-rear_z0 >= 15:
+        rear=[(-42,rear_z0),(-45,rear_z0+6),(-42,rear_z0+12),
+              (-45,rear_z1-8),(-40,rear_z1),(40,rear_z1),
+              (45,rear_z1-8),(42,rear_z0+12),(45,rear_z0+6),(42,rear_z0)]
+        reg.panel("O16","Soft rear ankle flex bridge","Matte",gaiter,rear,
+                  offset=2.0,wall=1.2,area=12,printable=False)
 
 
 def build_boot(reg, sign, measure, sec):
@@ -207,30 +308,37 @@ def build_boot(reg, sign, measure, sec):
         return np.column_stack((x,-v,z))
     reg.group("Boots",sign=sign,matrix=center,mount="lace")
     reg.panel("O01","Toe cap","Crimson",shoe,
-              [(-88,flex+13),(-53,flex+7),(53,flex+7),(88,flex+13),
-               (88,length-14),(61,length+5),(-61,length+5),(-88,length-14)],area=16,wall=2.45)
+              [(-86,flex+37),(-65,flex+29),(-36,flex+30),(0,flex+35),
+               (36,flex+30),(65,flex+29),(86,flex+37),(82,length-21),
+               (57,length-7),(0,length+5),(-57,length-7),(-82,length-21)],area=16,wall=2.45)
     reg.trim("O02","Toe bezel","Scarlet",shoe,
-             [(-64,flex+16),(-25,flex+11),(25,flex+11),(63,flex+16),
-              (57,length-20),(25,length-7),(-25,length-7),(-57,length-20)],area=14,offset=3.1)
+             [(-19,flex+44),(-12,flex+37),(0,flex+40),(12,flex+37),(19,flex+44),
+              (16,length-22),(0,length-8),(-16,length-22)],area=5,offset=3.1)
     # Close the toe visually without covering the outsole or crossing
     # the shoe crease. The end of this cap rolls back at both corners.
     def lip(u,v,t):
         arc=(u/foot)**2
-        return np.column_stack((u,-length-gap+10.3*arc-t,v))
+        contour=4.1*np.clip((v-52)/18.,0.,1.)
+        return np.column_stack((u,-length-gap+16.4*arc+contour-t,v))
     reg.panel("O13","Toe return","Garnet",lip,
-              [(-foot*.84,39),(-foot*.69,51),(-foot*.31,57),(foot*.31,57),
-               (foot*.69,51),(foot*.84,39),(foot*.63,35),(-foot*.63,35)],
-              area=10,wall=2.2)
+              [(-foot*.92,36),(-foot*.80,58),(-foot*.60,66),(-foot*.35,68),
+               (0,69),(foot*.35,68),(foot*.60,66),(foot*.80,58),(foot*.92,36),
+               (foot*.67,31),(foot*.25,32),(0,35),(-foot*.25,32),(-foot*.67,31)],
+              area=6,wall=2.3)
     reg.trim("O14","Toe edge","Crimson",lip,
-             [(-foot*.68,41),(-foot*.51,48),(0,51),(foot*.51,48),
-              (foot*.68,41),(foot*.24,44),(-foot*.24,44)],area=9,offset=2.75)
-    reg.panel("O03","Lace shield","Crimson",shoe,
+             [(-foot*.78,44),(-foot*.67,56),(-foot*.36,63),(-foot*.15,62),
+              (0,57),(foot*.15,62),(foot*.36,63),(foot*.67,56),(foot*.78,44),
+              (foot*.56,51),(foot*.25,47),(0,42),(-foot*.25,47),(-foot*.56,51)],
+              area=6,offset=2.92,wall=2.0)
+    from boot_rails import ribbing, shoe_rails, shoe_apron
+    shield=reg.panel("O03","Lace shield","Crimson",shoe,
               [(-86,98),(-47,111),(-22,peak-4),(22,peak-4),(45,111),(85,98),
-               (88,flex-24),(52,flex-15),(-56,flex-15),(-88,flex-24)],area=19)
+               (84,flex+4),(60,flex-4),(35,flex-6),(0,flex),
+               (-36,flex-6),(-62,flex-4),(-88,flex+4)],area=19,offset=3.0)
+    ribbing(shield,108.,151.,7.,.22)
     reg.trim("O04","Instep step","Garnet",shoe,
-             [(-52,163),(-24,peak+5),(24,peak+5),(52,163),(44,193),(0,180),(-44,193)],offset=2.95,area=14,wall=1.84)
-    reg.trim("O05","Lace band","Steel",shoe,
-             [(-66,192),(-41,200),(0,190),(41,200),(66,192),(59,207),(0,205),(-59,207)],offset=3.0,area=14,wall=1.88)
+             [(-35,170),(-19,peak+7),(0,peak+2),(19,peak+7),(35,170),
+              (24,188),(0,183),(-24,188)],offset=6.0,area=14,wall=2.4)
     guard = Sweep([(39,heel+gap,53+gap,0,-49),(collar-18,heel+gap+5,59+gap,0,-49)],
                   54,start=180)
     reg.panel("O06","Heel counter","Crimson",guard,
@@ -238,5 +346,7 @@ def build_boot(reg, sign, measure, sec):
                (-60,collar-21),(-96,collar-38)])
     reg.trim("O07","Heel cap","Garnet",guard,
              [(-56,66),(-36,collar-26),(36,collar-26),(56,66),(19,78),(-19,78)])
+    shoe_rails(reg,shoe,guard,collar,foot,peak,flex)
+    shoe_apron(reg,foot,heel,flex,shoe,length)
     reg.group("Boots","46",sign,matrix=center,mount="lace")
     reg.trim("O11","Heel reflector","Ice",guard,circle(0,87,6),offset=4.5,radius=0)

@@ -4,7 +4,7 @@ import math
 import numpy as np
 import trimesh
 
-from fitting import SIDES, transform_matrix
+from fitting import hand_frame, SIDES, transform_matrix
 
 
 def turn(deg,axis,p):
@@ -34,19 +34,19 @@ def advanced(test):
         wrist=(arm@np.array([0,0,-upper-f.arm_info[side]["lower_mockup"],1]))[:3]
         def hand(p):
             return p.side==side and p.region=="Hands"
-        test.travel(side+" wrist",hand,lambda p,d:turn(d,arm[:3,0],wrist),
+        test.travel(side+" wrist",hand,lambda p,d:turn(d,hand_frame(f,sign)[:3,0],wrist),
                     range(-30,31),mobility=True)
         ankle=k-dims["shin_length_"+side]
         foot=f.section(max(ankle,115),"leg",sign)
         center=[sign*foot['cx'],foot['cy'],ankle]
         test.travel(side+" ankle",lambda p:p.side==side and p.region=="Boots",
                     lambda p,d:pitch(d,center),range(-16,17),mobility=True)
-        # Move only the hard toe group. The bought trainer envelope has no
-        # modeled crease, so exclude it here and keep a separate shoe-flex test.
+        # Move the cap, lip and both toe corners as one group. The trainer
+        # and stretch gusset flex in use. Check that fold on the real shoe.
         toe=[center[0],foot["cy"]+.225*dims["shoe_length_"+side]-dims["bend_set_"+side],16]
-        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14")),
+        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14","C-O23")),
                     lambda p,d:pitch(-d,toe),range(0,31),
-                    skip=lambda p:p.side==side and p.mount=="shoe",mobility=True)
+                    skip=lambda p:p.side==side and p.mount in ("shoe","toe-knit"),mobility=True)
         test.travel(side+" arm raised",lambda p:p.side==side and p.region in
                     ("Shoulders","Upper arms","Elbows","Forearms","Hands"),
                     lambda p,d:turn(-sign*d,[0,1,0],arm[:3,3]),
@@ -65,7 +65,7 @@ def advanced(test):
             mat=mat@pitch(d,knee_centers[p.side])
         return mat
     def bath(p):
-        return p.region in ("Pelvis","Power")
+        return p.region=="Pelvis"
     test.travel("seat transfer",legs,sit,range(0,91),mobility=True,skip=bath,link=leg_link)
     def work(p,d):
         mat=pitch(-d*.6,shoulders[p.side])
@@ -89,6 +89,12 @@ def advanced(test):
                     link=lambda p:("leg",leg_link(p)) if legs(p) else ("arm",arm_link(p)))
     finger_flex(test)
     center=[0,f.head_y,f.eye-40]
+    # Check turns at several chin elevations. The separate centerline
+    # sweeps can miss the corner of the open front neck return.
+    for tilt in range(5,31,5):
+        nod=pitch(tilt,[0,f.head_y,f.eye-39])
+        test.travel(f"head turn looking down {tilt} degrees",lambda p:p.region=="Helmet",
+                    lambda p,d:turn(d,[0,0,1],center) @ nod,range(-60,61,5),mobility=True)
     def lifted(p,d):
         tilt=turn(d,[0,0,1],center)
         if p.movement=="visor":
@@ -99,25 +105,47 @@ def advanced(test):
 
 
 def finger_flex(test):
+    from arms import digit_layout
     f=test.reg.fit
     for sign,side in SIDES.items():
         m=lambda k:f.mm[k+"_"+side]
         a=f.arm_info[side]
         reach=m("palm_width")
         wrist=a["upper_mockup"]+a["lower_mockup"]
-        frame=f.arm[sign]@transform_matrix((0,0,-wrist))
+        frame=hand_frame(f,sign)@transform_matrix((0,0,-wrist))
         palm=min(m("palm_length"),m("hand_length")-m("middle_length"))
-        axes=[("index",.27,1.055),("middle",.015,1.035),("ring",-.26,.89),("little",-.54 if sign>0 else -.435,.94 if sign>0 else .88)]
+        axes=digit_layout(sign)
+        def link(p):
+            code=p.id.split("-")[1]
+            fallback="D8"+code[2:] if code in ("D91","D92","D93") else code
+            return p.mesh.metadata.get("digitLink",fallback)
+        def phalange(p):
+            return p.side==side and (p.mount=="digit" or "digitLink" in p.mesh.metadata
+                                    or p.id.split("-")[1] in ("D91","D92","D93"))
         def fingers(p):
-            return p.mount=="digit" and p.side==side and not p.id.startswith("C-D4")
+            return phalange(p) and not link(p).startswith("D4")
+        def thumb(p):
+            return phalange(p) and link(p).startswith("D4")
         def bend(p,d):
-            code=p.id.split('-')[1]
-            digit,x,start=axes[int(code[1])-5]
+            code=link(p)
+            digit,x,tip,start,_=axes[int(code[1])-4]
             length=m(digit+"_length")
             mat=np.eye(4)
             for j,(v,a) in enumerate([(0,.87),(.43,1),(.74,.5)]):
                 if j>=int(code[-1]):break
-                ref=[reach*x,6,-palm*start-v*length,1]
+                ref=[reach*(x+v*(tip-x)),6,-palm*start-v*length,1]
                 mat=mat@turn(-d*a,sign*frame[:3,0],(frame@ref)[:3])
             return mat
-        test.travel(side+" finger curl",fingers,bend,range(0,76),mobility=True,link=lambda p:p.id)
+        test.travel(side+" finger curl",fingers,bend,range(0,76),mobility=True,link=link)
+
+        def thumb_bend(p,d):
+            digit,x,tip,start,_=axes[0]
+            length=m(digit+"_length")
+            mat=np.eye(4)
+            axis=sign*(.9*frame[:3,0]+.42*frame[:3,1])
+            for j,(v,gain) in enumerate(((0.,.66),(.55,.82))):
+                if j>=int(link(p)[-1]):break
+                ref=[reach*(x+v*(tip-x)),6,-palm*start-v*length,1]
+                mat=mat@turn(-d*gain,axis,(frame@ref)[:3])
+            return mat
+        test.travel(side+" thumb curl",thumb,thumb_bend,range(0,41),mobility=True,link=link)

@@ -38,6 +38,12 @@ def transform_matrix(position=(0, 0, 0), angle=0, side=1):
     return result
 
 
+def hand_frame(f, sign):
+    """Apply the glove roll in the mirrored local forearm frame."""
+    return f.arm[sign] @ trimesh.transformations.rotation_matrix(
+        math.radians(f.a["palm_roll_degrees"]),(0,0,1))
+
+
 class Fit:
     def __init__(self, source, scan):
         raw = json.loads(source.read_text(encoding="utf8"))
@@ -76,7 +82,9 @@ class Fit:
         self.faces = np.ascontiguousarray(v["face"]["vertex_indices"])
         self.scan = scan.name
         self.arm_info = {}
-        self.aligned = self.raw.copy()
+        from thigh import reference_form
+        self.reference = reference_form(self)
+        self.aligned = self.reference.copy()
         for sign, side in SIDES.items():
             # In the open-hand scan the elbow and wrist creases are indistinct.
             # The workbook owns both segment lengths. The scan supplies an axis and a shape check only.
@@ -141,7 +149,12 @@ class Fit:
             lateral -= flip * drift_x
             fore -= flip * drift_y
             down = -(u - self.shoulder)
-            local = np.column_stack([lateral, fore, down])
+            # Roll is distributed along the forearm. Keep the wrist center and
+            # all measured segment lengths fixed, with the hand rotating rigidly.
+            twist=math.radians(self.a["palm_roll_degrees"])*smoothstep(
+                (-down-info["upper_mockup"])/info["lower_mockup"])
+            c,s=np.cos(twist),np.sin(twist)
+            local = np.column_stack([lateral*c-fore*s,lateral*s+fore*c,down])
             rotated = trimesh.transform_points(local, self.arm[sign])
             weight = (smoothstep((u - self.shoulder + 40) / 100)
                       * smoothstep((z[keep] - self.shoulder_height + 188) / 69))[:, None]
@@ -149,7 +162,10 @@ class Fit:
         return trimesh.Trimesh(points, self.faces, process=False)
 
     def section(self, level, segment="trunk", side=1):
-        x, y, z = self.raw.T
+        # Knee anchoring happens before the corrected proxy exists. All later
+        # leg slices use the working copy. Other source audits remain raw.
+        pts = getattr(self,"reference",self.raw) if segment=="leg" else self.raw
+        x, y, z = pts.T
         band = np.abs(z - level) < 5
         if segment == "head":
             band &= np.abs(x) < 138
@@ -157,7 +173,7 @@ class Fit:
             band &= side*x > 0
         else:
             band &= np.abs(x) <= self.axis
-        cross = self.raw[band, :2].copy()
+        cross = pts[band, :2].copy()
         if len(cross) < 4:
             raise ValueError(f"Missing cross-section near {level} mm.")
         if segment == "leg":
@@ -182,7 +198,7 @@ class Fit:
         return {
             "scan": self.scan, "raw_height_mm": self.raw_height, "reference_scale": self.scale_scan,
             "reference_vertices": int(len(self.raw)), "estimated_vertices": int(self.estimate.sum()),
-            "dimension_basis": "Workbook first. Original stature-scaled reference preserved. Reposed arm lengths from tape. Missing ankle breadth stays provisional.",
+            "dimension_basis": "Workbook first. Original stature-scaled reference preserved. Shorts flare removed from the working form. Thigh shells follow the tape, including seated ease. Reposed arm lengths from tape. Missing ankle breadth stays provisional.",
             "arm_basis": self.arm_info, "sections": rows, "provisional_axes": {
                 "waist": self.waist, "hip": self.joint, "notch": self.notch, "reactor": self.reactor,
                 "eye": self.eye, "hinge": self.pivot, "shoulder_half_span": self.shoulder,

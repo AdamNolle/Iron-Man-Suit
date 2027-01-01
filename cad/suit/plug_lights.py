@@ -11,14 +11,14 @@ import numpy as np
 from scipy.spatial import ConvexHull
 
 from assembly import assembly
-from fitting import OUT, ROOT, SIDES
+from fitting import hand_frame, OUT, ROOT, SIDES
 from mobility import turn
 from paper import BOLD, BOOK, COOL, GOLD, INK, MIST, RED, RULE, SOFT, W, WHITE, Book
 
 
 CATALOG = ROOT / 'electronics' / 'tool-free.json'
 LOCAL_OUTPUTS = (ROOT / 'private', ROOT / 'build')
-WRIST_ANGLES = tuple(range(-30, 31, 5))
+WRIST_ANGLES = tuple(range(-30, 31))
 WRIST_RESERVE = 35
 POWER_RESERVE = 35
 BIB_RESERVE = 25
@@ -114,13 +114,15 @@ def wrist_link(reg, sign, side, stock, lamp_length):
 
     _, _, _, dock, out = branch_ports(reg, suffix)
     lamp = reg.parts['C-D13' + suffix].mesh.centroid + matrix[:3, 2] * (lamp_length / 2)
-    guides = (dock, dock + 12 * out, point(matrix, (wrist_radius + 23, 24, -wrist + 30)),
-              point(matrix, (wrist_radius + 18, -16, -wrist + 15)))
+    guides = (dock, dock + 12 * out, point(matrix, (wrist_radius + 18, 4, -wrist + 38)),
+              point(matrix, (wrist_radius + 8, -32, -wrist + 17)),
+              point(matrix, (27, -wrist_radius - 6, -wrist + 4)))
     # The sleeve-side stops are fixed to the forearm. Move the glove guide
     # and entry to the lamp together under the same wrist motion as the armor.
-    glove = (point(matrix, (wrist_radius + 10, -37, -wrist - 10)),
+    frame=hand_frame(fit,sign)
+    glove = (point(frame, (wrist_radius - 4, -37, -wrist - 11)),
              lamp + 10 * matrix[:3, 2], lamp)
-    routes = {angle: (*guides, *(point(turn(angle, matrix[:3, 0], wrist_center), p) for p in glove))
+    routes = {angle: (*guides, *(point(turn(angle, frame[:3, 0], wrist_center), p) for p in glove))
               for angle in WRIST_ANGLES}
     return Link(f'{side}-P', side, 'Belt', f'C-Q09{suffix} lamp Belt port', f'C-D13{suffix} wrist end',
                 stock, WRIST_RESERVE, routes)
@@ -157,6 +159,58 @@ def nominal_crossings(reg, branch, points):
     return contacts
 
 
+def wrist_clearance(reg, link):
+    """Lower-bound the line-to-shell gap on each represented wrist pose.
+
+    All guide points are in world coordinates. Inverse articulation puts
+    each guide into the matching glove space without meshing moving poses.
+    A distance function varies by at most the distance travelled. Subtract
+    half the actual sample spacing to bound the complete straight spans.
+    """
+    import igl
+    import trimesh
+
+    sign=1 if link.branch=='L' else -1
+    f=reg.fit
+    side=SIDES[sign]
+    lengths=f.arm_info[side]
+    reach=lengths["upper_mockup"]+lengths["lower_mockup"]
+    frame=hand_frame(f, sign)
+    origin=point(frame,(0,0,-reach))
+    result=[]
+    for group in ('Forearms','Hands'):
+        parts=[p for p in reg.parts.values()
+               if p.region==group and p.side==side and p.printable]
+        surface=trimesh.util.concatenate([p.mesh for p in parts])
+        v=np.asfortranarray(surface.vertices)
+        t=np.asfortranarray(surface.faces)
+        labels=np.repeat([p.id for p in parts],[len(p.mesh.faces) for p in parts])
+        index=igl.AABB()
+        index.init(v,t)
+        for angle,path in link.route.items():
+            coords=np.array(path)
+            if group=='Hands':
+                coords=trimesh.transform_points(coords,turn(-angle,frame[:3,0],origin))
+            samples=[]
+            allowances=[]
+            for a,b in zip(coords,coords[1:]):
+                span=math.dist(a,b)
+                divisions=max(1,math.ceil(span/.5))
+                samples.append(np.linspace(a,b,divisions+1))
+                allowances.extend([span/(2*divisions)]*(divisions+1))
+            gaps,ids,_=index.squared_distance(v,t,np.asfortranarray(np.vstack(samples)))
+            margins=np.sqrt(gaps)-np.array(allowances)
+            i=np.argmin(margins)
+            result.append(dict(wristDeg=angle,group=group,near=str(labels[ids[i]]),
+                               lowerBoundMm=math.floor(float(margins[i])*1000)/1000))
+    return result
+
+
+def needs_review(link):
+    return (not link['withinStock'] or bool(link['nominalMeshCrossings'])
+            or any(row['lowerBoundMm']<=0 for row in link.get('wristClearance',[])))
+
+
 def plan(reg, catalog):
     products = {item['id']: item for item in catalog['parts']}
     stock = {key: products[key]['nominalCableLengthMm'] for key in ('flux-belt-300', 'belt-150', 'belt-300')}
@@ -170,6 +224,8 @@ def plan(reg, catalog):
     for link in (*feeds, *chest, *wrists):
         row = link.report()
         row['nominalMeshCrossings'] = nominal_crossings(reg, link.branch, link.route[0])
+        if link in wrists:
+            row["wristClearance"]=wrist_clearance(reg,link)
         output.append(row)
     return tuple(output)
 
@@ -216,7 +272,7 @@ def chain_page(book, report):
         y += 8.7
         name = ('USB-A to Dock 3' if link['product'] == 'Flux Belt'
                 else {'C-1': 'Dock to lower chest bar', 'C-2': 'Lower to upper chest bar'}.get(link['id'], 'Dock to palm'))
-        marker = ' HOLD' if not link['withinStock'] or link['nominalMeshCrossings'] else ''
+        marker = ' HOLD' if needs_review(link) else ''
         row(book, y, (link['id'], name, link['stockMm'], link['maxGuidedMm'], link['reserveMm'],
                       f"{link['remainingAfterReserveMm']:.1f}{marker}", '_______'), columns)
     book.note(213, 'How to read the lengths',
@@ -316,8 +372,45 @@ def forearm_page(book, reg, links):
               'and clear of the cuff edge and releases. Reject a lead that straightens, rubs or loads either plug.', 26)
 
 
+def guide_page(book,reg,links):
+    book.start("04   /   Wrist routing","Follow the glove around the cuff",
+               "Use a loose string to test each guide. Both wrists use the same mirrored frame. "
+               "Keep the glove and upper sleeve detachable. Record the string length on the first sheet.")
+    roll=abs(reg.fit.a["palm_roll_degrees"])
+    book.note(51,"Start at the wrist crease",
+              f"Turn the palm inward by the provisional {roll:g}° in this study. For each wrist, X is outboard, "
+              "Y points back and Z runs up the forearm. Use the projection onto the center of the cuff as zero. "
+              "All coordinates below are in mm, rounded to a whole mm.",32)
+    names=("Dock socket","Lead out","Cuff · outer","Cuff · lower","Last sleeve guide",
+           "Glove guide","Palm lead","Lamp socket")
+    cols=(13,69,92,115,138,162,185)
+    row(book,97,("REST GUIDE","LEFT X","Y","Z","RIGHT X","Y","Z"),cols,heading=True)
+    table=[]
+    for sign,side in SIDES.items():
+        m=reg.fit.arm_info[side]
+        limits=m["upper_mockup"]+m["lower_mockup"]
+        link=links[side[0].upper()+"-P"]
+        path=[point(np.linalg.inv(reg.fit.arm[sign]),p)+[0,0,limits] for p in link["restWaypointsMm"]]
+        table.append(path)
+    if not all(len(path)==len(names) for path in table):
+        raise ValueError("Revise the wrist guide labels to match the new route")
+    for i,name in enumerate(names):
+        row(book,106+8*i,(name,*(int(round(d)) for pts in table for d in pts[i])),cols)
+    row(book,179,("SLEEVE","WRIST","REGION","NEAREST PRINT","GAP, AT LEAST"),(13,46,72,109,158),heading=True)
+    for i,key in enumerate(('L-P','R-P')):
+        q=min(links[key]['wristClearance'],key=lambda r:r['lowerBoundMm'])
+        row(book,188+9*i,("Left" if not i else "Right",str(q['wristDeg'])+"°",q["group"],
+                         q["near"],f"{q['lowerBoundMm']:.3f} mm"),(13,46,72,109,158))
+    book.para(13,209,f"The gap is from an ideal centerline to rigid prints, for {len(WRIST_ANGLES)} modeled wrist angles "
+              "from −30° to 30°. It excludes the thickness of the cable, sleeve, connectors and skin. "
+              "Positions between angles and loop movement remain untested.",W-26,9.7,4.6,SOFT)
+    book.note(227,"Check the real cable without power",
+              "Sweep each hand slowly with the cable in place. Keep the loop clear of every hard edge. "
+              "If the lead rubs, pinches, pulls a connector or catches a tab, stop and reroute it.",28)
+
+
 def acceptance_page(book):
-    book.start('04 / Sign-off', 'Bench and release checks',
+    book.start('05 / Sign-off', 'Bench and release checks',
                'Record actual behavior before powered fitting. All three banks and the wrist leads must be '
                'reachable by hand on the finished suit.')
     columns = (13, 101, 135, 169)
@@ -355,6 +448,7 @@ def write_packet(reg, report, destination):
     chain_page(book, report)
     chest_page(book, reg, links)
     forearm_page(book, reg, links)
+    guide_page(book, reg, links)
     acceptance_page(book)
     book.save()
 
@@ -375,8 +469,8 @@ def main():
                   modeledWristAnglesDegrees=list(WRIST_ANGLES), links=links,
                   limits=['Port centers are estimated from stock envelopes and service metadata.',
                           'Polylines represent routing guides. Cable curvature, cloth and hand access are unmodeled.',
-                          'Wrist stations model rigid forearm and glove poses for length only.',
-                          'Mesh screening checks zero-thickness centerline crossings in the nominal pose only.',
+                          'At each wrist station the line-to-print lower bound subtracts half the probe spacing.',
+                          'All links screen nominal centerline crossings. No cable radius or bend is modeled.',
                           'No plug, flex, power, temperature, wear or egress approval follows from route length.'])
     scratch = ROOT / 'build'
     scratch.mkdir(exist_ok=True)
@@ -389,7 +483,7 @@ def main():
             (staging / filename).replace(destination / filename)
     print(f"{sum(link['withinStock'] for link in links)}/{len(links)} guided paths within nominal stock after service reserve")
     print(f"{sum(bool(link['nominalMeshCrossings']) for link in links)} nominal centerlines cross rigid print meshes")
-    return int(any(not link['withinStock'] or link['nominalMeshCrossings'] for link in links))
+    return int(any(needs_review(link) for link in links))
 
 
 if __name__ == '__main__':

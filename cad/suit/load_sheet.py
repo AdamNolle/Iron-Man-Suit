@@ -22,7 +22,8 @@ DEFAULT_INPUT = ROOT / "private" / "Workshop"
 DEFAULT_OUTPUT = ROOT / "build" / "engineering"
 PETG_DENSITY_G_CM3 = 1.27
 ENTRY_SHELL_REGIONS = ("Chest", "Reactor", "Entry", "Back")
-ENTRY_WORN_IDS = ("C-R04", "C-R05", "C-R06", "C-R08", "C-Q01", "C-Q02", "C-Q05", "C-Q09")
+ENTRY_WORN_IDS = ("C-R04", "C-R05", "C-R06", "C-R08", "C-Q01", "C-Q02", "C-Q05", "C-Q09",
+                  "C-S40-L", "C-S40-R", "C-S41-L", "C-S41-R", "C-S46-L", "C-S46-R")
 G49_IDS = ("C-G49-L", "C-G49-R")
 G49_REFERENCE_STL = ROOT / "cad" / "hand" / "parts" / "carry.stl"
 
@@ -294,7 +295,7 @@ def build_data(input_dir: Path):
         "groupedByManifestMark": grouped_by_mark,
         "groupedByFilament": material_by_color,
         "standFreeEntryProjection": {
-            "definition": "Matches cad/suit/entry.py open_torso(): Chest, Reactor, Entry, Back; excludes listed WORN IDs and mount=carry, then adds both G49 carry grips as a separate pickup contribution. Flexible abdominal/lumbar band is donned after pickup and is not included in this lift projection.",
+            "definition": "Matches cad/suit/entry.py open_torso(): Chest, Reactor, Entry, Back; excludes listed WORN IDs and mount=carry, then adds both G49 carry grips as a separate pickup contribution. The separate abdomen and lumbar band, bib and shoulder pads are worn before pickup and excluded from the lift.",
             "regions": list(ENTRY_SHELL_REGIONS), "excludedWornIds": list(ENTRY_WORN_IDS),
             "densityReference": {"gramsPerCm3": PETG_DENSITY_G_CM3,
                                  "source": "PrusaSlicer Generic PETG [filament:Generic PETG], filament_density=1.27 in PrusaResearch.ini."},
@@ -501,11 +502,11 @@ def draw_pdf(data: dict, output: Path):
     story.extend([Spacer(1, 7), P("Pickup set totals", "h"),
                   grouped_table(variant_rows, [90, 70, 105, 105, 110],
                                 ["Variant", "Torso parts", "Torso ref", "G49 pair", "Pickup ref"]),
-              Spacer(1, 7), P(f"Reference density: {projection['densityReference']['gramsPerCm3']:.2f} g/cm3 ({projection['densityReference']['source']}). The pickup shell selection follows cad/suit/entry.py open_torso(): regions Chest, Reactor, Entry, Back, excluding the documented WORN IDs and mount=carry. Abdomen is excluded from the reverse-entry lift projection. Both G49 grips are added only to the pickup set. Fit the flexible abdominal/lumbar band after pickup; remove it before reversing the entry sequence.", "small"),
+              Spacer(1, 7), P(f"Reference density: {projection['densityReference']['gramsPerCm3']:.2f} g/cm3 ({projection['densityReference']['source']}). The pickup shell selection follows cad/suit/entry.py open_torso(): regions Chest, Reactor, Entry, Back, excluding the documented WORN IDs and mount=carry. Abdomen is excluded from the reverse-entry lift projection. Both G49 grips are added only to the pickup set. Put on the abdominal band before pickup. Keep it on until fully clear of the torso.", "small"),
               P(f"G49 source: {projection['g49Source']}. {g49_note} No strength, balance, or safe-lift rating is implied.", "small"),
                   PageBreak(), P("Carry mass: unknowns and scale log", "title"),
                   P("Weigh the selected, cleaned printed kit and each real addition separately. Keep tare, date, and scale resolution with every reading.", "subtitle"),
-                  P("Tare checklist: carrier fabric and straps; lighting modules; wiring and power source; fasteners and joining materials actually selected; finish after cure; any removable accessory actually carried. No dock, stand, anchor, ballast, old clip, or battery is included by assumption.", "small"),
+                  P("Weigh the carrier, straps, lights, wires, power source, fasteners, cured finish and accessories separately. Add these to the measured shells. The solid model gives no weight for unverified stock.", "small"),
                   Spacer(1, 8), P("Unknown physical mass fields", "h")])
     fields = [
         ["Cleaned printed shell pieces", "Unknown", "________ / ________"],

@@ -11,8 +11,9 @@ import trimesh
 
 from assembly import VIEW, movement, finish_form, build_chest, build_back, build_waist, build_helmet, build_arms, build_legs, build_hardware, build_layers, build_banks
 from geometry import Registry,COLORS
-from fitting import ROOT, DESIGN, SIDES, transform_matrix
-from build import style, drawing, scene_export, PROCESS, FILAMENT
+from arms import digit_layout
+from fitting import hand_frame, ROOT, DESIGN, SIDES, transform_matrix
+from build import style, drawing, light_armor, scene_export, PROCESS, FILAMENT
 
 DEST=ROOT / "dashboard" / "reference"
 
@@ -22,7 +23,11 @@ class DisplayForm:
     def __init__(self):
         self.a=json.loads(DESIGN.read_text())
         self.scale=1
-        self.eye=1670
+        self.stature=1817
+        self.shoulder_height=1500
+        self.notch=1440
+        self.arm_root=275
+        self.eye=1697
         self.head_y=-12
         self.waist=1150
         self.joint=950
@@ -43,7 +48,7 @@ class DisplayForm:
                   collar_height=125,shoe_length=320,shoe_width=110,toe_height=62,instep_set=145,bend_set=226)
             self.mm.update({f"{k}_{side}":v for k,v in keys.items()})
             self.arm_info[side]={"upper_mockup":360,"lower_mockup":280}
-            self.arm[sign]=transform_matrix((275*sign,10,1500),math.radians(10),sign)
+            self.arm[sign]=transform_matrix((275*sign,10,1500),math.radians(11),sign)
 
     def section(self,z,segment="trunk",side=1):
         if segment=="head":return dict(width=195,depth=219)
@@ -60,7 +65,7 @@ class DisplayForm:
             piece.apply_translation(center)
             if matrix is not None:piece.apply_transform(matrix)
             shapes.append(piece)
-        append([0,self.head_y,1680],[93,109,110])
+        append([0,self.head_y,1707],[93,109,110])
         append([0,32,1545],[68,73,135])
         append([0,0,1320],[187,119,236])
         append([0,0,1160],[146,95,229])
@@ -69,9 +74,23 @@ class DisplayForm:
         for sign in SIDES:
             append([0,0,-155],[63,65,225],self.arm[sign])
             append([0,0,-485],[50,49,195],self.arm[sign])
-            append([0,0,-699],[43,23,86],self.arm[sign])
-            for x,z in [(-56,-743),(-30,-798),(0,-805),(30,-798),(59,-742)]:
-                append([x,0,z],[12,13,41],self.arm[sign])
+            hand=hand_frame(self,sign)
+            side=SIDES[sign]
+            measure=lambda key:self.mm[f"{key}_{side}"]
+            wrist=self.arm_info[side]["upper_mockup"]+self.arm_info[side]["lower_mockup"]
+            palm=min(measure("palm_length"),measure("hand_length")-measure("middle_length"))
+            width=measure("palm_width")
+            append([0,-4,-wrist-.53*palm],[.48*width,22,.70*palm],hand)
+            for digit,x0,x1,station,diameter in digit_layout(sign):
+                length=measure(f"{digit}_length")
+                base=np.array([x0*width,0.,-wrist-station*palm+4.5])
+                tip=np.array([x1*width,-2.,-wrist-station*palm-length])
+                vec=tip-base
+                axis=vec/np.linalg.norm(vec)
+                field=np.eye(4)
+                field[:3,:3]=trimesh.geometry.align_vectors([0,0,1.],axis)[:3,:3]
+                field[:3,3]=(tip+base)/2
+                append([0,0,0],[diameter*.55,10.5,np.linalg.norm(vec)/2],hand@field)
             append([sign*122,19,748],[87,101,292])
             append([sign*138,19,319],[57,61,249])
             append([sign*150,19,105],[46,48,114])
@@ -88,17 +107,44 @@ def main():
     for p in reg.parts.values():
         scene.add_geometry(drawing(p.mesh,p.finish),node_name=p.id,geom_name=p.id)
         items.append({k:getattr(p,k) for k in ("id","name","mark","side","region","movement","mount","printable","finish")})
-        if p.printable:items[-1]["filament"]=FILAMENT[p.finish]
+        if group := p.mesh.metadata.get("stockGroup"):
+            items[-1]["stockGroup"]=group
+        if p.printable:
+            from recess import summary
+            items[-1]["filament"]=FILAMENT[p.finish]
+            feature=reg.details.get(p.id, {})
+            if engravings:=summary(feature):items[-1]["details"]=engravings
         if p.movement and p.movement!="cord":
             key=p.movement+("-"+p.side if p.movement=="wing" else "")
             poses[key]=(VIEW@movement(reg,p)@np.linalg.inv(VIEW)).round(8).tolist()
     forms=trimesh.Scene()
-    forms.add_geometry(style(form.mesh(),"Matte"),node_name="Neutral",geom_name="Neutral")
+    from stance import Stance
+    from build import garment_variants
+    rig=Stance(form,reg.parts)
+    garment_variants(forms,reg,rig,form.mesh())
     from build import open_cords
     open_cords(reg,DEST)
     scene_export(forms,DEST/"stock.glb")
-    scene_export(scene,DEST/"shells.glb")
-    data=dict(parts=items,poses=poses,colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
+    light_armor(scene,reg)
+    # Balance by the number of indexed bytes. A single high-detail GLB can
+    # exceed the per-file limit even though the entire Pages site fits.
+    buckets=[trimesh.Scene() for _ in range(4)]
+    sizes=[0]*len(buckets)
+    def geometry_cost(mesh):
+        return len(mesh.vertices)*32+len(mesh.faces)*12
+    for key,mesh in sorted(scene.geometry.items(),key=lambda item:(-geometry_cost(item[1]),item[0])):
+        i=int(np.argmin(sizes))
+        buckets[i].add_geometry(mesh,node_name=key,geom_name=key)
+        sizes[i]+=geometry_cost(mesh)
+    files=[]
+    for i,chunk in enumerate(buckets,1):
+        file=DEST/f"shells-{i}.glb"
+        scene_export(chunk,file)
+        if file.stat().st_size>=48_000_000:
+            raise ValueError(f"Rebalance reference meshes before check-in: {file.name}")
+        files.append(file.name)
+    from belt_access import stills
+    data=dict(parts=items,meshFiles=files,belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
     (DEST/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     print(len(items),"mannequin items")
 

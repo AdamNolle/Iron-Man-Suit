@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "slicer": "PrusaSlicer-2.9.8 based on Slic3r (with GUI support)",
+  "sizeMm": [
+    74,
+    50,
+    2.4
+  ],
+  "partCount": 2,
+  "stlSha256": "61c1ebba3d7fb52cad4206394b6a8f4c8f57ef0b916b428257ac8160d6e2a78a",
+  "projectSha256": "91aad948129be22854692a7050cfd50e48f2b65553f93e9c55fddde6f762cc04",
+  "gcodeBoundsMm": [
+    [
+      39.911,
+      74.911,
+      0.2
+    ],
+    [
+      210.089,
+      135.089,
+      2.4
+    ]
+  ],
+  "estimatedSeconds": 5353,
+  "filamentGrams": 20.06,
+  "verifiedPartCount": 2,
+  "topLayerMm": 2.4,
+  "nominalTraceWidthMm": 0.45,
+  "supportExtrusionMoves": 0,
+  "coupons": {
+    "01-bare": {
+      "topWitnessCoverage": 1.0,
+      "recesses": [
+        {
+          "cut": 1,
+          "name": "1 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 2,
+          "name": "2 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 3,
+          "name": "3 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 4,
+          "name": "4 Line",
+          "designDepthMm": 0.5,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 5,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 6,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 7,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 8,
+          "name": "6 Cell 1",
+          "designDepthMm": 0.32,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 9,
+          "name": "6 Cell 2",
+          "designDepthMm": 0.38,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 10,
+          "name": "6 Cell 3",
+          "designDepthMm": 0.46,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 11,
+          "name": "Annular seat",
+          "designDepthMm": 0.34,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 12,
+          "name": "Blind hex",
+          "designDepthMm": 0.48,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 13,
+          "name": "Annular seat",
+          "designDepthMm": 0.34,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 14,
+          "name": "Blind hex",
+          "designDepthMm": 0.48,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        }
+      ]
+    },
+    "02-primer": {
+      "topWitnessCoverage": 1.0,
+      "recesses": [
+        {
+          "cut": 1,
+          "name": "1 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 2,
+          "name": "2 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 3,
+          "name": "3 Line",
+          "designDepthMm": 0.4,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 4,
+          "name": "4 Line",
+          "designDepthMm": 0.5,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 5,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 6,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 7,
+          "name": "Recessed rib",
+          "designDepthMm": 0.49,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 8,
+          "name": "6 Cell 1",
+          "designDepthMm": 0.32,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 9,
+          "name": "6 Cell 2",
+          "designDepthMm": 0.38,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 10,
+          "name": "6 Cell 3",
+          "designDepthMm": 0.46,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 11,
+          "name": "Annular seat",
+          "designDepthMm": 0.34,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 12,
+          "name": "Blind hex",
+          "designDepthMm": 0.48,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 13,
+          "name": "Annular seat",
+          "designDepthMm": 0.34,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        },
+        {
+          "cut": 14,
+          "name": "Blind hex",
+          "designDepthMm": 0.48,
+          "openOnTop": 1.0,
+          "floorWitnessLayerMm": 2.0,
+          "occupiedBelow": 1.0
+        }
+      ]
+    }
+  }
+}

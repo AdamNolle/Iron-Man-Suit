@@ -42,29 +42,73 @@ module bridge(){
             capsule([x*47,i*20],[x*51,i*10],2,3,2.65);
     }
 }
+module trap_face(){
+    polygon([[-24.6,16.3],[-24.6,18.9],[-22.6,21.7],[-20.5,22],
+             [20.5,22],[22.6,21.7],[24.6,18.9],[24.6,16.3],
+             [21.9,7.2],[15.9,-16.4],[9.1,-23.5],[6.8,-24.6],
+             [-6.8,-24.6],[-9.1,-23.5],[-15.9,-16.4],[-21.9,7.2]]);
+}
+module trap_window(){
+    scale([.88,.88])offset(r=1.1)offset(delta=-1.1)
+        polygon([[-23,20],[23,20],[24,16],[14,-15],[8,-21],[-8,-21],[-14,-15],[-24,16]]);
+}
+module trap_reveal(){
+    polygon([[-16.65,18.45],[16.65,18.45],[15.91,19.84],[-15.91,19.84]]);
+    for(s=[-1,1])scale([s,1])polygon([[22.47,11.65],[18.65,-.72],[14.97,-12.7],
+                                     [13.79,-11.91],[17.46,-.35],[21.16,12.17]]);
+}
+module panel_arc(r0,r1,at,span,z,h,steps){
+    a=at-span;
+    b=at+span;
+    points=concat([for(i=[0:steps])let(v=a+(b-a)*i/steps)[r1*cos(v),r1*sin(v)]],
+                  [for(i=[steps:-1:0])let(v=a+(b-a)*i/steps)[r0*cos(v),r0*sin(v)]]);
+    translate([0,0,z])linear_extrude(h)polygon(points);
+}
+module mask_keepers(){
+    // Same pin coordinates, bore and stop as the bridge. Coarser circular
+    // facets avoid a skinny triangle at the tangent from a retaining lug.
+    for(x=[-3.5,3.5])translate([x,31.35,-1])rotate([0,0,5.625])cylinder(d=3.2,h=30,$fn=32);
+}
 module mask(trap){
     difference(){
         union(){
-            cylinder(d=68,h=5.6);
+            if(!trap)
+                // Continuous stepped section. All relief stays on the show face.
+                rotate_extrude()polygon([[0,0],[34,0],[34,5.11],[33.57,5.6],
+                    [29.15,5.6],[28.48,6.13],[28.10,6.13],[27.65,6.72],
+                    [27.20,6.72],[26.87,7.05],[0,7.05]]);
+            else{
+                rotate_extrude()polygon([[0,0],[34,0],[34,5.06],[33.52,5.6],[0,5.6]]);
+                translate([0,0,5.38])linear_extrude(1.62,scale=.975)trap_face();
+                // Faceted side rails follow the trapezoid without encroaching on its opening.
+                for(side=[-1,1])scale([side,1,1])
+                    translate([0,0,5.32])linear_extrude(1.27,scale=.982)
+                        polygon([[25.6,14.1],[27.3,10.7],[25.9,6.2],[20.2,-11.3],
+                                 [16.8,-14.9],[18.4,-9.1],[22.4,5.5],[24.5,12.7]]);
+            }
+            // The mounting lugs, seated height and indexing holes are shared.
             for(a=[90,210,330])rotate([0,0,a])arc(32,37.2,-6,6,0,2.4);
-            if(!trap)translate([0,0,5.5])cylinder(d1=58,d2=55,h=1.35);
-            else translate([0,0,5.5])linear_extrude(1.5)offset(r=3.0)polygon([
-                    [-22,17],[-22,19],[22,19],[22,17],[13,-16],[7,-22],[-7,-22],[-13,-16]]);
         }
         if(!trap){
-            hole(0,0,50,10);
-            translate([0,0,6.1])cylinder(d1=49.9,d2=52,h=1.05);
+            // Keep the original bore and its axial lens stop in one section.
+            rotate_extrude()polygon([[0,-.1],[25,-.1],[25,6.15],[26,7.15],[0,7.15]]);
+            for(a=[0:60:300]){
+                panel_arc(29.68,31.06,a,14,4.97,1.15,7);
+                panel_arc(31.86,33.00,a,6,5.16,.92,4);
+                for(offset=[-18,18])
+                    panel_arc(30.17,31.28,a+offset,2.6,5.16,.75,3);
+            }
         }else{
-            translate([0,0,-1])linear_extrude(10)scale([.88,.88])offset(r=1.1)offset(delta=-1.1)
-                polygon([[-23,20],[23,20],[24,16],[14,-15],[8,-21],[-8,-21],[-14,-15],[-24,16]]);
-            for(s=[-1,1])for(j=[0:2])
-                capsule([s*(20-j),-4-j*3.25],[s*(26-j),-2-j*3.25],1.4,2,4.7);
+            translate([0,0,-1])linear_extrude(10)trap_window();
+            translate([0,0,6.42])linear_extrude(1.0)trap_reveal();
+            for(a=[0,180,270])panel_arc(30.44,32.68,a,11,4.91,1.15,6);
+            for(a=[25,155,222,318])
+                panel_arc(28.18,29.28,a,7.5,5.15,1.05,4);
+            for(x=[-1,1])scale([x,1,1])translate([0,0,5.95])
+                linear_extrude(.85) polygon([[24.80,10.0],[25.57,8.05],
+                    [23.68,2.12],[22.55,2.29],[24.44,8.15]]);
         }
-        anti_turn();
-        for(a=[0,120,240])rotate([0,0,a])
-            for(v=[-9,0,9])arc(29.5,31.8,v-2,v+2,4.6,3);
-        for(a=[30,150,270])rotate([0,0,a])
-            translate([30.9,0,4.4])cylinder(d=4.1,h=4,$fn=6);
+        mask_keepers();
     }
 }
 module bib_slots(){
@@ -137,7 +181,25 @@ module palm_guard(){
 if(part==1)bridge();
 if(part==2)mask(false);
 if(part==3)mask(true);
-if(part==4)cylinder(d=56.8,h=1.6);
+module chest_diffuser(){
+    difference(){
+        cylinder(d=56.8,h=1.6);
+        // The smooth side goes on the bed. These broad, rear-facing
+        // facets modulate thickness behind the translucent face.
+        for(a=[15:30:345]){
+            panel_arc(18.40,20.10,a,10.6,-.06,.46,5);
+            panel_arc(21.63,24.25,a,6.6,-.06,.46,4);
+        }
+        rotate_extrude($fn=80)
+            polygon([[10.18,-.06],[11.98,-.06],[11.98,.20],
+                     [11.55,.37],[10.57,.37],[10.18,.18]]);
+        for(a=[45:90:315])rotate([0,0,a])
+            translate([0,0,-.06])linear_extrude(.46)
+                polygon([[15.57,-.53],[17.29,-.53],[18.06,0],
+                         [17.29,.53],[15.57,.53]]);
+    }
+}
+if(part==4)chest_diffuser();
 if(part==5)bib();
 if(part==6)bib_guard();
 if(part==7)palm();

@@ -17,18 +17,19 @@ from mounts import interface
 
 # Exclude contact faces, metal-look moving surfaces, visors and small finger pads.
 # These attach to ready-made soft carriers with peelable tabs.
-CLEAR = {"brow","digit","crown-pivot","lift-arm"}
+CLEAR = {"brow","digit","crown-pivot","lift-arm","display"}
 VENTS = {"H01":(3,0),"U01A1":(3,-16),"F01A1":(4,-16),"L01A1":(3,12),
          "B41":(3,35),"G46":(2,8),"T08":(2,-5),"B01":(3,-10),"O06":(3,-12),"G40":(2,26)}
-GROOVES = {"T08","L06","C31","B41","G46","G47","H01","H02","H03","H04","H10","H20","C02","C04","C05","C10","C11",
-           "S10","U01","U10","F01","F10","E01","D01","A11","A12","A13","P01",
+GROOVES = {"T08","L06","C31","B41","G46","G47","G57","G62","H01","H02","H03","H04","H10","H20","C02","C04","C05","C10","C11",
+           "S10","U01","U10","F01","F10","E01","D01","A01","A02","A03","A11","A12","A13","P01","P03","P04","P05",
            "P11","T10","T02","L01","L10","K01","O01","O03","O06","B01","B10","G40"}
 
 
 # Relief measured normal to the local panel chart. Thin rims, overlap
 # seats and clear parts keep their specified constant interface thickness.
 RELIEF={"C14":1.3,"C15":3.15,"C33":1.65,"B13":1.35,"B30":1.45,"B43":1.40,
-        "B42":1.1,"P10":2.9,"P02":1.4,"P06":1.6,"H11":2.75,"H13":1.9,
+        "A04":1.3,"A05":1.3,"A06":1.3,"P18":1.55,
+        "G63":1.5,"G64":1.1,"G58":2.7,"B42":1.1,"P10":2.9,"P02":1.4,"P06":1.6,"H11":2.75,"H13":1.9,
         "H07":1.7,"H24":1.45,"S11":2.4,"S12":1.6,"U11":2.45,"F11":2.3,
         "F12":1.55,"T12":1.55,"T13":1.4,"T14":1.9,"T18":1.8,"K11":2.05,
         "L11":2.7,"L13":1.3,"L09":1.1,"O02":1.7,"O04":2.15,
@@ -75,13 +76,19 @@ def height(uv,poly,feature,wall):
     return np.interp(d,x,z)*min(1,max(.24,(wall-1.2)/.8))
 
 
-def cut_detail(shape,feature):
+def pierced(shape,feature):
     if feature["vents"]:
         shape=shape.difference(sh.union_all([Polygon(v) for v in feature["vents"]]))
     for port in feature["ports"]+feature["stitches"]+feature["landings"]:
         for rim in port["cuts"]:shape=shape.difference(Polygon(rim))
     if not shape.is_valid or shape.geom_type!="Polygon":
         raise ValueError("C1 port crossed a panel edge "+feature["code"])
+    return shape
+
+
+def cut_detail(shape,feature):
+    from recess import constrain
+    shape=pierced(shape,feature)
     paths=[]
     # Inner contours constrain the triangulator only, with no double surfaces.
     if feature["landings"]:feature["crown"]=0
@@ -95,7 +102,7 @@ def cut_detail(shape,feature):
                 pts=np.array(path.coords)
                 if len(pts)>3 and np.linalg.norm(np.diff(pts,axis=0),axis=1).min()>.012:
                     paths.append(path)
-    return shape,paths
+    return shape,constrain(feature,paths)
 
 
 def facets(inner,outer,uv,faces,poly,feature,wall):
@@ -110,7 +117,10 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
     bare=np.minimum(separation(inner),separation(outer))
     allowed=np.full(len(inner),wall)
     np.minimum.at(allowed,faces.ravel(),np.repeat(bare,3))
-    depth=height(uv,poly,feature,wall)
+    from recess import cut_depth
+    relief=cut_depth(uv,feature)
+    reverse=cut_depth(uv,feature,True)
+    depth=height(uv,poly,feature,wall)+relief
     depth=np.minimum(depth,np.maximum(0,(allowed-1.28)*.75))
     if feature["crown"]:
         # A narrow flat paint land beside each rim, planed shoulder and
@@ -118,12 +128,32 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
         d=sh.distance(poly.boundary,sh.points(uv))
         rise=np.interp(d,[0,.95,3.3,6.6,10.9,27],[0,0,.29,.67,.88,1])*feature["crown"]
         depth-=np.minimum(rise, .29*np.maximum(0,d-.92))
+    # Blind cuts on the back of the mask preserve the optical openings.
+    # Both sides participate in the same normal-wall reserve calculation.
+    reverse=np.minimum(reverse,np.maximum(0,(allowed-1.28)*.75-depth))
+    reference=depth.copy()
     for _ in range(5):
         shaped=outer-delta*(depth[:,None]/wall)
-        limit=separation(shaped)*(1-depth[faces].max(axis=1)/wall)
+        unit=separation(shaped)
+        if reverse.any():
+            unit=np.minimum(unit,separation(inner+delta*(reverse[:,None]/wall)))
+        limit=unit*(1-(depth+reverse)[faces].max(axis=1)/wall)
         marginal=limit<np.minimum(bare-.005,1.22)
         if not np.any(marginal):break
-        depth[np.unique(faces[marginal])]*=.55
+        close=np.unique(faces[marginal])
+        depth[close]*=.55
+        reverse[close]*=.55
+    if feature.get("reliefCuts"):
+        # Report the usable depth after the local wall-thickness pass.
+        strength=relief.copy()
+        changed=(depth!=reference)&(np.abs(reference)>1e-5)
+        strength[changed]*=np.clip(depth[changed]/reference[changed],0,1)
+        strength+=reverse
+        if reverse.any():
+            feature["reversePeak"]=round(float(np.max(reverse)),3)
+            inner+=delta*(reverse[:,None]/wall)
+        feature["engravingPeak"]=round(float(np.max(strength)),3)
+        feature["engravingNodes"]=int(np.count_nonzero(strength>.16))
     feature["depth"]=round(float(max(0,depth.max())),3)
     feature["raised"]=round(float(max(0,-depth.min())),3)
     return outer-delta*(depth[:,None]/wall)
@@ -223,14 +253,20 @@ def apply_pairs(s,items):
     result=port_candidates(s)
     if result is None or not len(result[0]):return
     pos,pairs,xyz,inverses,rim=result
-    gap=available(s,items,xyz)
+    # A textile receiver sits directly against the malleolus cover. Lace
+    # to it flat, before fitting to the shoe. Other layers must stay clear.
+    backing=(f"C-O12-{s.p.id[-1]}",) if s.p.mount=="spat" else ()
+    gap=available(s,items,xyz,skip=backing)
     bbox=s.p.mesh.extents
     length=np.linalg.norm(bbox)
     limit=2 if length<94 else (3 if length<164 else 4)
     valid=(gap>=3.45)
     # The crown tightens abruptly above this latitude. Keep flexible
     # fasteners on the lower band where a straight tie fits the bore.
-    if s.feature["code"]=="H03":valid&=(pairs[:,:,1].max(axis=1)<98)
+    if s.feature["code"] in {"H03","H04"}:valid&=(pairs[:,:,1].max(axis=1)<98)
+    # Avoid the steep outer rollover on the upper shoulder return. A
+    # through-wall tie needs a straight opening on both sides of the lip.
+    if s.feature["code"]=="C31":valid&=(pairs[:,:,0].max(axis=1)<184)
     if not valid.any():return
     radius=np.maximum(0,np.minimum(1.,(gap-3.45)/6))
     seed=s.p.mesh.bounds.mean(axis=0)
@@ -257,4 +293,8 @@ def plan(reg):
         apply_pairs(Surface(p,feature),items)
     from registration import register
     register(reg,design,items)
+    from recess import plan_panel
+    for key, feature in design.items():
+        p=reg.parts[key]
+        plan_panel(p,pierced(p.mesh.metadata["outline"],feature),feature)
     return design

@@ -284,7 +284,7 @@ def sequence(b):
         ("Keep the four front peels clear",
          "G53-L/R are the two upper red releases and G54-L/R are the two lower red releases. Keep each grip visible and independent of tabs, travel stops and cords. With a helper catching the shell, test all four in both orders. Confirm each works when its opposite remains attached."),
         ("Fit the removable abdomen and lumbar band",
-         "Pick up and seat the upper shell with the G49 carry tabs before fitting the separate abdomen and lumbar band. Remove this band before standard exit. Keep its closure free of the upper shell, front apron and separately adjustable hip belt. Check P16 and P17 seated."),
+         "Fit the abdomen and lumbar band before G49 pickup. Leave it on through exit. Keep it separate from the upper shell, apron and hip belt. Stand with support to release P16, then P17. Remove both hip belt sections before sitting."),
         ("Keep the three light branches on textile",
          "The chest lamps and USB bank stay on the independent shirt bib. Each palm lead stays on its glove and forearm sleeve. Test removal with power isolated. Remove any soft tab or guide that tethers a shell, slows the four peels or pinches a wire."),
     ]

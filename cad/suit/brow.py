@@ -18,7 +18,7 @@ def footprint(mount, origin, cap):
     # Tangential pad dimensions differ from their projections in the XZ plane.
     from trimesh.ray.ray_pyembree import RayMeshIntersector
     xs = np.linspace(8,28,11) if cap else np.linspace(3,22.6,11)
-    zs = np.linspace(-8,8,10) if cap else np.linspace(-65,-43,12)
+    zs = np.linspace(-3,7.5,11) if cap else np.linspace(-65,-43,12)
     X,Z = np.meshgrid(xs,zs)
     side = 1 if cap else -1
     o = np.column_stack((X.ravel(),np.full(X.size,-55.*side),Z.ravel()))
@@ -54,10 +54,10 @@ def link(mount,origin,cap):
     # Looking along the hinge. Fastener centers coincide with the CAD rotation axis.
     shape=Point(0,0).buffer(BOSS,quad_segs=20)
     if cap:
-        arm=[(0,-4.8),(5,-6),(11.5,-6),(21,2.25),(3,4.65),(0,4.9)]
+        arm=[(0,-4.8),(5,-4.2),(10,-2),(13,2.25),(3,4.65),(0,4.9)]
     else:
-        arm=[(-3,0),(-1.5,-8),(-2.2,-26),(-2.,-28),(.95,-34),(1.25,-45.5),
-             (3.05,-45.5),(4.55,-34),(1.82,-28),(3.33,-18),(4.45,-9),(5.35,0)]
+        arm=[(-3,0),(-1.5,-8),(-2.2,-26),(-2.,-28),(-3.2,-34),(-3.6,-46.5),
+             (-.25,-46.5),(.95,-34),(1.82,-28),(3.33,-18),(4.45,-9),(5.35,0)]
     # Add one axial thrust face per piece, coplanar with the flat edge of its pad.
     outline=shape.union(Polygon(arm)).difference(Point(0,0).buffer(BORE/2,quad_segs=16))
     mesh=trimesh.creation.extrude_polygon(outline,7,engine="earcut")

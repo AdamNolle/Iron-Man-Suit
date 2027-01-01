@@ -16,20 +16,27 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
+parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
 parser.add_argument("--only-save",action="store_true")
 parser.add_argument("--samples",type=int,default=36)
-parser.add_argument("--renders",nargs="+",default=["Front","Back"])
+parser.add_argument("--resolution",type=int,default=0,help="Horizontal render pixels; 0 uses the scene default")
+parser.add_argument("--output-dir",type=Path,help="Local render destination, for isolated material reviews")
+parser.add_argument("--marks",nargs="+",choices=("43","46"),default=["46","43"])
+parser.add_argument("--renders",nargs="+",default=["Studio","Portrait","Helmet","Front","Back","Rear","Entry","Lift",
+    "Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot","BackDetail","Side","ChestDetail"])
 opts=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 home=ROOT/"dashboard"/"reference" if opts.demo else ROOT/"private"/opts.workshop
 draft_dir=ROOT/"build"/"studio"/("demo" if opts.demo else "fitted")
 draft_dir.mkdir(exist_ok=True,parents=True)
 catalog=json.loads((home/("catalog.json" if opts.demo else "manifest.json")).read_text(encoding="utf-8"))
-out=draft_dir if opts.draft else home
+out=opts.output_dir.resolve() if opts.output_dir else (draft_dir if opts.draft else home)
+out.mkdir(exist_ok=True,parents=True)
 scene_path=(draft_dir/"Study.blend" if opts.demo else out/"Workshop.blend")
 parts={p["id"]:p for p in catalog["parts"]}
+DISPLAY="Shelf inserts • remove before wear"
 
 
 def check():
@@ -37,15 +44,23 @@ def check():
     meshes={ob.get("Inventory"):ob for ob in bpy.data.objects if ob.get("Inventory")}
     assert set(meshes)==set(parts)
     assert all(ob.type=="MESH" and len(ob.data.polygons) and len(ob.data.materials) for ob in meshes.values())
+    for key in ("C-R03","C-D12-L","C-D12-R"):
+        assert "Frost" in meshes[key].data.materials[0].name
+    assert bpy.data.images["R03 • measured wall reduction"].packed_file
     assert bpy.context.scene.unit_settings.length_unit=="MILLIMETERS"
     assert bpy.data.collections["Mark 43"].hide_render and not bpy.data.collections["Mark 46"].hide_render
     assert bpy.data.objects["46-H10"].parent.name.startswith("Lift")
     assert bpy.data.objects["C-B01-L"].parent.name.startswith("Left")
     assert bpy.data.objects["C-B01-R"].parent.name.startswith("Right")
+    display_ids={k for k,p in parts.items() if p["mount"]=="display"}
+    if display_ids:
+        display=bpy.data.collections[DISPLAY]
+        assert {o.get("Inventory") for o in display.objects}==display_ids
+        assert not display.hide_render and not display.hide_viewport
     if not opts.demo:
         assert (Vector(meshes["46-H10"].dimensions)*1000.0-Vector([hi-lo for hi,lo in
                zip(parts["46-H10"]["bounds"][1],parts["46-H10"]["bounds"][0])])).length<.05
-        assert bpy.data.collections["Scan reference"].hide_render
+        assert bpy.data.collections["Open reference"].hide_render
     else:
         assert "Reference" not in bpy.data.objects
     print("Verified",len(meshes),"catalog objects, assignments, pose controls and units",flush=True)
@@ -75,45 +90,241 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     material=bpy.data.materials.new("Workshop • "+name)
     rgba=rgb(code)
     material.diffuse_color=rgba
-    material.metallic=metal
-    material.roughness=rough
     material.use_nodes=True
     bsdf=next(n for n in material.node_tree.nodes if n.type=="BSDF_PRINCIPLED")
+    fabric=name in {"Liner","Carbon","Matte","Base layer"} or name.startswith("Knit ")
+    precious=name in {"Gold","Champagne"}
+    coolmetal=name in {"Pewter","Steel"}
+    lacquered=not fabric and not glow and name not in {"Opal display insert","Reference"}
+    if precious:
+        metal,rough,coat=.855,.316,.37
+    elif coolmetal:
+        metal,rough,coat=.755,.328,.25
+    elif lacquered:
+        metal,rough,coat=.735,.327,.38
+    if fabric:
+        metal,rough,coat=(.09,.48,.08) if name.startswith("Knit ") else (0.,.79,0.)
+    nodes=material.node_tree.nodes
+    links=material.node_tree.links
     weights={"Base Color":rgba,"Metallic":metal,"Roughness":rough,
-             "Coat Weight":coat,"Coat Roughness":.2,"Emission Color":rgba,"Emission Strength":glow}
+             "Coat Weight":coat,"Coat Roughness":.214 if lacquered else .23,
+             "Emission Color":rgba,"Emission Strength":glow}
     for label,value in weights.items():
-        if label in bsdf.inputs:bsdf.inputs[label].default_value=value
-    # Spatial texture in object metres, independent of UV seams. Tiny variations
-    # in gloss keep the large curved highlights legible without faking grooves.
-    if not glow:
-        nodes=material.node_tree.nodes
-        links=material.node_tree.links
+        if label in bsdf.inputs:
+            bsdf.inputs[label].default_value=value
+    if name=="Opal display insert":
+        for label,value in {"Transmission Weight":.18,"IOR":1.48,"Subsurface Weight":.035}.items():
+            if label in bsdf.inputs:
+                bsdf.inputs[label].default_value=value
+    if precious or coolmetal:
+        if "Anisotropic IOR Level" in bsdf.inputs:
+            bsdf.inputs["Anisotropic IOR Level"].default_value=.27 if precious else .32
+        if "Anisotropic Rotation" in bsdf.inputs:
+            bsdf.inputs["Anisotropic Rotation"].default_value=.08
+    if not glow and name not in {"Reference","Base layer"}:
         coord=nodes.new("ShaderNodeTexCoord")
-        coord.location=(-1040,260)
-        flake=nodes.new("ShaderNodeTexNoise")
-        flake.location=(-805,250)
-        flake.inputs["Scale"].default_value=460 if metal<.1 else 1060
-        flake.inputs["Detail"].default_value=2.5
-        links.new(coord.outputs["Object"],flake.inputs["Vector"])
-        band=nodes.new("ShaderNodeMapRange")
-        band.location=(-485,280)
-        band.inputs["To Min"].default_value=max(.05,rough-.075)
-        band.inputs["To Max"].default_value=rough+.065
-        links.new(flake.outputs["Fac"],band.inputs["Value"])
-        links.new(band.outputs["Result"],bsdf.inputs["Roughness"])
+        coord.location=(-1080,260)
+        grain=nodes.new("ShaderNodeTexNoise")
+        grain.location=(-810,260)
+        grain.inputs["Scale"].default_value=1750 if fabric else (1050 if precious or coolmetal else 850)
+        grain.inputs["Detail"].default_value=2.0
+        grain.inputs["Roughness"].default_value=.68
+        links.new(coord.outputs["Object"],grain.inputs["Vector"])
+        if lacquered:
+            flakes=nodes.new("ShaderNodeTexVoronoi")
+            flakes.location=(-800,-180)
+            flakes.distance="EUCLIDEAN"
+            flakes.feature="F1"
+            flakes.inputs["Scale"].default_value=3600
+            flakes.inputs["Randomness"].default_value=.82
+            links.new(coord.outputs["Object"],flakes.inputs["Vector"])
+            fleckmask=nodes.new("ShaderNodeValToRGB")
+            fleckmask.location=(-520,-180)
+            fleckmask.color_ramp.elements[0].position=.025
+            fleckmask.color_ramp.elements[0].color=(1,1,1,1)
+            fleckmask.color_ramp.elements[1].position=.075
+            fleckmask.color_ramp.elements[1].color=(0,0,0,1)
+            links.new(flakes.outputs["Distance"],fleckmask.inputs["Fac"])
+            fleckcolor=nodes.new("ShaderNodeMixRGB")
+            fleckcolor.blend_type="MIX"
+            fleckcolor.inputs[1].default_value=rgba
+            fleckcolor.inputs[2].default_value=tuple(min(1.0,c*1.055+.004) for c in rgba[:3])+(1.0,)
+            links.new(fleckmask.outputs["Color"],fleckcolor.inputs[0])
+            links.new(fleckcolor.outputs["Color"],bsdf.inputs["Base Color"])
+        if lacquered or precious or coolmetal:
+            band=nodes.new("ShaderNodeMapRange")
+            band.location=(-490,310)
+            band.inputs["To Min"].default_value=max(.12,rough-.018)
+            band.inputs["To Max"].default_value=rough+.024
+            links.new(grain.outputs["Fac"],band.inputs["Value"])
+            links.new(band.outputs["Result"],bsdf.inputs["Roughness"])
         bump=nodes.new("ShaderNodeBump")
-        bump.location=(-210,-235)
-        bump.inputs["Distance"].default_value=.000115 if metal<.1 else .000029
-        bump.inputs["Strength"].default_value=.22
-        links.new(flake.outputs["Fac"],bump.inputs["Height"])
+        bump.location=(-220,-220)
+        bump.inputs["Distance"].default_value=.000035 if fabric else (.000010 if lacquered else .000012)
+        bump.inputs["Strength"].default_value=.16 if fabric else .11
+        if precious or coolmetal:
+            brush=nodes.new("ShaderNodeTexWave")
+            brush.location=(-810,-500)
+            brush.wave_type="BANDS"
+            brush.bands_direction="X"
+            brush.inputs["Scale"].default_value=2050
+            brush.inputs["Distortion"].default_value=.055
+            brush.inputs["Detail"].default_value=2.0
+            links.new(coord.outputs["Object"],brush.inputs["Vector"])
+            links.new(brush.outputs["Fac"],bump.inputs["Height"])
+        else:
+            links.new(grain.outputs["Fac"],bump.inputs["Height"])
         links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
-    if bevel and bpy.context.scene.render.engine=="CYCLES":
-        b=material.node_tree.nodes.new("ShaderNodeBevel")
-        b.location=(-460,0)
-        b.inputs["Radius"].default_value=.00023
-        b.samples=3
-        material.node_tree.links.new(b.outputs["Normal"],bsdf.inputs["Normal"] if glow else bump.inputs["Normal"])
+        if bevel and bpy.context.scene.render.engine=="CYCLES" and not fabric:
+            b=nodes.new("ShaderNodeBevel")
+            b.location=(-460,0)
+            b.inputs["Radius"].default_value=.00040
+            b.samples=3
+            links.new(b.outputs["Normal"],bump.inputs["Normal"])
     return material
+def measured_relief(lens, nodes, links, coord):
+    """Map the imported rear cut geometry onto the lens in local space.
+
+    Cast from both sides of the actual neutral GLB. The resulting scalar is
+    the thickness reduction in units of 0.4 mm. Contrast is illustrative.
+    """
+    from mathutils.bvhtree import BVHTree
+    import numpy as np
+    box=np.asarray([tuple(p) for p in lens.bound_box])
+    lo=box.min(axis=0)
+    hi=box.max(axis=0)
+    extent=hi-lo
+    axis=int(np.argmin(extent))
+    if abs(extent[axis]-.0016)>.00005:
+        raise ValueError("R03 is not on its 1.60 mm print datum")
+    x,y=(i for i in range(3) if i!=axis)
+    tree=BVHTree.FromPolygons([v.co for v in lens.data.vertices],
+                              [tuple(p.vertices) for p in lens.data.polygons])
+    size=384
+    levels=np.zeros((size,size,4),dtype=np.float32)
+    levels[:,:,3]=1
+    forward=Vector()
+    forward[axis]=1.
+    q=Vector(lo)
+    maximum=float(extent[axis])
+    for j in range(size):
+        q[y]=float(lo[y]+extent[y]*(j+.5)/size)
+        for i in range(size):
+            q[x]=float(lo[x]+extent[x]*(i+.5)/size)
+            q[axis]=float(lo[axis]-.002)
+            lower=tree.ray_cast(q,forward,.01)[0]
+            if lower is None: continue
+            q[axis]=float(hi[axis]+.002)
+            upper=tree.ray_cast(q,-forward,.01)[0]
+            if upper is None: continue
+            thickness=upper[axis]-lower[axis]
+            if thickness>.00115:
+                levels[j,i,:3]=max(0.,min(1.,(maximum-thickness)/.0004))
+    embossed=int((levels[:,:,0]>.8).sum())
+    if embossed<500:
+        raise ValueError(f"Check R03 reverse light pattern, only {embossed} samples")
+    print("Measured reverse lens relief",embossed,"high points on",size,"px map",flush=True)
+    image=bpy.data.images.new("R03 • measured wall reduction",width=size,height=size,alpha=False)
+    image.colorspace_settings.name="Non-Color"
+    image.pixels.foreach_set(levels.ravel())
+    image.update()
+    image.pack()
+    split=nodes.new("ShaderNodeSeparateXYZ")
+    split.location=(-900,-170)
+    links.new(coord.outputs["Generated"],split.inputs[0])
+    join=nodes.new("ShaderNodeCombineXYZ")
+    join.location=(-700,-170)
+    links.new(split.outputs[x],join.inputs[0])
+    links.new(split.outputs[y],join.inputs[1])
+    stamp=nodes.new("ShaderNodeTexImage")
+    stamp.image=image
+    stamp.extension="EXTEND"
+    stamp.location=(-500,-170)
+    links.new(join.outputs[0],stamp.inputs["Vector"])
+    return stamp.outputs["Color"]
+
+
+def diffuser(lens, emitters):
+    """Preview the uncalibrated light pool on a frosted disc.
+
+    Use the neutral lamp centres in lens coordinates. Both glove lights
+    retain their own pattern in the relaxed hand pose. Optical scattering
+    adds a finite blur radius to the simple distance and cosine falloff.
+    Units are metres. The display eyes have their own passive material.
+    """
+    def middle(ob):
+        return sum((Vector(c) for c in ob.bound_box),Vector())/8
+    center=middle(lens)
+    sources=[lens.matrix_world.inverted() @ ob.matrix_world @ middle(ob) for ob in emitters]
+    chest=len(sources)>1
+    name="Frost • "+lens.name
+    material=paint(name,"b3d4ea",.05,.40,.12,1.0,bevel=False)
+    nodes=material.node_tree.nodes
+    links=material.node_tree.links
+    bsdf=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
+    bsdf.inputs["Emission Color"].default_value=rgb("bee6ff")
+    coord=nodes.new("ShaderNodeTexCoord")
+    coord.location=(-1120,150)
+    def math_node(op,a,b,x,y):
+        n=nodes.new("ShaderNodeMath")
+        n.operation=op
+        n.location=(x,y)
+        for i,v in enumerate([a,b]):
+            if isinstance(v,(int,float)):
+                n.inputs[i].default_value=v
+            else:
+                links.new(v,n.inputs[i])
+        return n.outputs[0]
+    strength=None
+    blur=.016 if chest else .009
+    for index,pos in enumerate(sources):
+        y=340-230*index
+        node=nodes.new("ShaderNodeVectorMath")
+        node.operation="DISTANCE"
+        node.location=(-940,y)
+        node.label=emitters[index].name
+        links.new(coord.outputs["Object"],node.inputs[0])
+        node.inputs[1].default_value=pos
+        distance=node.outputs["Value"]
+        radius=math_node("MULTIPLY_ADD",distance,distance,-767,y)
+        radius.node.inputs[2].default_value=blur*blur
+        ratio=math_node("DIVIDE",(pos-center).length_squared+blur*blur,radius,-591,y)
+        pool=math_node("POWER",ratio,1.5,-420,y)
+        strength=pool if strength is None else math_node("ADD",strength,pool,-236,253)
+    gain=math_node("MULTIPLY_ADD",strength,(1.32 if chest else 4.25),-63,298)
+    gain.node.inputs[2].default_value=.28
+    if chest:
+        relief=measured_relief(lens,nodes,links,coord)
+        transmission=math_node("MULTIPLY_ADD",relief,.82,-162,-82)
+        transmission.node.inputs[2].default_value=1.
+        gain=math_node("MULTIPLY",gain,transmission,154,317)
+    links.new(gain,bsdf.inputs["Emission Strength"])
+    return material
+
+
+def tailor(ob):
+    # Use the embedded joint pattern and its seam coordinates in both viewers.
+    cloth=ob.data.materials[0] if ob.data.materials else None
+    if cloth is None or not cloth.use_nodes:
+        return False
+    nodes=cloth.node_tree.nodes
+    tex=next((n for n in nodes if n.type=="TEX_IMAGE" and n.image),None)
+    if tex is None:
+        return False
+    if not tex.image.packed_file:
+        tex.image.pack()
+    shader=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
+    shader.inputs["Sheen Weight"].default_value=.18
+    shader.inputs["Sheen Roughness"].default_value=.63
+    shader.inputs["Roughness"].default_value=.49
+    bump=nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value=.00072
+    bump.inputs["Strength"].default_value=.55
+    bump.location=(-170,-390)
+    cloth.node_tree.links.new(tex.outputs["Color"],bump.inputs["Height"])
+    cloth.node_tree.links.new(bump.outputs["Normal"],shader.inputs["Normal"])
+    ob["Base garment"]="Two overlapping stretch garments. Illustrative joint folds only."
+    return True
 
 
 def load(file):
@@ -132,7 +343,7 @@ def load(file):
 
 def place_light(collection,name,location,power,size,color,focus=(0,0,1),width=None):
     source=bpy.data.lights.new(name,"AREA")
-    source.energy=power
+    source.energy=power*.68
     source.color=rgb(color)[:3]
     source.shape="RECTANGLE" if width else "DISK"
     source.size=size
@@ -192,7 +403,7 @@ def render_studio(scene):
         prefs=bpy.context.preferences.addons["cycles"].preferences
         prefs.compute_device_type="OPTIX"
         prefs.refresh_devices()
-        if any(d.type=="OPTIX" for d in prefs.devices):
+        if not opts.cpu and any(d.type=="OPTIX" for d in prefs.devices):
             for d in prefs.devices:d.use=(d.type=="OPTIX")
             scene.cycles.device="GPU"
     except (RuntimeError,TypeError,KeyError):
@@ -202,16 +413,16 @@ def render_studio(scene):
     scene.render.image_settings.color_mode="RGBA"
     scene.render.image_settings.quality=95
     scene.render.resolution_percentage=100
-    scene.render.resolution_x=420 if opts.draft else 1152
-    scene.render.resolution_y=800 if opts.draft else 2160
+    scene.render.resolution_x=opts.resolution if opts.resolution>0 else (420 if opts.draft else 1152)
+    scene.render.resolution_y=round(scene.render.resolution_x*1.875)
     scene.view_settings.view_transform="AgX"
-    scene.view_settings.look="AgX - Medium High Contrast"
-    scene.view_settings.exposure=0
+    scene.view_settings.look="AgX - High Contrast"
+    scene.view_settings.exposure=-.21
     world=bpy.data.worlds.new("Silk studio")
     world.use_nodes=True
     bg=world.node_tree.nodes.get("Background")
-    bg.inputs[0].default_value=(.56,.61,.72,1)
-    bg.inputs[1].default_value=.45
+    bg.inputs[0].default_value=(.56,.61,.76,1)
+    bg.inputs[1].default_value=.146
     scene.world=world
 
 
@@ -226,19 +437,27 @@ def create_scene():
     render_studio(scene)
     metal={"Gold","Champagne","Pewter","Steel"}
     textile={"Liner","Carbon","Matte"}
-    colors=dict(catalog["colors"],Crimson="a70e21",Gold="e4ae5c",Matte="33333a")
+    colors=dict(catalog["colors"],Crimson="8e1217",Garnet="5b0e12",Scarlet="ae231f",Gold="c0975b",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
     finishes={k:paint(k,v,.05 if k in textile else .8 if k in metal else .62,
                        .74 if k in textile else .245 if k in metal else .26,.0 if k in textile else .58,
                        .22 if k=="Ice" else 0., k not in textile) for k,v in colors.items()}
-    finishes["Light"]=paint("Illuminated diffuser","bcf4ff",.08,.33,.08,2.4)
-    base=paint("Base layer","2e3037",.0,.83,bevel=False)
+    finishes["Opal"]=paint("Opal display insert","d4f1ff",.04,.31,.18,.69)
+    knit={name:paint("Knit "+name,col,.09,.52,bevel=False) for name,col in
+          {"Garnet":"720e1c","Crimson":"9d1723","Steel":"60626e","Pewter":"969699","Scarlet":"9d1723"}.items()}
+    base=paint("Base layer","1b2028",.0,.83,bevel=False)
     stock=paint("Reference","817d76",0.,.86,bevel=False)
     mechanics=group("01  •  Manual pivots")
     suits={"Common":group("Common"),"43":group("Mark 43"),"46":group("Mark 46")}
+    display=group(DISPLAY,suits["Common"])
     sections={}
     controls=build_rig(mechanics)
     scene.view_layers[0].update()
-    objects=load("shells.glb" if opts.demo else "armor.glb")
+    objects={}
+    sources=catalog.get("meshFiles",["shells.glb"]) if opts.demo else ["armor.glb"]
+    for source in sources:
+        objects.update(load(source))
+    if set(objects)!=set(parts):
+        raise ValueError("Catalog and loaded assembly differ",sorted(set(objects)^set(parts))[:12])
     missing=set(parts)-set(objects)
     if missing or len(objects)!=len(parts):raise ValueError("Import mismatch "+str(sorted(missing)[:7]))
     for key,obj in objects.items():
@@ -246,7 +465,7 @@ def create_scene():
         section=(p["mark"],p["region"])
         if section not in sections:
             sections[section]=group(" • ".join(section),suits[p["mark"]])
-        move(obj,sections[section])
+        move(obj,display if p["mount"]=="display" else sections[section])
         obj["Inventory"]=key
         obj["Name"]=p["name"]
         obj["Surface"]=p["finish"]
@@ -255,18 +474,38 @@ def create_scene():
         obj["Mount"]=catalog["installation"][p["mount"]]
         obj.data.name=key+"  •  "+p["name"]
         obj.data.materials.clear()
-        obj.data.materials.append(finishes["Light"] if key in {"C-R03","C-D12-L","C-D12-R"} else finishes[p["finish"]])
+        surface=p["finish"]
+        if surface=="Ice" and p["mount"]=="display":surface="Opal"
+        cloth=p.get("mount") in ("textile","toe-knit","rib-strap","web-end") and not p["printable"]
+        obj.data.materials.append(knit[surface] if cloth and surface in knit else finishes[surface])
         if p["movement"] in ("wing","visor"):
             pivot=controls["wing-"+p["side"] if p["movement"]=="wing" else "visor"]
             obj.parent=pivot
             obj.matrix_parent_inverse=pivot.matrix_world.inverted()
+    bpy.context.view_layer.update()
+    for k,lamps in (("C-R03",("C-R04","C-R08")),("C-D12-L",("C-D13-L",)),("C-D12-R",("C-D13-R",))):
+        lens=objects[k]
+        lens.data.materials[0]=diffuser(lens,[objects[lamp] for lamp in lamps])
     forms=load("stock.glb" if opts.demo else "forms.glb")
     mannequin=group("Fit form")
-    alternate=group("Scan reference")
+    alternate=group("Open reference")
     for k,ob in forms.items():
-        move(ob,mannequin if k=="Neutral" else alternate)
-        ob.data.materials.clear()
-        ob.data.materials.append(base if k=="Neutral" else stock)
+        garment=k in ("Neutral","Stance")
+        move(ob,mannequin if garment else alternate)
+        if k.startswith("Cloth_"):
+            ob.data.materials.clear()
+            ob.data.materials.append(objects[k[6:]].data.materials[0])
+        elif not garment or not tailor(ob):
+            ob.data.materials.clear()
+            ob.data.materials.append(base if garment else stock)
+    # Convert each calibrated glTF Y-up motion into Blender world axes. Keep
+    # the mechanisms editable in neutral in the native file. These transforms
+    # are only applied for stills and reset between camera changes.
+    stance=catalog.get("presentation",{})
+    swap=Matrix.Rotation(math.radians(90),4,"X")
+    transforms={k:swap@Matrix(m)@swap.inverted() for k,m in stance.get("matrices",{}).items()}
+    binding={k:(transforms[group],objects[k].matrix_basis.copy(),objects[k].data)
+             for k,group in stance.get("groups",{}).items()}
     # Cord assemblies flex. Separate still shapes avoid a rigid rotating cord.
     closed=group("Lines • shut",mechanics)
     full=group("Lines • open",mechanics)
@@ -280,33 +519,101 @@ def create_scene():
         ob.data.materials.clear()
         ob.data.materials.append(finishes[parts[k]["finish"]])
     studio=group("Studio")
-    place_light(studio,"Warm key",(-1.85,-2.3,3.2),245,2.0,"fff2e5",width=1.1)
-    place_light(studio,"Side strip",(1.75,-.65,1.35),82,.43,"d1e3ff",width=2.4)
-    place_light(studio,"Shoulder rim",(-1.7,1.2,2.55),248,1.7,"dce7ff",width=.56)
-    place_light(studio,"Crown ribbon",(.72,.2,3.4),145,2.3,"fff2dd",width=.37)
-    place_light(studio,"Back key",(.4,2.7,1.5),110,1.3,"fff0df")
+    # A high rectangular key, two vertical cards and a low floor bounce.
+    place_light(studio,"Window",(-2.4,-1.8,3.25),294,2.54,"fff4df",focus=(0,0,1.45),width=2.24)
+    place_light(studio,"Top return",(-.72,-.68,3.57),118,2.62,"eff7ff",focus=(0,0,1.39),width=.65)
+    place_light(studio,"Cold rim",(1.23,.58,1.72),83,.28,"b5d5ff",width=2.84)
+    place_light(studio,"Warm rim",(-1.4,1.18,1.68),93,.48,"ffdfb7",width=2.54)
+    place_light(studio,"Silver card",(1.34,-2.32,1.20),75,1.39,"c8dfff",width=2.45)
+    place_light(studio,"Dorsal strip",(0,2.28,2.71),101,2.91,"ffebdd",focus=(0,0,1.41),width=1.05)
+    place_light(studio,"Kicker",(1.5,-1.5,.37),42,.48,"dbebfb",focus=(0,0,.33),width=.83)
+    place_light(studio,"Sole return",(-1.24,-1.05,.39),29,.68,"eee5dd",focus=(0,0,.4),width=1.42)
+    place_light(studio,"Low card",(-.28,-2.64,.45),24,2.22,"d0e4ff",focus=(0,0,.78),width=.54)
+    place_light(studio,"Narrow card",(2.3,-.78,1.9),22,.175,"f9f3e9",focus=(0.,0.,1.32),width=2.18)
+    place_light(studio,"Box return",(.17,-2.55,1.71),16,1.14,"eef5ff",focus=(0,0,1.42),width=.46)
+    bpy.ops.mesh.primitive_plane_add(size=30,location=(0,0,-.0243))
+    ground=bpy.context.object
+    ground.name="Contact shadows"
+    move(ground,studio)
+    ground.is_shadow_catcher=True
+    ground.data.materials.append(paint("Floor","676c73",.06,.6,bevel=False))
     camera_data=bpy.data.cameras.new("Assembly camera")
     camera=bpy.data.objects.new("Assembly camera",camera_data)
     studio.objects.link(camera)
     camera_data.type="ORTHO"
     camera_data.ortho_scale=2.07
     scene.camera=camera
-    def choose(mark,view):
+    projections={}
+    def choose(mark,view,use_stance=False):
+        if "Stance" in forms:
+            forms["Stance"].hide_render=forms["Stance"].hide_viewport=not use_stance
+        forms["Neutral"].hide_render=forms["Neutral"].hide_viewport=use_stance
+        for k,(motion,rest,mesh) in binding.items():
+            ob=objects[k]
+            if "Cloth_"+k in forms:
+                ob.data=forms["Cloth_"+k].data if use_stance else mesh
+            else:
+                ob.matrix_basis=motion@rest if use_stance else rest
         for number in ("43","46"):
             suits[number].hide_render=suits[number].hide_viewport=(mark!=number)
         alternate.hide_render=alternate.hide_viewport=True
+        display.hide_render=display.hide_viewport=view in ("Entry","Lift")
         full.hide_render=full.hide_viewport=(view!="Entry")
         closed.hide_render=closed.hide_viewport=(view=="Entry")
         for key,obj in controls.items():
             index=0 if key=="visor" else 2
             obj.rotation_euler[index]=(math.radians(obj["Open angle in degrees"]) if (
                 (view=="Entry" and key.startswith("wing")) or (view=="Lift" and key=="visor")) else 0.)
-        a=math.radians({"Front":-12,"Back":168,"Entry":142,"Lift":-38,"Side":90}.get(view,0))
-        target=Vector((0,0,.91))
-        camera.location=target+Vector((5*math.sin(a),-5*math.cos(a),.23))
+        angle={"Front":0,"Back":180,"Entry":141,"Lift":-24,"Side":90,"Studio":-20,"ChestDetail":-18,
+               "Portrait":-20,"Helmet":-27,"Profile":75,"BackDetail":141,"Reverse":153,"Rear":160}
+        # Close-ups use the catalog object's actual pivot in this build.
+        # Keep them on the neutral fixture so a browser ray can select the
+        # same shell through the Cycles photograph at any zoom setting.
+        detail={
+            # part, yaw, camera depth, frame height, elevation, ratio, z trim
+            "Reactor": ("C-R03",-11.,.83,.225,.036,1.26,0.),
+            "Yoke": ("C-S01-L",40.,1.28,.43,.15,1.12,-.044),
+            "Hinge": ("C-G44-L",147.,1.14,.408,.09,1.03,-.004),
+            "Cuff": ("C-F05-L",75.,1.12,.455,.1,.98,-.014),
+            "Glove": ("C-D01-L",79.,1.04,.324,.096,.94,-.051),
+            "Waist": ("C-P01",-8.,1.62,.63,.075,1.19,.046),
+            "Knee": ("C-K01-L",19.,1.15,.448,.082,1.04,-.035),
+            "Boot": ("C-O03-L",58.,1.23,.372,.31,1.25,.027),
+        }
+        # Vertical sensor fit gives a physical field height in meters for every crop.
+        dist,height,target_z,elevation,rw={
+            "Studio":(4.75,2.066,.932,-.029,.63),
+            "Portrait":(2.28,.89,1.501,.009,1.05),
+            "ChestDetail":(1.8,.76,1.29,.12,.98),
+            "Helmet":(1.76,.398,1.713,.026,1.18),
+            "BackDetail":(2.27,.88,1.49,.058,.92),
+            "Rear":(4.88,2.065,.922,.01,.63)
+        }.get(view,(6.8,2.08,.911,.014,.54))
+        target=Vector((0,0,target_z))
+        if view in detail:
+            key,yaw,dist,height,elevation,rw,trim=detail[view]
+            angle[view]=yaw
+            ob=objects[key]
+            target=ob.matrix_world @ (sum((Vector(c) for c in ob.bound_box),Vector())/8)
+            target.z+=trim
+        a=math.radians(angle[view])
+        camera_data.type="PERSP" if view in detail or view in ("Studio","Portrait","ChestDetail","Helmet","BackDetail","Rear") else "ORTHO"
+        camera_data.sensor_fit="VERTICAL"
+        camera_data.sensor_height=36
+        camera_data.lens=dist*36/height
+        camera_data.ortho_scale=height
+        camera.location=target+Vector((dist*math.sin(a),-dist*math.cos(a),elevation*dist))
         camera.rotation_euler=(target-camera.location).to_track_quat("-Z","Y").to_euler()
+        h=round(1.875*opts.resolution) if opts.resolution else (890 if opts.draft else 2304)
+        if view in detail and opts.resolution:
+            h=round(1.4*opts.resolution)
+        scene.render.resolution_y=h
+        scene.render.resolution_x=round(h*rw)
+        projections[view]=dict(yaw=angle[view],height=height,center=target.z,x=target.x,forward=-target.y,depth=dist,tilt=elevation,
+                              ratio=scene.render.resolution_x/h, stance=use_stance, perspective=camera_data.type=="PERSP")
+        ground.hide_render=ground.hide_viewport=view not in ("Studio","Rear","Back","Front","Side")
         bpy.context.view_layer.update()
-    choose("46","Front")
+    choose("46","Studio")
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active=objects["46-H10"]
     for screen in bpy.data.screens:
@@ -325,7 +632,7 @@ def create_scene():
         "Every inventory object has an ID, finish and mounting note in Custom Properties. Meshes are in physical scale. "
         "Use the three manual pivots in collection 01, select a pivot and enter its signed open angle about the indicated axis. "
         "For fully open doors hide Lines • shut and show Lines • open. For intermediate angles hide both cord collections. "
-        "Hide the Fit form before viewing a reference pose. The pose and mechanical stops are studies. Fit on card before printing. "
+        "The open reference excludes the shorts flare. Hide the Fit form before viewing it. The pose and mechanical stops are studies. Fit on card before printing. "
         "This file uses no external scripts or linked assets.\n")
     for collection in list(bpy.data.collections):
         if not collection.all_objects and collection!=alternate:
@@ -338,10 +645,11 @@ def create_scene():
     if not opts.only_save:
         scene.render.use_persistent_data=True
         for view in opts.renders:
-            for mark in ("46","43"):
-                choose(mark,view)
+            for mark in opts.marks:
+                choose(mark,view,bool(stance) and view in {"Studio","Portrait","Helmet","Rear"})
                 scene.render.filepath=str(out/(view+"-"+mark+".webp"))
                 bpy.ops.render.render(write_still=True)
+        (out/"Cameras.json").write_text(json.dumps({v:projections[v] for v in opts.renders},indent=2)+"\n",encoding="utf8")
 
 
 if opts.check:

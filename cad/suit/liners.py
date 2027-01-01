@@ -9,6 +9,7 @@ import trimesh
 from geometry import Sweep, circle, flat
 from fitting import SIDES, transform_matrix
 from hardware import rounded_box, rotate, hand
+from controls import TABS, TAB_YAW
 
 
 def handle(reg,code,label,item,center,yaw,finish):
@@ -20,6 +21,33 @@ def handle(reg,code,label,item,center,yaw,finish):
     mesh.metadata["print_datum"]=datum
 
 
+def woven_end(reg, code, center, yaw):
+    """A parked web end through the two real grip slots.
+
+    This models the short moving end only. Continue from the upper return
+    into its own garment strap. Nothing joins an opening across the back.
+    """
+    from shapely.geometry import LineString
+    key,width,label,finish={
+        "G53":("G55",50,"Upper peel web","Garnet"),
+        "G54":("G56",25,"Lower peel web","Garnet"),
+        "P16":("P19",12,"Apron pull web","Garnet"),
+        "P17":("P20",25,"Belt release web","Carbon"),
+    }[code]
+    end=-15 if code=="P16" else -41
+    route=[(17,-1.55),(10,-1.55),(9,-.55),(9,3.52),
+           (8,4.52),(2,4.52),(1,3.52),(1,-.55),
+           (0,-1.55),(-15,-1.55)]
+    if end<-15:
+        route.extend([(-19,1.5),(-25,3.9),(end,3.9)])
+    profile=LineString(route).buffer(.6,cap_style=2,quad_segs=6)
+    web=trimesh.creation.extrude_polygon(profile,width,engine="earcut")
+    # Map local length and stand-off onto the same OpenSCAD grip datum.
+    web.vertices=np.column_stack([web.vertices[:,2]-width/2,web.vertices[:,0],web.vertices[:,1]])
+    pose=transform_matrix(center) @ rotate(yaw,[0,0,1]) @ rotate(90,[1,0,0])
+    reg.add(key,label,finish,web.apply_transform(pose),mount="web-end",printable=False)
+
+
 def build_releases(reg):
     z=reg.fit.waist
     for sign in SIDES:
@@ -27,10 +55,11 @@ def build_releases(reg):
         for code,label,item,center,yaw,finish,region,mode in [
             ("G53","Upper peel grip · 50 mm","peel-50",(168,-169,99),24,"Scarlet","Entry","upper-peel"),
             ("G54","Lower peel grip · 25 mm","peel-25",(210,-146,10),33,"Scarlet","Entry","tear"),
-            ("P16","Lift-off apron grip · 12 mm","peel-12",(84,-178,-108),9,"Garnet","Pelvis","peel"),
+            ("P16","Lift-off apron grip · 12 mm","peel-12",(27,-185,-108),9,"Garnet","Pelvis","peel"),
             ("P17","Belt grip · 25 mm","peel-25",(243,-79,-68),75,"Carbon","Pelvis","hip-release")]:
             reg.group(region,sign=sign,matrix=frame,mount=mode,move="access" if code=="P16" else "")
             handle(reg,code,label,item,center,yaw,finish)
+            woven_end(reg,code,center,yaw)
 
 
 def build_layers(reg):
@@ -49,57 +78,123 @@ def build_layers(reg):
               (22,4),(-22,4),(-34,9)],offset=7.5)
     for sign,side in SIDES.items():
         mat=transform_matrix((0,0,pz),side=sign)
-        reg.group("Entry",sign=sign,matrix=mat,mount="carrier")
-        # This return connects the underarm band to the fixed leaf of the hinge.
-        # The top and rear are free for access. Keep daylight below the axilla.
+        reg.group("Entry",sign=sign,matrix=mat,mount="side-sling")
+        # Keep the upper wing on this side of the stationary textile
+        # support. It ends forward of the hinge and below the free shoulder.
         def sideband(u,v,t):
-            start=np.interp(v,[-117,-50,32,80],[210,216,217,191])
-            x=np.interp(u,[-23,0,40,80,101,115],[0,-2,1,7,17,53])
-            return np.column_stack((start+x+t,u,v))
-        reg.panel("G40","Underarm return","Crimson",sideband,
-                  [(-21,-17),(-9,15),(55,31),(86,22),(96,0),(101,-76),
-                   (65,-96),(-15,-89)],offset=-5)
+            start=np.interp(v,[-117,-50,32,72,116,164],[210,216,217,215,208,203])
+            x=np.interp(u,[-64,-36,-23,0,40,80,101,115,141],[-20,-4,0,-2,1,7,17,53,65])
+            upper=np.clip((v-37)/60,0,1)
+            wrap=np.interp(u,[-64,-31,-7,22,48,75,96,111,141],
+                           [-26,-2,5,5,-1,-9,-16,-26,-37])
+            # A wide rolled ridge follows the ribs and dies into the aft bevel.
+            rib=3.8*np.maximum(0,1-abs(u-.40*(v-84)-38)/17)**1.5
+            rear_scoop=12.4*np.clip((u-97)/14,0,1)*np.maximum(0,1-abs(v-75)/32)
+            shape=upper*(wrap+rib)-rear_scoop
+            return np.column_stack((start+x+shape+t,u,v))
+        reg.panel("G40","Sculpted axillary return","Crimson",sideband,
+                  [(-21,-17),(-12,27),(-24,54),(-42,87),(-42,104),(-27,106),
+                   (3,108),(31,109),(54,108),(74,108),(87,124),(103,115),
+                   (117,99),(118,81),(110,57),(101,21),(96,0),(101,-76),
+                   (65,-96),(-15,-89)],offset=-5.82,area=15,wall=3.20)
         reg.trim("G41","Side stripe","Garnet",sideband,
-                 [(-7,-56),(11,-28),(20,-32),(8,-51),(64,-80),(10,-70)],offset=-2.4)
-        reg.trim("G42","Hinge fairing","Gold",sideband,
-                 [(29,-13),(54,20),(75,15),(43,-21),(82,-59),(66,-60)],offset=-2.4)
+                 [(-7,-56),(11,-28),(20,-32),(8,-51),(64,-80),(10,-70)],offset=-2.15)
+        reg.trim("G42","Stepped axillary vane","Gold",sideband,
+                 [(29,-13),(37,38),(53,70),(48,90),(33,97),(46,101),
+                  (66,97),(73,84),(69,65),(52,33),(49,5),(72,-28),
+                  (82,-59),(66,-60)],offset=-2.05,area=10,wall=2.06)
         reg.panel("G43","Rear support sling","Liner",sideband,
                   [(-17,9),(68,34),(103,19),(114,9),(114,-48),(93,-59),(-19,-64)],
                   offset=-12,wall=1.5,printable=False,mount="textile")
         rear=transform_matrix((axis*sign,py,pz),side=sign)
         reg.group("Entry",sign=sign,matrix=rear,mount="rail")
         def shroud(u,v,t):
-            return np.column_stack((u, 6+3*np.sin(np.pi*(u-14)/21)+t,v))
+            # Wrap the stationary side only. The slot for G31/G32 and the
+            # swept volume behind the left/right leaves remain open.
+            a=np.interp(u,[0,6.7,12.2,18.2,23.6,28.1,31,34.2],[0,.1,.14,.43,.91,1.2,1.44,1.56])
+            x=np.interp(u,[0,6.7,12.2,18.2,23.6,28.1,31,34.2],[9,15,20,26,31,35,37,38])
+            x+=np.interp(v,[-98,-34,31,70,140],[1,0,-3,-5,-5])*np.clip((u-9)/10,0,1)
+            y=np.interp(u,[0,6.7,12.2,18.2,23.6,28.1,31,34.2],[10,13,15,15,13,11,9,6])
+            return np.column_stack((x+t*np.sin(a), y+t*np.cos(a),v))
         reg.panel("G44","Outer hinge guard","Garnet",shroud,
-                  [(15,-99),(27,-104),(32,-86),(32,61),(28,112),(13,108),(13,46),(14,-72)])
-        reg.trim("G45","Hinge guard flash","Crimson",shroud,[(20,-67),(26,-35),(26,66),(19,91)])
+                  [(3,-93),(8,-101),(24,-107),(30,-93),(33,-64),(34,16),
+                   (30,81),(26,138),(16,145),(8,131),(4,46)],wall=2.6,area=9)
+        reg.trim("G45","Hinge guard flash","Crimson",shroud,
+                 [(9,-69),(12,-51),(14,-44),(18,2),(16,39),(11,48),(11,90),
+                  (17,125),(22,127),(25,76),(24,49),(29,-10),(29,-70),(22,-94),(11,-85)],
+                  area=5,offset=3.65,wall=2.15)
+        # A second, independently removable return shields the pull posts.
+        # The lower and inboard edges stay open for free lead and inspection.
+        def guard(u,v,t):
+            u0=[0,14,31,44,58,68,80,98,116,141,156]
+            a=np.interp(u,u0,[.53,.59,.74,.94,1.24,1.41,1.57,1.65,1.72,1.86,1.98])
+            x=np.interp(u,u0,[21,32,41,50,55,56,55,53,51,46,42])
+            y=np.interp(u,u0,[85,78,72,63,54,40,28,10,-7,-32,-46])
+            amount=np.interp(v,[-180,-154,-135,-112,-92,-69,-39],[.95,1.,1.,1.,.92,.84,.8])
+            # A kicked outer crease follows the curve over the cap.
+            k=np.clip(1-abs(v+97-.23*(u-38))/15,0,1)*3
+            return np.column_stack(((x-14)*amount+14+(t+k)*np.sin(a),
+                                    y*amount+(t+k)*np.cos(a),v))
+        reg.panel("G60","Pull post shield","Crimson",guard,
+                  [(14,-119),(15,-144),(32,-154),(51,-145),(66,-119),(93,-113),(127,-117),
+                   (151,-101),(151,-86),(126,-62),(84,-52),(62,-69),(39,-76),(22,-94)],
+                  radius=2.4,wall=2.46,area=12)
+        reg.trim("G61","Pull post crest","Gold",guard,
+                 [(21,-118),(25,-137),(42,-143),(61,-104),(86,-101),(142,-98),
+                  (137,-84),(113,-82),(56,-96),(39,-125),(29,-118),(24,-107)],
+                 offset=3.8,wall=2.15,area=10)
+        # A separate hand-removable shell over the outside rail, on
+        # the stationary side. Remove this first for access to both pins.
+        def brow(u,v,t):
+            stations=[55,78,89,103,117,128,142,153,162,177]
+            x=np.interp(u,stations,[238,248,254,264,280,289,295,298,299,295])
+            taper=np.interp(v,[-82,-39,-8,46,76,105,143],[0,1,2,0,-2,-4,-6])
+            angle=np.interp(u,stations,[.43,.52,.64,.83,.87,1.03,1.28,1.51,1.62,1.8])
+            swage=3.1*np.clip(1.-abs(u-.11*(v+62)-99)/18,0,1)**1.8
+            n=swage+t
+            return np.column_stack((x+taper+n*np.sin(angle),u-n*np.cos(angle),v))
+        reg.group("Entry",sign=sign,matrix=mat,mount="side-sling")
+        reg.panel("G69","Fixed rail cheek","Crimson",brow,
+             [(74,-52),(101,-77),(127,-73),(143,-48),(154,-21),(157,16),
+              (156,80),(154,136),(137,155),(116,155),(102,147),(96,117),
+              (74,41),(74,14),(92,-22)],wall=2.6,area=8,radius=2.7)
+        reg.trim("G70","Swept rail channel","Garnet",brow,
+             [(83,-44),(103,-57),(127,-52),(128,-31),(114,-29),(105,-10),
+              (105,23),(134,69),(139,115),(129,141),(115,127),(108,99),(118,75),
+              (87,31),(83,16),(100,-27)],offset=3.8,wall=2.2,area=5,radius=2.1)
         # The rib is integral. A separate textile tail keeps each handle soft at the hand.
         reg.group("Entry",sign=sign,matrix=mat,mount="pull")
-        handle(reg,"G51","Open · ribbed tab","open",(125,-193,-98),29,"Amber")
-        handle(reg,"G52","Close · smooth tab","close",(163,-179,-91),29,"Carbon")
-        # These flexible accents dress the bend zones. Never glue them across two rigid shells.
-        reg.group("Elbows",sign=sign,matrix=f.arm[sign] @ transform_matrix((0,0,-f.arm_info[side]["upper_mockup"])),
-                  mount="textile")
-        elastic=Sweep([(-39,60,61,0,0),(0,61,62,0,0),(40,60,61,0,0)],61)
-        for i in range(3):
-            v=-10+i*12
-            reg.panel("E1"+str(i+1),"Flexible elbow rib","Steel" if i==1 else "Matte",elastic,
-                      [(-57,v-4),(-28,v-6),(28,v-6),(53,v-4),(52,v+4),(22,v+3),
-                       (-31,v+3),(-56,v+6)],wall=1.7,printable=False)
-
+        handle(reg,"G51","Open · ribbed tab","open",TABS[True],TAB_YAW,"Amber")
+        handle(reg,"G52","Close · smooth tab","close",TABS[False],TAB_YAW,"Carbon")
         # Two top segments conceal the independent thigh suspender straps.
         reg.group("Thighs",sign=sign,matrix=transform_matrix((0,0,f.joint-6),side=sign),mount="thigh")
-        upper=Sweep([(-175,127,147,119,11),(-84,133,158,118,16),
-                     (0,134,164,119,19)],110)
-        reg.panel("T05","Upper thigh tasset","Garnet",upper,
-                  [(-4,-98),(6,-73),(42,-41),(75,-36),(110,-48),(111,-76),
-                   (87,-86),(14,-111),(-9,-113)],offset=18)
-        reg.trim("T06","Floating thigh edge","Crimson",upper,
-                 [(0,-95),(26,-70),(52,-49),(99,-48),(85,-67),(42,-90),(4,-104)],offset=20.65)
+        from thigh import hip_surface, hip_fraction
+        contour=hip_surface(f,sign)
+        scale=.65+.015*hip_fraction(f)
+        def upper(u,v,t):
+            return contour(u,v*scale,t)
+        backing=reg.panel("Y02","Soft tasset backing","Carbon",upper,
+                  [(-18,-120),(-21,-61),(12,-27),(62,-3),(104,-4),(126,-25),
+                   (121,-104),(102,-106),(58,-120),(14,-129),(-7,-130)],
+                  offset=5.0,wall=0.9,area=12,mount="textile",printable=False)
+        backing.metadata["stockGroup"]="stretch-hip-yoke"
+        reg.panel("T05","Upper thigh tasset","Crimson",upper,
+                  [(-13,-135),(-20,-71),(17,-44),(64,-16),(103,-12),(128,-32),
+                   (121,-106),(99,-102),(60,-113),(18,-136),(-1,-145)],offset=7.5,area=14)
+        reg.trim("T06","Floating thigh edge","Scarlet",upper,
+                 [(-8,-125),(21,-103),(71,-69),(115,-67),(84,-92),(43,-110),(1,-136)],offset=10.15)
         reg.group("Thighs",sign=sign,matrix=transform_matrix((0,0,f.joint),side=sign),mount="thigh")
-        reg.panel("T07","Rear thigh tasset","Garnet",upper,
-                  [(190,-84),(243,-58),(295,-79),(362,-93),(433,-111),
-                   (425,-144),(333,-159),(268,-132),(224,-138)],offset=7)
+        reg.panel("T07","Rear thigh tasset","Garnet",hip_surface(f,sign,rear=True),
+                  [(199,-148),(219,-121),(286,-108),(333,-118),(388,-139),
+                   (366,-185),(316,-203),(265,-175),(227,-164)],offset=6.5)
+        # The return sits between the raised edge and the hamstring shield.
+        side_cap=hip_surface(f,sign,rear=True)
+        reg.panel("T19","Greater trochanter fairing","Crimson",side_cap,
+                  [(127,-117),(131,-72),(145,-58),(172,-57),(194,-68),(210,-105),
+                   (208,-126),(187,-141),(166,-117),(152,-104)],offset=5.9,area=18)
+        reg.trim("T20","Hip vent rib","Pewter",side_cap,
+                 [(143,-80),(162,-71),(174,-80),(198,-109),(196,-123),
+                  (173,-101),(165,-88),(144,-89)],offset=8.7,area=10)
         # Shoe and sole are simple clearance aids only. Never print a walking surface.
         ankle=f.mm["knee_height_"+side]-f.mm["shin_length_"+side]
         sec=f.section(max(ankle,115),"leg",sign)
@@ -124,6 +219,9 @@ def build_layers(reg):
         # These foam spats stay on the shoe and terminate below the shin.
         gaiter = Sweep([(89,58,63,0,-61),(130,61,65,0,-65),(176,58,62,0,-70)],61)
         reg.group("Boots",sign=sign,matrix=transform_matrix((sec["cx"]*sign,cy,-f.a["sole_rise"]),side=sign),mount="textile")
-        reg.panel("O12","Flexible ankle spat","Garnet",gaiter,
+        from boot_rails import ribbing, ankle_rails
+        knit=reg.panel("O12","Ribbed ankle wrap","Garnet",gaiter,
                   [(62,92),(123,99),(155,114),(209,116),(243,104),(312,91),
-                   (312,158),(215,174),(145,171),(70,156)],wall=2.2,area=24,printable=False)
+                   (312,158),(215,174),(145,171),(70,156)],wall=2.2,area=8,printable=False)
+        ribbing(knit,99.,168.,9.,.38)
+        ankle_rails(reg,gaiter)

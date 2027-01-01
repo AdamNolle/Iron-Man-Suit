@@ -131,7 +131,7 @@ def cord_map(b,reg,opening):
         b.end_clip()
         if tile==0:
             b.txt(15,65,"REAR THROAT",9,BOLD,RED)
-            b.para(15,72,f"Run  {d[-1]:.1f} mm\nStroke  {abs(route0.length-route1.length):.2f} mm\nTo tab  {np.linalg.norm(route0.tail[-1]-route0.tail[0])+6:.1f} mm\nSleeve OD 6 mm · cord 2 mm",74,9.1,5.3,SOFT)
+            b.para(15,72,f"Run  {d[-1]:.1f} mm\nStroke  {abs(route0.length-route1.length):.2f} mm\nTo tab  {route0.lead_to_tab:.1f} mm\nSleeve OD 6 mm · cord 2 mm",74,9.1,5.3,SOFT)
         else:
             b.txt(116,187,"FRONT TAB",9,BOLD,RED)
             b.para(116,194,"Capture the sleeve on its own textile layer. Confirm free payout with both ends visible. Choose finished lengths after a weighted dummy test.",78,9.5,4.7,SOFT)
@@ -149,7 +149,9 @@ def main():
         ("Chest and light cassette",r.fit.reactor,{"Chest","Reactor","Entry","Back"}),
         ("Waist and moving leaves",r.fit.waist+33,{"Chest","Abdomen","Entry","Back"}),
         ("Belt releases and waist",r.fit.waist-68,{"Abdomen","Entry","Pelvis","Power"}),
-        ("Hip armor and front apron",r.fit.joint+72,{"Pelvis","Power","Thighs"})
+        ("Hip armor and front apron",r.fit.joint+72,{"Pelvis","Power","Thighs"}),
+        ("Upper thigh and hip overlap",r.fit.joint-105,{"Pelvis","Thighs"}),
+        ("Mid thigh and rail",r.fit.joint-220,{"Thighs"})
     ]:
         zone,visible=station(b,r,body,name,level,regions)
         keys[name]=zone

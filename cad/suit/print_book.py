@@ -288,7 +288,7 @@ def front(b,manifest,plan,seq,parts):
     b.start("01   /   Process","Open the 3MF as a project",
             "Use the saved parameters as a starting point. Clean the plate for your actual filament and sheet. Check the filament manufacturer’s recommendations first.")
     for i,(title,note) in enumerate([
-        ("Fit on paper and print the gauges first","Check the shoulder, arm and ankle templates, held seated belt and helmet sight openings. After that, print the hand-assembly gauge bed on page 4. Use the optional finish bed if you want to compare the raw color and coating."),
+        ("Fit on paper and print the gauges first","Check the shoulder, arm and ankle templates, standing belt release and helmet sight openings. After that, print the hand-assembly gauge bed on page 4. Use the optional finish bed if you want to compare the raw color and coating."),
         ("Match the MK3S+ sheet and nozzle","Use the 0.4 mm nozzle, 0.20mm QUALITY @MK3 and Generic PETG. Pick the matching calibrated textured or satin sheet. Wipe a cool sheet per Prusa instructions. Dry the filament as directed by its maker if it pops or strings heavily."),
         ("Preserve scale and placement","Load the 3MF as a project. Keep scale at 100%, snug supports and the 3 mm brim. Match the listed spool color. Changes to layout, nozzle, temperatures or supports need a fresh slice and preview."),
         ("Inspect the sliced layers","Check every first island, brim, support tower, wall, functional hole and last layer. Look for support trapped in the bores, twist slots and lamp trays. Hold a job whose support cannot come away without damaging the fit."),

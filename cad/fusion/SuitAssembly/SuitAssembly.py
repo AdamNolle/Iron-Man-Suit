@@ -109,7 +109,8 @@ def create_component(parent_occurrences, name, transform=None):
 def build_design(app, design, root_path, staging):
     workshop = root_path / "private" / "Workshop"
     manifest_path = workshop / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
     if manifest.get("units") != "mm":
         raise ValueError("Workshop manifest must declare millimeters")
 
@@ -152,10 +153,9 @@ def build_design(app, design, root_path, staging):
             if not source.is_file():
                 raise FileNotFoundError("missing STL: " + str(source_rel))
             expected_hash = part.get("sha256")
-            if expected_hash:
-                actual_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-                if actual_hash.lower() != str(expected_hash).lower():
-                    raise ValueError("STL SHA-256 differs from the manifest")
+            actual_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            if expected_hash and actual_hash.lower() != str(expected_hash).lower():
+                raise ValueError("STL SHA-256 differs from the manifest")
 
             inverse_pose = matrix_inverse(part["printPose"])
             fitted_path = staging / (part_id + ".stl")
@@ -194,6 +194,7 @@ def build_design(app, design, root_path, staging):
                 "mark": mark,
                 "region": region,
                 "triangles": triangles,
+                "sourceStlSha256": actual_hash,
                 "component": part_occ.name,
                 "finish": body.appearance.name,
                 "fusionImportedModelBoundsMm": rounded_bounds(imported_bounds),
@@ -211,7 +212,7 @@ def build_design(app, design, root_path, staging):
                 json.dumps({"processed":index, "total":len(parts), "errors":errors}), encoding="utf-8")
             adsk.doEvents()
 
-    return evidence, errors, manifest.get("revision"), len(parts)
+    return evidence, errors, manifest.get("revision"), len(parts), hashlib.sha256(manifest_bytes).hexdigest()
 
 
 def run(context):
@@ -227,9 +228,10 @@ def run(context):
         document = app.documents.add(core.DocumentTypes.FusionDesignDocumentType)
         design = fusion.Design.cast(app.activeProduct)
         with TemporaryDirectory(dir=archive_path.parent) as staging:
-            evidence, errors, revision, expected_count = build_design(app, design, repo, Path(staging))
+            evidence, errors, revision, expected_count, manifest_hash = build_design(app, design, repo, Path(staging))
         report.update({"manifestRevision": revision, "expectedPrintableParts": expected_count,
                        "importedParts": len(evidence), "items": evidence, "errors": errors,
+                       "manifestSha256": manifest_hash,
                        "initialVisibleGroups": ["Common", INITIAL_MARK],
                        "units": "mm", "trianglesPreserved": True})
         if errors or len(evidence) != expected_count:

@@ -32,7 +32,7 @@ def receiver(s,xyz,inv):
     points=sh.points(uv)
     room=sh.distance(s.free.boundary,points)*width[:,1]
     ok=(sh.contains(s.free,points)&(room>4.1)&(width[:,1]>.62)&(width[:,0]<1.8)
-        &(delta>=1.4)&(delta<=4.6))
+        &(delta>=1.4)&(delta<=(6.2 if s.feature["code"]=="C31" else 4.6)))
     ok=ok.reshape(-1,2).all(axis=1)&(spacing>7)&(spacing<9.3)
     return ok,uv.reshape(-1,2,2),pos.reshape(-1,2,3),back.reshape(-1,2,3,2),room.reshape(-1,2).min(axis=1)
 

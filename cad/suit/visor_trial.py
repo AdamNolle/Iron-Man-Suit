@@ -29,7 +29,7 @@ def manifold(mesh):
     result = md.Manifold(md.Mesh(np.asarray(mesh.vertices, dtype=np.float32),
                                  np.asarray(mesh.faces, dtype=np.uint32)))
     if result.status() != md.Error.NoError or result.is_empty():
-        raise ValueError("Could not convert pivot trial solid to manifold")
+        raise ValueError("Could not convert helmet trial solid to manifold")
     return result
 
 
@@ -72,11 +72,50 @@ def insertion(reg):
     return records
 
 
+def display_trial(reg):
+    """Eye stacks move only at the bench. Keep the entire helmet off the head."""
+    mounted=[p for p in reg.parts.values() if p.movement=="visor"]
+    solids={p.id:manifold(p.mesh) for p in mounted}
+    report=[]
+
+    def test(name, movers, fixed, direction):
+        travel=np.linspace(0.,35.,71)
+        gap=3.
+        closest=None
+        for distance in travel:
+            shift=np.array([0.,distance*direction,0.])
+            for a in movers:
+                lo,hi=a.mesh.bounds+shift
+                moved=solids[a.id].translate(shift)
+                for b in fixed:
+                    separation=np.maximum(b.mesh.bounds[0]-hi,lo-b.mesh.bounds[1])
+                    if np.max(separation)>gap:
+                        continue
+                    # Intersections have zero separation. Resolve even a
+                    # tangency as a failure of this detachable interface.
+                    d=moved.min_gap(solids[b.id],gap+.02)
+                    if d<gap:
+                        gap=float(d)
+                        closest=(a.id,b.id,round(float(distance),2))
+                    if d<.28:
+                        raise ValueError(f"{name} binds at {closest}, {d:.3f} mm")
+        report.append(dict(test=name,samples=len(travel),directionY=direction,travelMm=35,
+                           minGapMm=round(gap,3),nearest=closest))
+
+    for side in ("L","R"):
+        land,carrier,insert=[reg.parts[f"C-H{n}-{side}"] for n in (16,18,17)]
+        test(side+" white backing",[insert],[carrier,land],1)
+        test(side+" gold land",[land],[carrier],-1)
+        for mark in ("43","46"):
+            stack=[land,carrier,insert]
+            fixed=[p for p in mounted if p.mark in (mark,"Common") and p.id not in {s.id for s in stack}]
+            test(f"{mark} {side} stack through rear of detached mask",stack,fixed,1)
+    return report
+
+
 def check_sweep(label, reg):
     moving = [p for p in reg.parts.values() if p.movement == "visor"]
-    fixed = [p for p in reg.parts.values() if p.movement != "visor"]
-    fixed = [p for p in fixed if (p.id.startswith("C-H0") or p.id.startswith("C-H31-") or
-                                  p.id.startswith("C-H33-") or p.id.startswith("C-H34-"))]
+    fixed = [p for p in reg.parts.values() if p.movement!="visor" and p.region=="Helmet" and p.printable]
     fixed_m = {p.id: manifold(p.mesh) for p in fixed}
     worst = {"volume": 0.0, "pair": None, "degrees": None}
     nearest = {"gap": float("inf"), "pair": None, "degrees": None}
@@ -126,7 +165,7 @@ def check_sweep(label, reg):
     if max_static > .001:
         raise ValueError(f"Nominal pivot solids interpenetrate on {label}: {pivot_pairs}")
     return {"form": label, "anglesTested": len(steps), "angleRangeDegrees":[0,102],"insertion":insertion(reg),
-            "unexpectedOverlapMm3": worst, "nearestNonPivotGapMm": nearest,
+            "offHeadDisplayRemoval":display_trial(reg), "unexpectedOverlapMm3": worst, "nearestNonPivotGapMm": nearest,
             "pivotContactEnvelopeMm3": intended, "pivotRestPairs":pivot_pairs}
 
 
@@ -189,7 +228,7 @@ def main():
                 "retainerMouthWidth":2.44,"mainPinDiameter":3.5,
                 "thrustGap":.6,"grooveAxialMm":2.20,"clipThickMm":1.60,"axialAllowanceEachSide":.30},
             "forms":reports, "sampleParts":sample_info,
-            "limits":["Digital geometry only; no printed or worn fit was tested.",
+            "limits":["Digital geometry only. No printed or worn fit was tested.",
                       "PETG snap-cycle life, layer orientation, wear, noise and hand force need coupon tests.",
                       "No load rating or protective function is claimed."]}
     args.output.mkdir(parents=True, exist_ok=True)

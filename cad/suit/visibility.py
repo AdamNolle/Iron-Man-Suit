@@ -44,7 +44,8 @@ def corridor(row):
 def mask(reg,mark,mode):
     meshes=[]
     for p in reg.parts.values():
-        if p.mark not in (mark,BOTH) or p.region!="Helmet":
+        # A display cassette blocks sight. It must come out before fitting.
+        if p.mark not in (mark,BOTH) or p.region!="Helmet" or p.mount=="display":
             continue
         if mode=="off" and p.movement=="visor" and p.mount!="lift-arm":
             continue
@@ -79,7 +80,7 @@ def field(reg,mark,mode,eyes):
 
 def inspect(reg):
     eyes=probe_points(reg)
-    return {"azimuth":[int(AZ[0]),int(AZ[-1])],"elevation":[int(EL[0]),int(EL[-1])],
+    return {"displayInserts":"Both removed before fitting","azimuth":[int(AZ[0]),int(AZ[-1])],"elevation":[int(EL[0]),int(EL[-1])],
             "probe":eyes.tolist(),"stepDegrees":1,"offsetCheckMm":5,
             "marks":{mark:{mode:field(reg,mark,mode,eyes) for mode in STATES} for mark in MARKS}}
 

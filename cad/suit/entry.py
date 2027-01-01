@@ -22,7 +22,8 @@ from hardware import SHIRT_LIGHT
 from reach import norm, unit
 
 SHELLS=("Chest","Reactor","Entry","Back")
-WORN=(*SHIRT_LIGHT,"C-Q01","C-Q02","C-Q05","C-Q09")
+SHIRT_PADS=tuple("C-S"+n+"-"+side for n in ("40","41","46") for side in "LR")
+WORN=(*SHIRT_LIGHT,"C-Q01","C-Q02","C-Q05","C-Q09",*SHIRT_PADS)
 START=500
 FOREARM_PHASE=20
 ANCHOR=np.array([282.,55.,-42.])
@@ -123,6 +124,12 @@ def positions(reg):
     return frames
 
 
+def preworn_band(reg,mark=None):
+    """Wear the independent scales before entering. Both sets share the base."""
+    return tuple(p.id for p in reg.parts.values()
+                 if p.region=="Abdomen" and (mark is None or p.mark in (BOTH,mark)))
+
+
 def limb_screen(reg,parts,back,coarse):
     # Query both possible sets simultaneously. A lower bound on clearance to
     # their union also clears either mark when worn individually.
@@ -133,11 +140,19 @@ def limb_screen(reg,parts,back,coarse):
     ids=np.repeat([p.id for p,m in parts],[len(m.faces) for p,m in parts])
     tree=igl.AABB()
     tree.init(vertices,faces)
-    def minimum(probes,radii):
-        d,idx,_=tree.squared_distance(vertices,faces,np.asfortranarray(probes.reshape(-1,3)))
+    preworn=(*WORN,*preworn_band(reg))
+    fixed=trimesh.util.concatenate([reg.parts[k].mesh for k in preworn])
+    pad_v=np.asfortranarray(fixed.vertices-[0,0,f.waist])
+    pad_f=np.asfortranarray(fixed.faces)
+    pad_ids=np.repeat(preworn,[len(reg.parts[k].mesh.faces) for k in preworn])
+    frame=igl.AABB()
+    frame.init(pad_v,pad_f)
+    shift=np.column_stack((np.zeros(len(back)),back,pickup(back)))[:,None,:]
+    def minimum(probes,radii,query=tree,v=vertices,t=faces,keys=ids):
+        d,idx,_=query.squared_distance(v,t,np.asfortranarray(probes.reshape(-1,3)))
         gaps=np.sqrt(d).reshape(probes.shape[:-1])-radii
         low=np.unravel_index(gaps.argmin(),gaps.shape)
-        return round(float(gaps[low]),2),str(ids[idx.reshape(gaps.shape)[low]]),float(back[low[0]])
+        return round(float(gaps[low]),2),str(keys[idx.reshape(gaps.shape)[low]]),float(back[low[0]])
     results=[]
     for sign,side in SIDES.items():
         dim=lambda key:f.mm[key+"_"+side]
@@ -154,15 +169,23 @@ def limb_screen(reg,parts,back,coarse):
             low=E[:,None,:]+(G-E)[:,None,:]*u[None,:,None]
             radii=np.r_[np.full(len(u),upper),np.interp(u*b,[0.,dim("forearm_peak"),dim("forearm"),b],
                                                                 [lower,lower,wrist,hand])]
-            gap,near,station=minimum(np.concatenate((top,low),axis=1),radii)
+            all_probes=np.concatenate((top,low),axis=1)
+            gap,near,station=minimum(all_probes,radii)
+            pad_gap,pad,pad_at=minimum(all_probes-shift,radii,frame,pad_v,pad_f,pad_ids)
+            if pad_gap<gap:
+                gap,near,station=pad_gap,pad,pad_at
             # Test the free run of a 25 mm strap outside the slot transition.
             base=ANCHOR*[sign,1,1]
             web=base+(G-base)[:,None,:]*np.linspace(.07,1.,35)[None,:,None]
             strap,neighbor,loc=minimum(web,13.)
+            pad_web,pad_adj,pad_loc=minimum(web-shift,13.,frame,pad_v,pad_f,pad_ids)
+            if pad_web<strap:
+                strap,neighbor,loc=pad_web,pad_adj,pad_loc
             if not np.allclose(norm(G-base),HOLD,atol=1e-5):raise ValueError("Carry tab length changed.")
             ok=(min(gap,strap)>3 and extension.min()>10 and angle.max()<=125
                 and (E[:,0]*sign>f.shoulder-30).all() and (E[:,1]<S[:,1]+160).all())
             results.append(dict(side=side,axis="outboard" if outer else "tape proxy",
+                                shoulderPad=pad,padGap=pad_gap,padAt=pad_at,padToWeb=pad_web,
                                 smallest=gap,nearest=near,atBack=station,web=strap,webNear=neighbor,webAt=loc,
                                 maxBend=round(float(angle.max()),2),minExtensionReserve=round(float(extension.min()),2),
                                 passed=bool(ok),stations=[dict(back=int(y),shoulder=s.round(1).tolist(),
@@ -184,6 +207,9 @@ def report(reg,quick=False):
     if body.status()!=md.Error.NoError or body.is_empty():raise ValueError("Core body clip failed")
     modules=solid(trimesh.util.concatenate([reg.parts[k].mesh for k in WORN]))
     skin=float(modules.min_gap(body,40.))
+    band={mark:solid(trimesh.util.concatenate([reg.parts[k].mesh for k in preworn_band(reg,mark)]))
+          for mark in MARKS}
+    band_skin={mark:round(float(part.min_gap(body,40.)),3) for mark,part in band.items()}
     results=[]
     back=np.array(sorted(set(range(0,START+1,25 if quick else 5))|{b for _,b in PHASES},reverse=True))
     arms=limb_screen(reg,parts,back,quick)
@@ -193,24 +219,30 @@ def report(reg,quick=False):
         light=modules.translate(offset)
         clearance={mark:round(float(m.min_gap(model,25.)),3) for mark,m in shells.items()}
         pod={mark:round(float(m.min_gap(light,25.)),3) for mark,m in shells.items()}
-        distance={k:min(clearance[k],pod[k]) for k in shells}
+        dressed={k:b.translate(offset) for k,b in band.items()}
+        waist={k:round(float(m.min_gap(dressed[k],25.)),3) for k,m in shells.items()}
+        distance={k:min(clearance[k],pod[k],waist[k]) for k in shells}
         review={}
         if min(distance.values())<2.:
             for p,m in parts:
                 s=solid(m)
-                g=min(s.min_gap(model,2.),s.min_gap(light,2.))
+                g=min(s.min_gap(model,2.),s.min_gap(light,2.),
+                      *(s.min_gap(b,2.) for mark,b in dressed.items() if p.mark in (BOTH,mark)))
                 if g<2:review[p.id]=round(g,3)
         results.append(dict(phase="lift" if y>=180 else "seat",sample=i,back=int(y),
-                            rise=round(offset[2],2),gap=distance,lamp=pod,skin=clearance,review=review))
-        if i%10==0:print("lift",i,clearance,pod,flush=True)
+                            rise=round(offset[2],2),gap=distance,lamp=pod,skin=clearance,band=waist,review=review))
+        if i%10==0:print("lift",i,clearance,pod,waist,flush=True)
     smallest={k:min(v["gap"][k] for v in results) for k in MARKS}
-    clear=min(skin,*smallest.values())>=2. and all(a["passed"] for a in arms)
+    clear=min(skin,*smallest.values(),*band_skin.values())>=2. and all(a["passed"] for a in arms)
     print("clearance",smallest,"bib",round(skin,2),"passed",clear,flush=True)
     return dict(revision="C1",opening=f.a["rear_open_degrees"],start=START,frames=positions(reg),
-                regions=(*SHELLS,"Power"),objects=len(parts),onShirt=WORN,arms=arms,lightToSkin=round(skin,3),
+                regions=(*SHELLS,"Power","Abdomen"),objects=len(parts),
+                onShirt=(*WORN,*preworn_band(reg)),shirtPads=SHIRT_PADS,arms=arms,lightToSkin=round(skin,3),
+                bandToSkin=band_skin,bandToShell={k:min(v["band"][k] for v in results) for k in MARKS},
                 lightToShell={k:min(v["lamp"][k] for v in results) for k in MARKS},
                 smallest=smallest,samples=results,cap=25,coarse=quick,passed=clear,hold=HOLD,
                 limits="Static distances capped at 25 mm. Arm and free strap probes replace the scan arms. "
+                       "The worn envelope includes the light bib, supply, S40/S41 shoulder pads and S46 returns and separate abdominal and lumbar band. "
                        "No grab force, balance, textile stretch, snagging or physical release was tested.")
 
 

@@ -3,7 +3,7 @@ import math
 import numpy as np
 import trimesh
 
-from fitting import ROOT, SIDES, transform_matrix
+from fitting import hand_frame, ROOT, SIDES, transform_matrix
 from geometry import circle
 
 SHIRT_LIGHT = ("C-R04", "C-R05", "C-R06", "C-R08")
@@ -42,7 +42,7 @@ def build_hardware(reg):
     f=reg.fit
     mount=transform_matrix((0,reg.reactor_y,f.reactor)) @ face
     reg.group("Reactor",matrix=mount,mount="reactor")
-    layered(reg,"R03","Translucent chest lens · Ø56.8","Ice","disc",13.2,mount="diffuser")
+    layered(reg,"R03","Translucent chest lens · Ø56.8","Ice","disc",13.2,invert=True,mount="diffuser")
     for mark,key,name,part in [("43","R02","Round twist bezel","round"),("46","R10","Trapezoid twist bezel","trap")]:
         reg.group("Reactor",mark,matrix=mount,mount="reactor")
         layered(reg,key,name,"Pewter",part,15.15)
@@ -59,7 +59,7 @@ def build_hardware(reg):
         arm=f.arm_info[side]
         wrist=arm["upper_mockup"]+arm["lower_mockup"]
         palm=min(f.mm["palm_length_"+side],f.mm["hand_length_"+side]-f.mm["middle_length_"+side])
-        placement=f.arm[sign] @ transform_matrix((0,-43,-wrist-.58*palm)) @ face
+        placement=hand_frame(f,sign) @ transform_matrix((0,-43,-wrist-.58*palm)) @ face
         reg.group("Hands",sign=sign,matrix=placement,mount="palm")
         layered(reg,"D10","Open palm sled","Garnet","palm")
         layered(reg,"D11","Keyed palm bezel","Pewter","palm-guard",10.2)

@@ -14,23 +14,91 @@ import trimesh
 from fitting import transform_matrix
 
 
+TAB_YAW=29.
+# Tab face center in the local stationary module before mirroring. Z shares
+# the rear-axis datum. The two real OpenSCAD eyes sit above this point.
+TABS={True:(125.,-193.,-98.),False:(163.,-179.,-91.)}
+
+
+def tab_vectors(opening):
+    yaw=math.radians(TAB_YAW)
+    base=np.asarray(TABS[opening])
+    normal=np.array([math.sin(yaw),-math.cos(yaw),0.])
+    up=np.array([0.,0.,1.])
+    return base,normal,up
+
+
+def thread_tab(x,y,opening,mouth,draw):
+    """Parked/extended tail through both eyes, with the tie at the back."""
+    base,out,up=tab_vectors(opening)
+    tab=base-[x,y,0]+draw*out
+    seat=tab+18*up
+    height=3.2 if opening else 2.45
+    # Ease the stationary lead into the low aperture normal to its face.
+    # The first bore, the outside U return and second bore are one path.
+    b=seat-4.8*out
+    ctrl=seat-12*out
+    free=np.vstack((np.linspace(mouth,ctrl,9)[:-1],np.linspace(ctrl,b,4)))
+    cap=height+1.3
+    floor=b+4.8*out
+    a=np.linspace(0,math.pi,19)
+    turn=(floor+(cap+3*np.sin(a))[:,None]*out+(3-3*np.cos(a))[:,None]*up)
+    loop=np.vstack((floor,turn,seat+6*up,seat+6*up-7.*out))
+    return free,loop
+
+
+def horn_end(A,R,opening,h):
+    """Return through the moving G02 eye and allow for a back-side tie."""
+    direction=1. if opening else -1.
+    first=R.T@A
+    # The straight centerline extends past the inside face. The 2 mm
+    # cord changes direction only after the exterior of the horn.
+    inner=-2.75 if opening else 2.25
+    back=R@np.array([-80.,inner-direction*3.5])
+    front=R@np.array([-80.,first[1]-direction*1.4])
+    return np.array([[*back,h],[*front,h]])
+
+
 @dataclass
 class Pull:
     cord: np.ndarray
     sleeve: np.ndarray
     tail: np.ndarray
+    loop: np.ndarray
+    horn: np.ndarray
     length: float
     wrap: float
     lever: float
     bend: float
 
+    @property
+    def draw_vector(self):
+        """Straight variable segment up to the eased approach to the eye."""
+        return self.tail[-4]-self.tail[0]
 
-def route(fit,opening,deg):
+    @property
+    def lead_to_tab(self):
+        return float(np.linalg.norm(self.draw_vector)+np.linalg.norm(self.loop[0]-self.tail[-4]))
+
+    @property
+    def extra_stock(self):
+        horn=np.vstack((self.horn,self.cord[:1]))
+        return sum(float(np.linalg.norm(np.diff(line,axis=0),axis=1).sum()) for line in (horn,self.loop))
+
+    def hand_draw(self,stroke,opening):
+        """Translate the grip along its normal until the moving lead is taut."""
+        direction=tab_vectors(opening)[1]
+        lead=self.draw_vector
+        projection=float(lead@direction)
+        return math.sqrt(projection**2+stroke**2+2*np.linalg.norm(lead)*stroke)-projection
+
+
+def route(fit,opening,deg,draw=0.):
     x,y,z=fit.pivot
     angle=-math.radians(deg)
     cosine,sine=math.cos(angle),math.sin(angle)
     R=np.array([[cosine,-sine],[sine,cosine]])
-    # Short knot tails are omitted. Leave free lead on the appropriate side of each eye.
+    # Knot bulks and final loose ends require a separate physical mockup.
     A=R@np.array([-80.,3.8 if opening else -4.25])
     P=np.array([42.,42.] if opening else [-42.,-48.])
     h=-134. if opening else -122.
@@ -71,31 +139,40 @@ def route(fit,opening,deg):
     k=np.abs(d1[:,0]*d2[:,1]-d2[:,0]*d1[:,1])/np.linalg.norm(d1,axis=1)**3
     def z_plane(line):
         return np.column_stack([line,np.full(len(line),h)])
-    # Last section from sleeve mouth to the underside of the fabric pull tab.
-    # Stored position only. Put surplus in a separate soft keeper per line.
-    grip=np.array([125.,-195.,-117.] if opening else [163.,-181.,-110.])
-    grip[:2]-=[x,y]
-    mouth=z_plane(path(ts))[-1]
-    end=grip-6*trimesh.unitize(grip-mouth)
-    tail=np.linspace(mouth,end,12)
-    return Pull(z_plane(cord),z_plane(path(ts)),tail,float(length),math.degrees(wrap),float(lever),1/float(k.max()))
+    tail,loop=thread_tab(x,y,opening,z_plane(path(ts))[-1],draw)
+    horn=horn_end(A,R,opening,h)
+    return Pull(z_plane(cord),z_plane(path(ts)),tail,loop,horn,float(length),math.degrees(wrap),float(lever),1/float(k.max()))
 
 
-def tube(pull):
+def tube(pull,*,free_end=False):
     # One indexed model per cable assembly. The continuous outer jacket changes
     # diameter only at the fixed throat; each annular band is perpendicular to
     # the local path, not a separate loose cylinder.
-    vertices=np.vstack([pull.cord,pull.sleeve[1:],pull.tail[1:]])
+    vertices=np.vstack([pull.horn,pull.cord,pull.sleeve[1:],pull.tail[1:],pull.loop])
     diff=trimesh.unitize(np.diff(vertices,axis=0))
     tangents=trimesh.unitize(np.vstack([diff[0],diff[1:]+diff[:-1],diff[-1]]))
-    cross=trimesh.unitize(np.column_stack([tangents[:,1],-tangents[:,0],np.zeros(len(tangents))]))
+    # Parallel transport carries circular sections around the vertical tab
+    # return without a singularity. Invent no twist at the change in plane.
+    first=np.array([tangents[0,1],-tangents[0,0],0.])
+    first/=np.linalg.norm(first)
+    cross=np.empty_like(tangents)
+    cross[0]=first
+    for i,(a,b) in enumerate(zip(tangents,tangents[1:])):
+        v=cross[i]
+        c=1.+a@b
+        if c<1e-5:raise ValueError("Backtracking cord segment")
+        cross[i+1]=v-(v@b)/c*(a+b)
     up=np.cross(cross,tangents)
-    radial=np.r_[np.ones(len(pull.cord)),np.full(len(pull.sleeve)-1,3.),np.ones(len(pull.tail)-1)]
+    radial=np.r_[np.ones(len(pull.horn)+len(pull.cord)),np.full(len(pull.sleeve)-1,3.),np.ones(len(pull.tail)+len(pull.loop)-1)]
     n=16
     angles=np.linspace(0,2*math.pi,n,endpoint=False)
     rings=vertices[:,None,:]+radial[:,None,None]*(
-        cross[:,None,:]*np.cos(angles)[None,:,None]+up[:,None,:]*np.sin(angles)[None,:,None][None,:,None])
-    a=np.arange((len(vertices)-1)*n)
+        cross[:,None,:]*np.cos(angles)[None,:,None]+up[:,None,:]*np.sin(angles)[None,:,None])
+    if free_end:
+        # Same transport and tip faces as the complete cord. Cap two
+        # segments inside the stationary sleeve for the draw sweep only.
+        rings=rings[-(len(pull.loop)+len(pull.tail)+2):]
+    a=np.arange((len(rings)-1)*n)
     b=a-a%n+(a%n+1)%n
     edges=np.vstack([np.c_[a,b,b+n],np.c_[a,b+n,a+n]])
     q=np.arange(1,n-1)
@@ -113,8 +190,8 @@ def frame(fit,sign):
     return transform_matrix((x*sign,y,z),side=sign)
 
 
-def cord_mesh(fit,piece,angle):
-    return tube(route(fit,piece.id.startswith("C-G71"),angle)).apply_transform(
+def cord_mesh(fit,piece,angle,draw=0.):
+    return tube(route(fit,piece.id.startswith("C-G71"),angle,draw)).apply_transform(
         frame(fit,1 if piece.side=="left" else -1))
 
 

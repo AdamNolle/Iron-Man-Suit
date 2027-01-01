@@ -5,6 +5,7 @@ from collections import Counter
 import csv
 from dataclasses import dataclass
 import json
+from math import isfinite
 from pathlib import Path
 import shutil
 import subprocess
@@ -231,7 +232,26 @@ def check_routing(path, parts):
         expect(f'{link.id} fitted endpoints', tuple(item[key].split()[0] for key in ('fromPort', 'toPort')), link.ids())
         expect(f'{link.id} fitted stock length', item['stockMm'], parts[link.key]['nominalCableLengthMm'])
         expect(f'{link.id} link family', item['product'], 'Flux Belt' if link.key.startswith('flux') else 'Belt')
-    return sum(bool(row['withinStock']) and not row['nominalMeshCrossings'] for row in wires.values())
+    wrist_angles = route['modeledWristAnglesDegrees']
+    expect('Fitted wrist angles', wrist_angles, list(range(-30, 31)))
+    expected = {(angle, group) for angle in wrist_angles for group in ('Forearms', 'Hands')}
+    passing = 0
+    for link in LINKS:
+        item = wires[link.id]
+        clearance = item.get('wristClearance', ())
+        if link.id in ('L-P', 'R-P'):
+            stations = [(row['wristDeg'], row['group']) for row in clearance]
+            expect(f'{link.id} wrist station count', len(stations), len(expected))
+            expect(f'{link.id} fitted wrist clearance coverage', set(stations), expected)
+            expect(f'{link.id} fitted wrist length coverage',
+                   [row['wristDegrees'] for row in item['stationLengthsMm']], wrist_angles)
+            if any(not isfinite(row['lowerBoundMm']) for row in clearance):
+                raise ValueError(f'{link.id} has a non-finite wrist clearance')
+        elif clearance:
+            raise ValueError(f'{link.id} does not cross a wrist')
+        passing += (bool(item['withinStock']) and not item['nominalMeshCrossings']
+                    and all(row['lowerBoundMm'] > 0 for row in clearance))
+    return passing
 
 
 def verify_netlist(path, parts):
@@ -327,8 +347,9 @@ def main():
                       f'{routing_passes}/7 paths fit nominal stock after clearance and slack checks.')
     report.append('Physical checks pending: plug seating and access, low-load runtime, cable flex, and release clearance.')
     (output / 'C1-Harness-Verification.txt').write_text('\n'.join(report) + '\n', encoding='utf-8')
-    print('\n'.join(report[:5]))
+    print('\n'.join(report))
+    return int(routing_passes is not None and routing_passes != len(LINKS))
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

@@ -43,7 +43,7 @@ def cradle(size, *, bank):
     # Side and rear stops resist in-plane movement. The USB end has only the
     # two short corners; hold the case by its mount and lift the bank out.
     rim = box(-x - 2, -y - 2, x + 2, y + 2).buffer(-1.1, quad_segs=6).buffer(1.1, quad_segs=6)
-    port_half_width = x - 2.3 if bank else x + 0.5
+    port_half_width = x - 0.9 if bank else x + 0.5
     cavity = box(-x, -y, x, y).union(box(-port_half_width, y - .15, port_half_width, y + 3))
     lip = rim.difference(cavity)
     if lip.geom_type != 'Polygon':
@@ -60,7 +60,19 @@ def cradle(size, *, bank):
             toe = trimesh.creation.extrude_polygon(foot, 1.35, engine='earcut')
             toe.apply_translation((0, 0, FLOOR - 0.15))
             sole = trimesh.boolean.union([sole, toe], engine='manifold')
-    return trimesh.boolean.union([sole, stops], engine='manifold')
+    tray = trimesh.boolean.union([sole, stops], engine='manifold')
+    if not bank:
+        # Two open grips begin beyond the dock case face. Retain the
+        # full base beneath the module and the strap slots.
+        mouth = long / 2 + .04
+        cut = box(-5.35, mouth, 5.35, y + 3.5).buffer(-.42).buffer(.42)
+        relief = trimesh.creation.extrude_polygon(cut, FLOOR + 5., engine='earcut')
+        relief.apply_translation((0, 0, -.10))
+        gauges = [relief.copy().apply_translation((u, 0, 0)) for u in (-12., 12.)]
+        tray = trimesh.boolean.difference([tray, *gauges], engine='manifold')
+    if not tray.is_volume or tray.body_count != 1:
+        raise ValueError("Cradle and socket relief must form one closed print")
+    return tray
 
 
 def frame(normal, long, position):

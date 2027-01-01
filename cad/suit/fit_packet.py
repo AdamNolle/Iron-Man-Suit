@@ -150,24 +150,79 @@ def preflight(b,reg,span,cells):
     b.note(230,"Design inputs only",f"These allowances are separate from the source tape. They vary by station and do not guarantee minimum clearance. The nominal span between moving leaves is {span:.2f} mm before soft guards.",25)
 
 
+def tape_contours(b, fit):
+    """Quarter sections compare two interpretations without changing any fit value."""
+    from scipy.optimize import brentq
+    from fitting import ellipse_length
+    notes = {
+        "Chest":("Use the full-inhale loop and the width and depth at the same height. Confirm the shirt light and both front releases have room.", "Breathe in fully"),
+        "Waist":("Check at one marked level. Keep the belt adjustable. Record a new full seated circumference separately on the fitting record.", "Stand, then sit"),
+        "Hips":("Check the fullest level over the intended base layer. Remove loose shorts first. Check the seat transfer again after the belt is off.", "Level the tape"),
+    }
+    for r in fit.report()["sections"]:
+        name=r["part"]
+        if name not in notes:continue
+        data,advice=notes[name]
+        width,depth,loop=r["width"],r["depth"],r["tape"]
+        alt=brentq(lambda w:ellipse_length(w,depth)-loop,1.,loop) if ellipse_length(1.,depth)<loop else None
+        y0,x0=252.,21.
+        large=max(width,alt or 0.)/2
+        span=depth/2
+        scale=1. if large<=232.8 and span<=158. else min(.5,224./large,155./span)
+        size="1 : 1" if scale==1 else f"{100*scale:.1f}%"
+        b.start("02   /   Quarter sections     "+size,"",scale=True,bookmark=name+" quarter section")
+        b.txt(W-13,32,name+" check",18,BOLD,INK,"right",maxw=85)
+        b.para(120,40,"One quarter of the section. Depth runs to the right. Half-width runs up the vertical axis.",W-133,9.5,4.6,SOFT)
+        b.txt(120,61,advice,10,BOLD,RED)
+        b.para(120,67,data,W-133,9.2,4.25,SOFT)
+        b.line(x0,y0,x0,y0-scale*large,.28,INK)
+        b.line(x0,y0,x0+scale*span,y0,.28,INK)
+        for q in np.arange(0,scale*large+.01,10):
+            b.line(x0-2,y0-q,x0+2,y0-q,.18,INK)
+        for q in np.arange(0,scale*span+.01,10):
+            b.line(x0+q,y0-2,x0+q,y0+2,.18,INK)
+        angles=np.linspace(0,np.pi/2,181)
+        for value,color,dash in [(width,INK,False),(alt,RED,True)]:
+            if value is None:continue
+            x=x0+scale*span*np.sin(angles)
+            y=y0-scale*value/2*np.cos(angles)
+            b.poly(np.c_[x,y],color,.52,dash=dash)
+            b.circle(x0,y[0],1.3,color,WHITE,.4)
+        b.txt(31,154,"FULL MEASUREMENTS   /   mm",9.2,BOLD,SOFT)
+        b.line(31,163,40,163,.55,INK)
+        b.txt(43,164,"Recorded spans",10.5,BOLD,INK)
+        b.txt(31,172,f"Width {width:.1f}   /   depth {depth:.1f}",9.4,BOOK,INK)
+        b.txt(31,179,f"Ellipse {r['ellipse']:.1f}",9.4,BOOK,INK)
+        b.line(31,188,40,188,.55,RED,True)
+        b.txt(43,189,"Same depth and tape",10.5,BOLD,RED)
+        b.txt(31,197,f"Recorded loop {loop:.1f}",9.4,BOOK,INK)
+        b.txt(31,204,(f"Implied width {alt:.1f}" if alt is not None else "Check the recorded depth"),9.4,BOOK,INK)
+        b.para(31,216,"An ellipse is a comparison only. These lines exclude ease, padding and rigid parts. Keep both readings until the repeat fitting.",77,9.4,4.6,SOFT)
+        b.txt(31,244,"CHECK AGAIN     ______________________",8.1,BOLD,SOFT)
+
+
 def face_trials(b,reg,vis):
     f=reg.fit
     m=f.mm
     for mark in MARKS:
         mesh=reg.parts[mark+"-H10"].mesh
         front=silhouette(mesh,[0,2],[0,0,f.eye])
-        if front.bounds[2]-front.bounds[0]>W-21:raise ValueError("Face trial exceeds Letter width")
-        b.start("03   /   Front sight   /   1 : 1",f"Mark {mark}  ·  eye and mouth trial",
-                "Flat front projection for the no-glasses fit. Cut the outline and openings in card. Red crosses mark pupil centers. Hold the sheet in front of the face and clear of the eyes.",scale=True)
-        center=np.array([W/2,128.])
+        # Never scale the drawing or clip the 100 mm ruler.
+        eye_y=137.5
+        x0,z0,x1,z1=front.bounds
+        if x0+W/2<8 or W/2-x1<8 or eye_y-z1<39 or eye_y-z0>260:
+            raise ValueError("Tile the eye template. Never scale it to fit Letter.")
+        b.start("03   /   Front sight   /   1 : 1",f"Mark {mark}  ·  visor sight trial",
+                "Cut card at 100%. Red crosses mark pupils. No glasses. Keep clear of eyes. Omit H16–H18.",scale=True)
+        center=np.array([W/2,eye_y])
         show_shape(b,front,center)
         b.line(center[0],46,center[0],252,.15,SOFT,True)
-        b.line(12,128,W-12,128,.15,SOFT,True)
+        b.line(12,eye_y,W-12,eye_y,.15,SOFT,True)
         for sign,side in SIDES.items():
             x=W/2+sign*m["pupil_distance"]/2
-            b.cross(x,128,RED,2.8)
-            b.circle(x,128,1.3,RED)
-            b.txt(x,150,"Wearer "+side,8,BOLD,RED,"center")
+            b.cross(x,eye_y,RED,2.8)
+            b.circle(x,eye_y,1.3,RED)
+            b.txt(x,eye_y+24,"Wearer "+side,8,BOLD,RED,"center")
         b.txt(13,236,"MASK DOWN",8.7,BOLD,RED)
         b.txt(13,241,"Stationary photos",8.8,BOOK,INK)
         b.txt(13,246,"only",8.8,BOOK,INK)
@@ -176,7 +231,7 @@ def face_trials(b,reg,vis):
     b.start("04   /   Sight   /   Angular plots","Check sight before walking",
         "Each chart shows ideal ray paths through the modeled helmet. Horizontal angles run left to right. Vertical angles run down to up. The cross is the forward direction.")
     b.note(50,"Use the faceplate down only for stationary photos",
-           "Remove the faceplate before moving. If the helmet limits sight, hearing or ventilation, take it off too. Keep the eye holes unlit, open and free of mesh. The hand-held lift has no stay.",24)
+           "Remove both complete H16–H18 sets before fitting. Leave sight openings empty and unlit. Remove the faceplate before moving. Take off the helmet if it limits vision, hearing or breathing.",24)
     palette=np.array([[231,225,216],[219,182,119],[102,155,176],[24,83,100]],dtype=np.uint8)
     for i,mark in enumerate(MARKS):
         y=87+67*i
@@ -223,7 +278,7 @@ def helmet_sections(b,reg):
             b.begin_clip(x0,y0,W-34,201)
             b.poly(center+skull,COOL,.42,True)
             for p in reg.parts.values():
-                if p.region!="Helmet" or p.mark=="43":continue
+                if p.region!="Helmet" or p.mark=="43" or p.mount=="display":continue
                 slice_lines(b,p.mesh,[0,1],datum,2,0,center,RED if p.movement=="visor" else INK,.34)
             b.line(center[0],y0,center[0],249,.16,SOFT,True)
             b.line(x0,center[1],W-x0,center[1],.16,SOFT,True)
@@ -421,6 +476,36 @@ def extremities(b,reg):
                 b.para(57,115,"Shade shows the provisional center gap between O03 and O01. Follow the shoe bend. Keep straps and overlay pieces clear of the tread.",99,9.4,5.2,SOFT)
 
 
+def thigh_checks(b,reg):
+    """Trace the two tape loops independently from the shell allowance."""
+    from thigh import Thigh
+    f=reg.fit
+    b.start("10 A   /   Tape and leg profile","Thigh fit without the shorts",
+            "Recheck both legs over the intended base layer. Use the hip and knee creases to repeat the same tape locations. Keep the tape level and loose enough to move.")
+    b.note(52,"What determines the contour",
+           "The standing form blends the lower and upper loops. The shell uses the larger upper loop from standing or sitting. Only the uncovered knee locates the stance. The trouser edge in the original scan does not size any thigh panel.",30)
+    for idx,(sign,side) in enumerate(SIDES.items()):
+        q=Thigh(f,sign)
+        y=93+idx*53
+        b.txt(13,y,side.title()+" thigh",12,BOLD,RED)
+        b.txt(202,y,f"Seated loop   {num(f.mm['seated_thigh_'+side])} mm",10,BOOK,SOFT,"right")
+        b.rect(13,y+4,W-26,8,MIST)
+        for x,tag in [(15,"STATION"),(46,"ABOVE KNEE"),(83,"STANDING"),(117,"FORM W × D"),(161,"SHELL W × D")]:
+            b.txt(x,y+9.4,tag,8.3,BOLD,SOFT)
+        for j,(tag,distance,loop) in enumerate([("Lower",q.station_low,q.lower),("Upper",q.station_high,q.standing)]):
+            h=q.length*distance
+            def spans(shell):
+                _,a,d,_,_=q.section(h,shell)
+                return f"{2*a:.1f} × {2*d:.1f}"
+            for x,label in [(15,tag),(46,num(h)),(83,num(loop)),(117,spans(False)),(161,spans(True))]:
+                b.txt(x,y+19+j*9,label,9.6,BOOK,INK)
+            b.line(13,y+22+j*9,202,y+22+j*9,.16,RULE)
+        b.txt(14,y+39,"Repeat lower ___________      Standing upper ___________     Seated upper ___________  mm",9,BOOK)
+    b.para(13,195,f"These station heights and the ellipse proportions are estimates. The shell column includes {q.ease:g} mm per side for movement and growth before local trim and rail offsets. The original worksheet values stay separate.",W-26,9.5,4.6,SOFT)
+    b.note(218,"Check the crease in motion",
+           "Use the upper and middle thigh templates in Sections.pdf with a flexible paper mock-up. Have an adult watch the inside seam through a short step. Check sitting in the base layer first. Stop if an edge catches, pinches or pulls the belt.",34)
+
+
 def entry_cards(b,reg,span):
     f=reg.fit
     tiles=int(np.ceil(span/165))
@@ -535,7 +620,7 @@ def carry_and_peels(b,reg):
     b.note(213,"No wrist loops","Use open fabric grips. Check the real lifted weight and both hands' clearance with a helper. Stop if the shell tilts, the hand path binds or a strap tightens across an arm.",36)
 
     b.start("15   /   Front and apron controls","Find the four front peels",
-            "Front elevation from the fitted assembly. G53 and G54 are the four torso-release ends. P16 and P17 are separate seated-access controls.")
+            "Front elevation from the fitted assembly. G53 and G54 are the four torso-release ends. Use P16 for standing access. Remove the belt before sitting.")
     b.rect(13,49,W-26,113,MIST,RULE)
     origin=np.array([W/2,104.])
     f=reg.fit
@@ -556,7 +641,7 @@ def carry_and_peels(b,reg):
     b.txt(17,57,"WEARER RIGHT",8.2,BOLD,SOFT)
     b.txt(W-17,57,"WEARER LEFT",8.2,BOLD,SOFT,"right")
     b.para(13,173,"With a helper supporting the shell, peel both upper G53 ends and both lower G54 ends. Try either side first on the dummy. Free the front independently of the rear pulls and all wiring.",W-26,9.8,4.7)
-    b.para(13,194,"P16 lifts the front apron away from the fly. P17 releases the independent hip belt. Test both seated and standing with the base layer. Keep the belt adjustable and hold its final size until the seated waist is remeasured.",W-26,9.8,4.7)
+    b.para(13,194,"Stand with support. Peel P16 for fly access. Before sitting, release both P17 ends and take off the front and rear belt sections as shown in Belt.pdf. Keep both tails adjustable until the seated waist is remeasured.",W-26,9.8,4.7)
     b.note(222,"Leave the grip ends in reach","Keep free ends visible and clear of the chest bib and hip overlap. Park the carry tabs at G47 and keep wires on the bib and sleeves. Repeat the whole release with power isolated.",29)
 
 
@@ -619,17 +704,17 @@ def record(b,reg,cells):
             "A completed digital check says where to try the mock-up. Advance only after the actual wearer and helper can repeat the corresponding check without distress or obstruction.")
     for i,(label,checks) in enumerate([
         ("Paper and fabric",["Repeat shoulder, arm, hand and ankle checks. Mark all crease positions on the base layer.",
-             "Fit the adjustable belt standing and seated. Reserve its tails until the waist is remeasured.",
+             "Fit the belt standing. Take it off and remeasure the seated waist over the base layer.",
              "Check breathing, sight, hearing, scalp pressure and peel-away mask removal."]),
         ("Carry and manual release",["Test the folded G49 carry cradle and the open leaves on a padded dummy with a helper.",
              "Peel both upper G53 and both lower G54 ends. Repeat starting at each side.",
              "Isolate lighting. Simulate a jam only on the dummy. Keep every exit clear of slack."]),
         ("First raw region",["Fit a single region and its neighbors. Mark contact, inspect straps and retest while moving.",
-             "Check P16 apron and P17 belt removal seated. Keep the independent lighting on the bib and sleeves.",
+             "Test P16 and P17 standing. Take off the whole hip belt before checking seat clearance.",
              "Test finish coupons, clips, hole card and seam gauge. Keep interfaces and vents bare."]),
         ("After finishing",["Confirm every coating is cured. Recheck printed retainers, motion and the four peels.",
              "Bench test lighting and cutoff. Repeat release with full outfit, gloves and a spotter.",
-             "Stop for poor visibility, discomfort, heat or snagging. Use a helper until release is reliable."])
+             "Stop for heat, pressure, snagging or lost sight. Keep an adult spotter present."])
     ]):
         y=56+47*i
         b.txt(13,y,label,12.5,BOLD,RED)
@@ -643,10 +728,12 @@ def packet(reg,cells,vis,destination):
     vis["revision"]="C1"
     b=Book(destination/"Fit-check.pdf","Mark 43 and 46 · C1 paper fitting","Mark 43 / 46    /    C1 paper fitting")
     preflight(b,reg,span,cells)
+    tape_contours(b,reg.fit)
     face_trials(b,reg,vis)
     helmet_sections(b,reg)
     shoulder_sheets(b,reg)
     extremities(b,reg)
+    thigh_checks(b,reg)
     mechanics(b,reg,span)
     record(b,reg,cells)
     b.save()

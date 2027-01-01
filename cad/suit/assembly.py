@@ -1,5 +1,6 @@
 """Single source of truth shared by exports, clearance checks and fitting sheets."""
 from pathlib import Path
+import hashlib
 import math
 import os
 
@@ -12,6 +13,7 @@ from torso import build_chest, build_back, build_waist
 from helmet import build_helmet
 from arms import build_arms
 from legs import build_legs
+from kneefold import build_knee_folds
 from hardware import build_hardware
 from liners import build_layers
 from banks import build_banks
@@ -25,8 +27,11 @@ def source_scan():
 
 def populate(fit,details=None):
     reg = Registry(fit,details)
-    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_hardware,build_layers,build_shields,build_banks):
+    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_knee_folds,build_hardware,build_layers,build_shields,build_banks):
         step(reg)
+    if details:
+        from keepers import build_keepers
+        build_keepers(reg)
     return reg
 
 
@@ -40,6 +45,17 @@ def finish_form(fit):
 def assembly(scan=None, measurement=None, *, detailed=True):
     fit=Fit(measurement or PRIVATE/"mark46-fit.json",scan or source_scan())
     return finish_form(fit) if detailed else populate(fit)
+
+
+def shape_id(reg):
+    """Pair local motion results with precisely the same ordered assembly."""
+    records=hashlib.sha256()
+    for key,p in sorted(reg.parts.items()):
+        records.update(f"{key}|{p.mount}|{p.movement}|{p.mark}|{int(p.printable)}\n".encode())
+        records.update(np.asarray(p.mesh.faces,dtype="<i4").tobytes())
+        # Floating round-off below a micron has no bearing on the print.
+        records.update(np.rint(p.mesh.vertices*1000).astype("<i4").tobytes())
+    return records.hexdigest()
 
 
 def movement(reg,piece,deg=None):

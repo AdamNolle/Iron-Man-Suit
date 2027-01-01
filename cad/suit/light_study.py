@@ -296,7 +296,7 @@ def introduction(book, reg):
     book.txt(116, 114, 'PROJECTIONS SHOW ENVELOPES, NOT SECTIONS', 7.9, BOLD, SOFT, maxw=82)
 
     rows = [
-        ('Chest optics on the armor', 'With the bezel off, place C-R03 (56.8 mm diameter, 1.6 mm thick) '
+        ('Chest optics on the armor', 'With the bezel off, place C-R03 (56.8 mm diameter, 1.6 mm rim) '
          'in the C-C01 recess. Align the three tabs of 43-R02 or 46-R10 at the unlocked index and lower '
          'directly onto the socket. Turn to the final upright index, then fit the hand-removable anti-turn keeper. '
          'Test that a light reverse turn cannot undo it with the keeper in place.'),
@@ -375,8 +375,52 @@ def appearance_page(book, data):
               'angle of view, color, glare and surface finish depend on the real parts.', 27)
 
 
+def guard_page(book, data):
+    samples=data["detailOptics"]
+    book.start('04 / Chest detail', 'Under the diffuser',
+        'These are geometric checks on the printed walls and guard. Verify brightness, visibility, temperature and retention with the finished parts on the bench.')
+    wall=samples['reverseWall']
+    book.txt(13,54,"C-R03   /   TURN THE PATTERNED SIDE TOWARD THE LIGHTS",10.6,BOLD,RED)
+    book.para(13,62,
+        f"The {wall['samples']:,} samples on the rear of the disc range from {wall['minimumMm']:.2f} to "
+        f"{wall['maximumMm']:.2f} mm thick. Keep the face clean and the lug paths bare. Compare the "
+        "printed relief against a flat sample under the same light. Reject thin spots and incomplete walls.",W-26,10.1,4.8)
+    book.line(13,81,W-13,81)
+    for i,mark in enumerate(MARKS):
+        item=samples["windowOffsets"][mark]
+        x=13+i*97
+        book.rect(x,87,92,43,MIST)
+        book.txt(x+5,95,"MARK "+mark,9,BOLD,SOFT)
+        book.txt(x+5,106,f"{item['exposedStations']:,} visible points",15,BOLD,INK)
+        book.txt(x+5,115,f"{item['rays']:,} rays across {len(item['trials'])} positions",9,BOOK,INK)
+        book.txt(x+5,123,f"Most points with no clear path   {item['worstBlocked']}",9.8,BOLD,
+                 COOL if item['worstBlocked']==0 else RED)
+    book.para(13,138,
+        "Each of the two bib lamps has nine sample points. Trace from each source to the rear face of the "
+        "disc on a 1 mm grid. Shift the bib by up to 5 mm sideways and vertically and 3 mm in depth. "
+        "A clear path means a straight ray could get there. Brightness can still vary across the face.",W-26,9.8,4.65)
+    book.txt(13,162,"Guard contact",13.2,BOLD,INK)
+    book.para(13,169,
+        "A virtual 12 mm ball approaches each lamp at five angles from each target in 0.25 mm steps. "
+        "The table counts paths that first touch a guard, socket, rim or lens. The reserve column gives "
+        "the smallest remaining distance to the emitter at contact.",W-26,9.6,4.55)
+    for x,name in [(13,"Guard set"),(73,"C-R04"),(109,"C-R08"),(143,"Reserve")]:
+        book.txt(x,189,name,9.2,BOLD,SOFT)
+    for i,label in enumerate(("bibOnly",*MARKS)):
+        y=196+7*i
+        row=[pair[label] for pair in samples['guard'].values()]
+        book.txt(13,y,("Bib alone" if i==0 else "Mark "+label),9.7,BOLD,INK)
+        for x,item in zip([73,109],row):
+            book.txt(x,y,f"{item['intercepted']} / {item['reachableWithoutGuard']}",9.6)
+        book.txt(143,y,f"{min(r['minEmitterReserveMm'] for r in row):.2f} mm",9.6)
+    book.note(220,"Confirm by hand, unpowered",
+        "These rigid probes do not cover all approach paths, seams, cable openings, soft fingers, flex or "
+        "pressure. Leave power out and test the real guard with an adult. Stop if it flexes into a lamp, "
+        "moves out of its seat or traps a cable.",32)
+
+
 def signoff_page(book, data):
-    book.start('04 / Bench and wear', 'Witness the first assembly',
+    book.start('05 / Bench and wear', 'Witness the first assembly',
                'Keep batteries disconnected for insertion and release trials. Use real parts and a helper before '
                'wearing the lighting.')
     check = [
@@ -430,16 +474,18 @@ def validate_active(reg):
 
 
 def report(reg):
+    from optics import study as chest_detail
     active = validate_active(reg)
     trials = insertion_trials(reg)
     illumination = optical(reg)
     garments = shirt_gaps(reg)
+    detail=chest_detail(reg,BEZELS,[v["offsetMm"] for v in garments])
     minimum = {key: min(row['gapsMm'][key] for row in garments) for key in ('body', *MARKS)}
     return dict(revision='C1', units='mm', activeParts=active, insertion=trials, serviceProbes=service_probes(reg),
                 lensCapture=lens_capture(reg),
                 insertionOverlapThresholdMm3=THRESHOLD_MM3, optical=illumination,
                 bibOffsetTrials=garments, bibOffsetMinimumMm=minimum,
-                physicalAcceptance='pending',
+                detailOptics=detail, physicalAcceptance='pending',
                 limits=['Nominal meshes, 0.5 mm linear and 0.5 degree rotary samples.',
                         'Overlap check does not verify resistance to withdrawal or friction.',
                         'Lens capture uses 0.05 mm axial steps and checks first material contact, without load.',
@@ -452,9 +498,10 @@ def write_packet(reg, study, dest):
     introduction(book, reg)
     insertion_page(book, study)
     appearance_page(book, study)
+    guard_page(book, study)
     signoff_page(book, study)
     book.save()
-    study['pdf_pages_by_id'] = {key: [1, 2, 3, 4] for key in study['activeParts']}
+    study['pdf_pages_by_id'] = {key: [1, 2, 3, 4, 5] for key in study['activeParts']}
     save_json(dest / 'Light-and-trim.json', study)
 
 
@@ -471,6 +518,9 @@ def main():
     write_packet(reg, study, dest)
     print('Chest and palm sample counts:', {key: len(v['counts']) for key, v in study['optical'].items()})
     tested = study['insertion'] + study['serviceProbes']['trials']
+    if not study["detailOptics"]["passed"]:
+        print("Hold the lamp guard and diffuser for review.")
+        return 1
     if not all(row['capturedInModel'] for row in study['lensCapture'].values()):
         print('Hold: a lens lacks an independent printed stop before the emitter.')
         return 1

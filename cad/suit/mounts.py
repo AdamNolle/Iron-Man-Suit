@@ -15,8 +15,9 @@ from geometry import BOTH, MARKS
 # The prefix C. indicates an underlying component shared across suits. Keep this
 # map explicit, so a nearby part from an unrelated joint cannot become a mount.
 BASE = {
-    "C35":"C34","T18":"C.T17","D22":"D21","D24":"D23","T08":"T01","O14":"O13","L09":"L08",
-    "C32":"C31","C33":"C.C32","B42":"B40","B43":"C.B41","G48":"G46",
+    "C37":"C36","C38":"C36","C39":"C36",
+    "S45":"S44","C41":"C40","C43":"C42","S43":"S42","S41":"S40","C35":"C34","T18":"C.T17","D22":"D21","D24":"D23","T08":"T01","O14":"O13","L09":"L08",
+    "C32":"C31","C33":"C.C32","B42":"B40","B43":"C.B41","B46":"B45","G70":"G69","G68":"C.G67","G48":"G46","G58":"G57","G63":"G62","G64":"G62",
     "L07":"L06","T09":"T08",
     "C03":"C02","C06":"C05","C07":"C05","C09":"C08",
     "C13":"C11","C14":"C11","C15":"C10","C16":"C12","C171":"C15 C10",
@@ -24,21 +25,25 @@ BASE = {
     "B04":"B01","B06":"B05","B11":"B10","B12":"B10","B13":"B10",
     "B21":"B12 B10","B22":"B12 B10","B23":"B12 B10","B24":"B12 B10",
     "B30":"C.B01","B31":"B12","B32":"C.B02",
+    "A04":"C.A01","A05":"C.A02","A06":"C.A03","P18":"C.P11",
     "A21":"A11","A22":"A12","A23":"A13",
     "P02":"P01","P06":"P05","P10":"P01","P12":"P11","P15":"C.P12",
-    "H06":"H05","H07":"H02","H08":"H02","H11":"H10","H12":"H10","H13":"H10","H14":"H10",
-    "H21":"H20","H22":"H20","H24":"H23","H25":"H23",
-    "S11":"S10","S12":"S10","S13":"S10","S14":"S13","U11":"U10","U12":"U10","U13":"U12",
+    "H06":"H05","H07":"H02","H08":"H02","H11":"H10","H12":"H10","H13":"H10","H14":"H10","H15":"H10",
+    "H21":"C.H20","H22":"H20","H24":"H23","H25":"H23","H27":"H26","H28":"H24",
+    "S04":"S01","S05":"S02","S11":"S10","S12":"S10","S13":"S10","S14":"S13","U11":"U10","U12":"U10","U13":"U12",
     "E02":"E01","E03":"E02",
     "F11":"F10","F12":"F10","F13":"F12","F14":"F10",
     "D02":"D01","D31":"D01","D32":"D01","D33":"D01","D34":"D01",
-    "T04":"T02","T06":"T05","T11A1":"T10","T11A2":"T10","T12":"T11 T10","T13":"T10",
+    "T20":"T19","T04":"T02","T06":"T05","T11A1":"T10","T11A2":"T10","T12":"T11 T10","T13":"T10",
     "T14":"T10","T15":"C.T04","T16":"T11",
     "K03":"K02","K10":"C.K01","K11":"K10 C.K01",
     "K21":"K11","K22":"K11","K23":"K11","K12":"C.K03",
     "L03":"L01","L04":"L03","L11":"L10","L12":"L10","L13":"L10","L14":"C.L02",
+    **{f"O18{q}{i}":k for q,k in (("H","O06"),("F","O03")) for i in (1,2)},
+    **{f"O19{q}{i}":f"O18{q}{i}" for q in "HFA" for i in (1,2)},
+    **{f"O2{q}{i}":f"O20{i}" for q in (1,2) for i in (1,2)},
     "O02":"O01","O04":"O03","O05":"O03","O07":"O06","O11":"C.O07",
-    "G41":"G40","G42":"G40","G45":"G44"
+    "G41":"G40","G42":"G40","G45":"G44","G61":"G60"
 }
 OVERRIDES={
     "46-C14":"C10", "46-C16":"C15 C10",
@@ -46,6 +51,8 @@ OVERRIDES={
     "46-L13":"L12 L10",
 }
 CARRIER={
+    "web-end":"Web end through both slots on its own release grip",
+ "display":"Shelf insert only. Remove the entire insert before wearing.",
    "carry":"Soft torso carry tab through G47",
    "cell":"Independent light supply carrier", "hand-pin":"Printed visor axle", "gate-pin":"Printed pin and soft keeper",
    "upper-peel":"Upper front textile tail", "pull":"Separate open or close cord",
@@ -56,11 +63,13 @@ CARRIER={
 "lift-arm":"H10 removable brow seat",
 "cord":"Separate sewn sleeve, horn and roller",
 "repeater":"Outer biceps pocket",
+   "side-sling":"Stationary side sling on G43","rib-strap":"Soft G62 keeper on G40",
    "carrier":"Removable front carrier","bridge":"Front sternum saddle","wing":"Door lining",
    "flex":"Independent elastic band","peel":"Peel-away fly backing","belt":"Independent hip belt",
    "cap":"Padded cap","brow":"Lift-off brow tabs","float":"Two-point elastic suspension",
+   "shirt-pad":"Independent padded shoulder on undershirt",
    "cuff":"Open fabric cuff","hand":"Dorsal hand strap","digit":"Soft digit tab",
-   "thigh":"Thigh suspender","lace":"Shoe or laces","palm":"Palm strap","rail":"Hinge rail assembly",
+   "thigh":"Thigh suspender","toe-knit":"Flexible toe gusset","spat":"Soft ankle wrap O12","lace":"Shoe or laces","palm":"Palm strap","rail":"Hinge rail assembly",
    "reactor":"Reactor stack","lighting":"Lighting circuit","controller":"Belt case assembly",
    "controls":"Release hardware","diffuser":"Opal lens seat","power":"Quick-release power pouch",
    "squeeze":"Front riser buckle · R1 and R2","tear":"R6 lower peel","hip-release":"Independent belt over P03",
@@ -106,14 +115,28 @@ def survey(reg):
                            if k!=p.id and (p.mark==BOTH or k.startswith(("C-",p.mark+"-")))]
         if p.mount=="palm" or p.id.startswith(("C-D12","C-D13")):
             data["mates"]=[k for k in (f"C-D1{i}-"+p.id[-1] for i in range(4)) if k!=p.id]
+        if p.mount=="display":
+            side=p.id[-1]
+            if p.id.startswith("C-H18"):
+                data["mates"]=["43-H10","46-H10","C-H16-"+side,"C-H17-"+side]
+            else:
+                data["mates"]=["C-H18-"+side]
+            result[p.id]=data
+            continue
         if p.mount=="crown-pivot":
             data["mates"]=["C-H04-"+p.id[-1]]
         if p.mount=="lift-arm":
             data["mates"]=["43-H10","46-H10","C-H33-"+p.id[-1]]
         if p.id.startswith("C-H33-"):
             data["mates"]=["C-"+k+"-"+p.id[-1] for k in ("H31","H32")]
+        if p.mount=="web-end":
+            code={"G55":"G53","G56":"G54","P19":"P16","P20":"P17"}[p.id.split("-")[1]]
+            data["mates"]=["C-"+code+"-"+p.id[-1]]
         if p.mount in ("upper-peel","tear"):
             data["mates"]=["C-C04-"+p.id[-1],"C-G43-"+p.id[-1]]
+        if not backing and p.mount=="side-sling":data["mates"]=["C-G43-"+p.id[-1]]
+        if p.mount=="rib-strap":data["mates"]=[f"C-{code}-{p.id[-1]}" for code in ("G40","G62")]
+        if p.mount=="spat":data["mates"]=["C-O12-"+p.id[-1]]
         if p.mount=="carry":data["mates"]=["C-G47-"+p.id[-1],"C-G43-"+p.id[-1]]
         if p.mount=="hip-release":
             data["mates"]=["C-P04-"+p.id[-1],"C-P05-"+p.id[-1]]

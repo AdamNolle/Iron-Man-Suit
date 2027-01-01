@@ -42,15 +42,16 @@ def overlaps(a,b):
 
 
 class Check:
-    def __init__(self,reg):
+    def __init__(self,reg,*,motion_only=False):
         self.reg=reg
         self.pieces=list(reg.parts.values())
         self.bounds=np.array([p.mesh.bounds for p in self.pieces])
         self.solids=[solid(p.mesh) for p in self.pieces]
+        self.report=dict(parts={},contacts=[],sweeps={},mobility={})
+        if motion_only:return
         self.mounts=survey(self.reg)
         self.body=reg.fit.body()
         self.tree=cKDTree(self.body.vertices)
-        self.report=dict(parts={},contacts=[],sweeps={},mobility={})
 
     def at_rest(self):
         points=np.vstack([p.mesh.vertices for p in self.pieces])
@@ -122,7 +123,9 @@ class Check:
                 self.report["pulls"]["open" if opening else "close"]=dict(
                     travel=round(float(np.ptp(lengths)),2),
                     sleeve=round(float(np.linalg.norm(np.diff(paths[0].sleeve,axis=0),axis=1).sum()),2),
-                    leadToTab=round(float(np.linalg.norm(paths[0].tail[-1]-paths[0].tail[0])+6),2),
+                    leadToTab=round(paths[0].lead_to_tab,2),
+                    aroundEyes=round(paths[0].extra_stock,2),
+                    handDraw=round(paths[0].hand_draw(float(np.ptp(lengths)),opening),2),
                     fixedThroat=paths[0].sleeve[0].round(2).tolist(),
                     centers=paths[0].sleeve[::7].round(2).tolist(),
                     minSleeveBend=round(min(float(p.bend) for p in paths),2),

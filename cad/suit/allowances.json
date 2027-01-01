@@ -11,6 +11,10 @@
   "torso_growth": 10,
   "limb_gap": 9,
   "limb_growth": 6,
+  "thigh_width_depth": 0.91,
+  "thigh_lower_fraction": 0.14,
+  "thigh_upper_fraction": 0.78,
+  "thigh_hip_backset": 19,
   "shoe_gap": 13,
   "sole_rise": 24,
   "spine_half_gap": 8,
@@ -18,6 +22,7 @@
   "pivot_outset": 34,
   "pivot_backset": 155,
   "arm_pose_degrees": 12.5,
+  "palm_roll_degrees": -68,
   "arm_outset": 34,
   "visor_open_degrees": 102,
   "bed_margin": 7

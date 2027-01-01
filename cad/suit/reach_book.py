@@ -1,7 +1,8 @@
 """Print the local control locations, reach checks and independent release trials."""
+import argparse
 import json
 from collections import defaultdict
-import math
+from pathlib import Path
 
 import numpy as np
 from scipy.spatial import ConvexHull
@@ -9,6 +10,7 @@ from scipy.spatial import ConvexHull
 from assembly import assembly
 from fitting import OUT,save_json
 from paper import Book, W, BOLD, BOOK, INK, RED, SOFT, RULE, COOL, GOLD, MIST, WHITE, PINK
+from reach import VISOR_PEEL, VISOR_PICKUP, VISOR_LIFT
 
 def image_hull(book,part,xy,fill=MIST,col=RULE):
     points=xy(part.mesh.vertices)
@@ -95,7 +97,7 @@ def audit(book,mark,data):
             book.txt(x+.6,y,label,9.2,BOLD,RED if test["flags"] else INK)
         book.txt(cols[-1]+.5,y,"—" if a["flags"] else f"{a['maxAngle']:.1f}°",9.1,BOOK)
     book.para(13,224,"Base uses the CAD shoulder. Inset uses a narrower provisional shoulder axis. Sleeve adds clearance for arm armor at the CAD shoulder. Bend is the base case’s largest elbow angle. Samples use fitted, provisional segments.",W-26,9.2,4.3,SOFT)
-    book.para(13,242,"Lift the mask at the low soft fold with either hand. Check each battery plug separately with the lights off. If release or sight lines prove unreliable, remove the assembly before wear.",W-26,9.2,4.3,RED,BOLD)
+    book.para(13,242,"H10 uses a separate thumb-and-index study. See the visor page for the rim location, initial lift and paper test. Check each battery plug separately with the lights off.",W-26,9.2,4.3,RED,BOLD)
 
 
 def stroke_page(book,reg,items):
@@ -127,8 +129,88 @@ def stroke_page(book,reg,items):
         "Use a different keeper for each loose end. With the torso supported on a dummy, pull one side at a time with the opposite line free to pay out. Check the fabric guards. Let the webbing stop limit travel. Keep the line and fabric unloaded at the stop. Test both directions. Recheck release access after adding pads.",34)
     book.para(13,245,"The model shows parked pulls. The lead may bow as the wearer takes up the free end. Use a string mock-up to check line rub, force and actual stroke before selecting finished lengths.",W-26,9.6,4.4,SOFT)
 
+
+def visor_page(book, reg, checks):
+    book.start("05  /  Visor pickup", "Pinch the lower faceplate rim",
+        "Find both short flat ends with the head neutral. The peel belongs to the moving H10 only. Leave the stationary chin guard clear.")
+    trials = {mark: [row for row in rows if row["code"] == "H10"] for mark, rows in checks.items()}
+    mark = "46"
+    row = next(item for item in trials[mark] if item["hand"] == "left" and item["case"] == "plain")
+    rim = np.array(row["start"])
+    contact = np.array(row["contact"])
+    face = reg.parts[mark + "-H10"].mesh.vertices
+    chin = reg.parts["C-H20"].mesh.vertices
+
+    book.rect(13,52,89,70,MIST)
+    book.rect(109,52,W-122,70,MIST)
+    book.txt(17,59,"FRONT  /  MARK 46",9,BOLD,SOFT)
+    book.txt(113,59,"SIDE  /  LEFT HAND",9,BOLD,SOFT)
+    book.txt(17,117,"One end about 20 mm each side of center",8.3,BOOK,SOFT,maxw=81)
+    book.txt(113,117,"Red peel  /  Blue thumb and index",8.3,BOOK,SOFT)
+
+    def front(points):
+        return np.c_[57 + points[:, 0] / 2.7, 100 - (points[:, 2] - rim[2]) / 2.7]
+
+    def side(points):
+        return np.c_[167 + (points[:, 1] - rim[1]) / 2.7, 94 - (points[:, 2] - rim[2]) / 2.7]
+
+    def silhouette(points, project, fill, edge):
+        if len(points) > 2:
+            xy = project(points)
+            book.poly(xy[ConvexHull(xy).vertices], edge, .28, True, fill)
+
+    book.begin_clip(17,63,81,49)
+    low = face[(abs(face[:, 0]) < 105) & (face[:, 2] < rim[2] + 125)]
+    silhouette(low, front, "#E8CA97", GOLD)
+    low = chin[(abs(chin[:, 0]) < 106) & (chin[:, 2] < rim[2] + 20)]
+    silhouette(low, front, PINK, RED)
+    book.line(57,66,57,111,.25,SOFT,True)
+    for hand in ("right", "left"):
+        candidate = next(item for item in trials[mark] if item["hand"] == hand)
+        xx, yy = front(np.array([candidate["start"]]))[0]
+        book.circle(xx, yy, 1.45, RED, WHITE, .55)
+    book.end_clip()
+
+    book.begin_clip(112,63,W-127,49)
+    face_band = face[(abs(face[:, 0] - rim[0]) < 7) & (face[:, 2] < rim[2] + 82)]
+    chin_band = chin[(abs(chin[:, 0] - rim[0]) < 10) & (chin[:, 2] < rim[2] + 26)]
+    silhouette(face_band, side, "#E8CA97", GOLD)
+    silhouette(chin_band, side, PINK, RED)
+    book.poly(side(np.array([rim, contact])),RED,1.05)
+    book.circle(*side(np.array([contact]))[0],1.5,RED,WHITE,.55)
+    if not row["flags"]:
+        station = next(i for i, p in enumerate(row["grip"]) if np.allclose(p, contact, atol=.03))
+        fingers = np.array(row["digits"][station])
+        for chain in ((0,1,2,3,4),(0,5,6,7)):
+            book.poly(side(fingers[list(chain)]),COOL,1.0)
+        book.poly(side(np.array(row["grip"][:station+1])),COOL,.35,dash=True)
+        book.poly(side(np.array(row["grip"][station:])),GOLD,.45,dash=True)
+    book.end_clip()
+
+    book.txt(13,134,"Sampled gap through first lift",11,BOLD,INK)
+    headers = ((13,"MARK"),(48,"HAND"),(95,"BASE"),(132,"INSET"),(169,"SLEEVE"))
+    for x, label in headers:
+        book.txt(x,142,label,8.7,BOLD,SOFT)
+    line = 149
+    for mark, samples in trials.items():
+        for hand in ("right", "left"):
+            selected = [row for row in samples if row["hand"] == hand]
+            book.line(13,line-4,W-13,line-4,.2,RULE)
+            book.txt(13,line,mark,9.7,BOLD,INK)
+            book.txt(48,line,hand.title(),9.6,BOOK,INK)
+            for (x,_), sample in zip(headers[2:], selected):
+                failed = bool(sample["flags"])
+                book.txt(x,line,"Hold" if failed else f"{sample['gap']:.1f} mm",9.6,BOLD,RED if failed else COOL)
+            line += 7.5
+
+    book.para(13,184,f"Trial each end at the circled lower rim station. Lay a finished soft {VISOR_PEEL:g} mm free end flat forward from the rim, with the tip exposed. Pinch it between thumb and index, bring the mask off its rest, then support the panel as it lifts. Check each hand and each glove on the bench before wearing the helmet.",W-26,9.5,4.6)
+    book.note(207,"Test the short end on a supported dummy",
+        f"The model samples a {VISOR_PICKUP:g} mm local approach and follows the first {VISOR_LIFT}° about the brow hinge. Record grip security, the pull force and chin clearance during the whole lift. Keep tabs away from the eye slots. If either short end is difficult to find or pinch, hold the helmet build at the bench.",30)
+    book.para(13,244,"The sampled envelope translates a fixed hand roll with simplified pads. Check the fabric, the initial trip to the face, force and full lift separately with a helper.",W-26,9.15,4.3,SOFT)
+
+
 def checklist(book,checks):
-    book.start("05  /  Assisted trial","Prove the way out first",
+    book.start("06  /  Assisted trial","Prove the way out first",
         "Use a helper and an unloaded mock-up. Test the soft releases again under representative weight on a dummy. Never deliberately jam a worn assembly. Stop for any pain, pressure, heat, dizziness, snag or loss of vision.")
     y=54
     for group,items in [
@@ -140,8 +222,8 @@ def checklist(book,checks):
             "I can work the ribbed and smooth tabs, with the return paying out freely.",
             "I can peel both lower and both upper red tabs without looking.",
             "I can lift either apron fold, pull the panel away and reach the base-layer fly.",
-            "I can unplug three banks, then free the belt and seat plates before sitting.",
-            "I can remove the faceplate immediately and lift the complete cap free."]),
+            "I can remove the full belt while standing with all three lights off.",
+            "Either hand finds the short H10 peel and can lift the faceplate."]),
         ("Repeat on both marks",[
             "Try the same checks with the final padding and the real headset, still unpowered.",
             "Repeat after paint and under expected costume weight. No helper action or tools needed.",
@@ -155,18 +237,23 @@ def checklist(book,checks):
     book.txt(13,190,"FITTING DATE  ______________________        WITNESS  _______________________        MARK   43    /    46",8.9,BOLD,SOFT)
     book.line(13,202,W-13,202,.2,RULE)
     book.para(13,210,"How to read the study",W-26,10.5,5,INK,BOLD)
-    book.para(13,217,"The two-link model tries elbow directions at 5° increments, with hand stations at most 10 mm apart. Balls along the links sample distances to suit surfaces. The trial bend limit is 125° with and without shells. The 3 mm reserve is a design choice. Fingers, shoulder seats, other arm motion, fabric, grip force and fit still need physical tests.",W-26,9.2,4.25,SOFT)
+    book.para(13,217,"The body-control study tries elbow directions at 5° increments, with hand stations at most 10 mm apart. Balls along the links sample distances to suit surfaces. The trial bend limit is 125° with and without shells. The 3 mm reserve is a design choice. Fit, force and shoulder seats need physical tests. The visor study uses a separate digit model.",W-26,9.2,4.25,SOFT)
     book.para(13,243,"Confirm G51 by touch on its ribs and G52 on its smooth face. Keep four short red front peels distinct from both cord pulls. Repeat with sleeves and gloves, under supervision.",W-26,9.3,4.25,COOL,BOLD)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=OUT)
+    args = parser.parse_args()
+    directory = args.output_dir
     reg=assembly()
-    checks=json.loads((OUT/"reach.json").read_bytes())
-    book=Book(OUT/"Reach.pdf","Solo control mock-up","Mark 43 / 46    •    Reach & release")
+    checks=json.loads((directory/"reach.json").read_bytes())
+    book=Book(directory/"Reach.pdf","Solo control mock-up","Mark 43 / 46    •    Reach & release")
     layout(book,reg,checks)
     templates(book)
     for mark,data in checks.items():audit(book,mark,data)
     stroke_page(book,reg,checks["46"])
+    visor_page(book,reg,checks)
     checklist(book,checks)
     book.save()
     pages=defaultdict(set)
@@ -175,8 +262,9 @@ def main():
             where=pages[r["id"]]
             where.add(number)
             if r["code"]!="H10":where.add(1)
-            if r["code"] in ("G53","P16","P17"):where.add(2)
+            if r["code"] in ("G53","G54","P16","P17"):where.add(2)
             if r["code"] in ("G51","G52"):where.add(5)
-    save_json(OUT/"Reach-index.json",dict(pdf_pages_by_id={k:sorted(v)for k,v in pages.items()}))
+            if r["code"] == "H10":where.update((6,7))
+    save_json(directory/"Reach-index.json",dict(pdf_pages_by_id={k:sorted(v)for k,v in pages.items()}))
 
 if __name__=="__main__":main()

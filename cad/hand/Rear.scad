@@ -82,20 +82,53 @@ module pin_body(){
 }
 module return_tab(ribbed){
     difference(){
-        hull()for(x=[-6.5,6.5],y=[-26,26])translate([x,y,0])cylinder(d=8,h=3.2);
+    linear_extrude(height=(ribbed?3.2:2.45),convexity=4)
+offset(r=1.2)offset(delta=-1.2)
+polygon(points=[[-7.2,-30],[7.2,-30],[10.5,-24],[10.5,13],
+                [8.5,30],[-8.5,30],[-10.5,13],[-10.5,-24]]);
         for(y=[18,24])translate([0,y,-1])cylinder(d=3.8,h=7);
     }
-    if(ribbed)for(y=[-6,-13,-20])
-        hull()for(x=[-6,6])translate([x,y,3])cylinder(d=3,h=1.8);
+if(ribbed){
+    // Three swept, rounded ribs mark the OPEN pull by touch.
+    for(i=[0:2])hull()for(side=[-1,1])
+        translate([side*7,-6-i*7+side*1.4,3.0])cylinder(d=3.8,h=1.8);
+    // Fine end lines stop before either keeper eye.
+    for(x=[-7.5,7.5])hull()for(y=[-26,-22])
+        translate([x+(y+26)*.18,y,3.0])cylinder(d=1.7,h=.55);
+}else{
+    // Smooth CLOSE pad follows the thumb in one continuous direction.
+    hull()for(y=[-20,11])translate([0,y,2.45])cylinder(d=(y<0?7.0:8.5),h=.75);
+}
 }
 module pull_tab(width){
     difference(){
-        hull()for(x=[-width/2+4,width/2-4],y=[-12,12])
-            translate([x,y,0])cylinder(d=8,h=3.2);
+linear_extrude(height=3.2,convexity=4)
+offset(r=1.25)offset(delta=-1.25)
+polygon(points=[[-width/2+5,-16],[width/2-5,-16],[width/2-1,-12],
+                [width/2, -6],[width/2,8],[width/2-4,16],
+                [-width/2+4,16],[-width/2,8],[-width/2,-6],[-width/2+1,-12]]);
         for(y=[1,9])hull()for(x=[-width/2+6,width/2-6])
             translate([x,y,-1])cylinder(d=4.1,h=7);
+        // Shallow side armor cuts sit above both web slots and outside the
+        // thumb lanes. They change only the exposed face, not the web path.
+        if(width>30)translate([0,0,2.75])linear_extrude(height=.50)
+            for(side=[-1,1])polygon(points=[
+                [side*(width/2-1.8),13.0],
+                [side*(width/2-4.6),15.15],
+                [side*(width/2-4.6),14.15],
+                [side*(width/2-2.9),12.95]]);
+        // A short center chevron gives the narrower lower peel a distinct
+        // visual face without copying the tactile open/close tab ribs.
+        if(width>30 && width<40)translate([0,0,2.75])linear_extrude(height=.50)
+            polygon(points=[[-5.1,14.9],[0,12.45],[5.1,14.9],[4.2,15.45],
+                            [0,13.55],[-4.2,15.45]]);
     }
-    hull()for(x=[-width/2+6,width/2-6])translate([x,-9,3])cylinder(d=6,h=1.8);
+// Raised transverse stop is angled into the plate and softly rounded at both ends.
+hull()for(side=[-1,1])
+translate([side*(width/2-6),-8.8+side*.15,3.0])cylinder(d=6,h=1.55);
+// Two low swept finger lands give the peel tab grip without sharp edges.
+for(i=[0:1])hull()for(x=[-width/2+8,width/2-8])
+    translate([x,-5.2-i*3.0+(x<0?0.25:-0.25),3.0])cylinder(d=2.4,h=0.75);
 }
 if(part==1){stile(false,false);guide(true);guide(false);}
 if(part==2){mirror([1,0,0])stile(false,true);horn();}
