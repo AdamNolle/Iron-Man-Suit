@@ -524,7 +524,7 @@ def build_waist(reg):
                (77,-97),(48,-89),(-48,-89),(-77,-97)],offset=6,area=13)
     for sign in SIDES:
         reg.group("Pelvis",sign=sign,matrix=transform_matrix((0,0,w),side=sign),mount="belt")
-        def iliac(u,v,t):
+        def iliac_stock(u,v,t):
             x,y,z=belt(u,v,t).T
             rim=np.interp(u,[48,68,100,126,178,201,224,248,302],[3,5,6,6,2,1,4,2,0])
             flange=np.interp(v,[-280,-247,-194,-153,-115,-94,-77,-49],[1,4,6,8,6,3,1,3])
@@ -539,6 +539,15 @@ def build_waist(reg):
             lip*=np.clip((-v-117)/68.,0.,1.)
             lip+=21*np.clip((-v-107)/137.,0.,1.)*np.clip((190.-u)/50.,0.,1.)
             return np.column_stack((x+.45*shift*np.sin(u/180),y-shift*np.cos(u/180)-lip,z))
+        def iliac(u,v,t):
+            # Fair the transition from the deep ventral curve into the tilted
+            # hip hem so that the return no longer folds across a chart station.
+            weights=((0.,.375),(-4.,.25),(4.,.25),(-8.,.0625),(8.,.0625))
+            near=iliac_stock(u,v,t)
+            smooth=sum(w*iliac_stock(u+step,v,t) for step,w in weights)
+            wave=sum(w*iliac_stock(u,v+step,t) for step,w in weights)
+            return smooth+wave-near
+
         reg.panel("P04","Belt clasp fairing","Crimson",iliac,
                   [(79,-98),(104,-53),(148,-54),(188,-47),(215,-54),(226,-78),
                    (188,-109),(146,-119),(122,-113),(108,-108)],offset=3.8,area=14)

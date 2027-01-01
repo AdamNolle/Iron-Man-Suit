@@ -123,7 +123,7 @@ def transfer(reg,design,pierced):
 def remove_realized(reg):
     """Retire only trims whose shaped feature is present on the final parent."""
     for key,row in reg.details.items():
-        if not row.get("integratedTrim"):
+        if not row.get("integratedTrim") and not row.get("continuedTrim"):
             continue
         if not row.get("paintTrims") and not any(cut.get("height") for cut in row.get("reliefCuts",())):
             raise ValueError("Missing integral relief on "+key)
@@ -134,7 +134,7 @@ def remove_realized(reg):
             base.mesh.metadata["integratedTrimFinish"]=tint
             base.mesh.metadata["integratedTrimMask"]=mask
             base.mesh.metadata["integratedTrimFields"]=tuple(colors.items())
-        for retired in row["integratedTrim"]:
+        for retired in row.get("integratedTrim",()):
             reg.parts.pop(retired)
 
 

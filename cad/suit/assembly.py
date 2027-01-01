@@ -15,6 +15,7 @@ from arms import build_arms
 from legs import build_legs
 from kneefold import build_knee_folds
 from hipfold import build_hip_folds
+from saddle import build_saddles
 from hardware import build_hardware
 from liners import build_layers
 from banks import build_banks
@@ -28,7 +29,7 @@ def source_scan():
 
 def populate(fit,details=None):
     reg = Registry(fit,details)
-    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_knee_folds,build_hip_folds,build_hardware,build_layers,build_shields,build_banks):
+    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_knee_folds,build_hip_folds,build_saddles,build_hardware,build_layers,build_shields,build_banks):
         step(reg)
     if details:
         from keepers import build_keepers

@@ -94,13 +94,13 @@ def check(moving, fixed, body, delta, group):
 def views():
     def place(name, fraction):
         return (VIEW[:3,:3]@(np.array(PULLS[name][0])*fraction)).round(7).tolist()
-    return dict(rear=list(REAR),frames=[
+    return dict(order="front-first",rear=list(REAR),frames=[
         dict(nape=place("nape",0),cap=place("cap",0)),
-        dict(nape=place("nape",.32),cap=place("cap",0)),
-        dict(nape=place("nape",1),cap=place("cap",0)),
-        dict(nape=None,cap=place("cap",.18)),
-        dict(nape=None,cap=place("cap",.56)),
-        dict(nape=None,cap=place("cap",1))])
+        dict(nape=place("nape",0),cap=place("cap",.18)),
+        dict(nape=place("nape",0),cap=place("cap",.56)),
+        dict(nape=place("nape",0),cap=place("cap",1)),
+        dict(nape=place("nape",.32),cap=None),
+        dict(nape=place("nape",1),cap=None)])
 
 
 def report(reg,synthetic=False):
@@ -110,7 +110,7 @@ def report(reg,synthetic=False):
     for mark in MARKS:
         for tilt in (0.,opened):
             rear, cap, suit = groups(reg,mark,tilt)
-            for name, pieces, others in (("nape",rear,{**suit,**cap}),("cap",cap,suit)):
+            for name, pieces, others in (("cap",cap,{**suit,**rear}),("nape",rear,suit)):
                 moving = trimesh.util.concatenate(list(pieces.values()))
                 test, patch = fixture(body,others,moving.bounds[0,2])
                 for slot, delta in enumerate(PULLS[name]):
@@ -131,7 +131,7 @@ def report(reg,synthetic=False):
                 warnings.append(dict(mark=mark,stage="whole",delta=(0,0,395),collision=hit,
                                      contacts=sorted(parts)))
     ok = len(tests)==24 and all(t["passed"] for t in tests)
-    return dict(revision="C1",units="mm",shapeId=shape_id(reg),method="separate-nape",
+    return dict(revision="C1",units="mm",shapeId=shape_id(reg),method="front-first",
                 visorStop=opened,synthetic=synthetic,bodyTested=True,
                 passed=ok,physicalTrial="hold",minimumByStage=LIMITS,tests=tests,
                 wrongDirections=warnings,views=views() if ok else {})

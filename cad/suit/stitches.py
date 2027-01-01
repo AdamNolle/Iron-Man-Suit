@@ -83,6 +83,9 @@ class Geometry:
 
     @lru_cache(maxsize=None)
     def loops(self, key):
+        if key=="C-C01":
+            from socket_lace import socket_loops
+            return socket_loops(self.reg.parts[key])
         mesh = self.reg.parts[key].mesh
         data = mesh.metadata
         count = int(data['inner_count'])
@@ -210,7 +213,9 @@ def survey(reg):
             mate = reg.parts[neighbor]
             if mate.movement != part.movement or mate.side not in ('', part.side):
                 raise ValueError(f'Stitch crosses a motion or side boundary: {key} and {neighbor}')
-            reverse = matching_landing(reg.details[neighbor], key, entry)
+            # The common OpenSCAD socket uses identical paired coordinates for
+            # both ornaments. Geometry.eyes verifies its STL independently.
+            reverse = entry if neighbor=="C-C01" else matching_landing(reg.details[neighbor], key, entry)
             a = geo.eyes(key, entry)
             b = geo.eyes(neighbor, reverse)
             marks = {m: [path_result(geo, x, y, m) for x, y in zip(a, b)] for m in applicable(part, mate)}

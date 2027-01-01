@@ -148,7 +148,7 @@ def plan_panel(piece, shape, feature):
 
 def constrain(feature, paths):
     items = feature.get("reliefCuts", [])
-    paint = [_read(q["meshLoops"]) for q in feature.get("paintTrims", ())]
+    paint = [_read(q["meshLoops"]) for q in feature.get("paintTrims", ()) if not q.get("sampleOnly")]
     if not items and not paint:
         return paths
     rims = [_read(k["rim"]) for k in items]
@@ -188,7 +188,12 @@ def cut_depth(uv, feature, reverse=False, wash=None):
             # constrained inner ring, just as the floor is for a blind cut.
             out[ids] = -cut["height"] * fraction
             continue
-        out[ids] = np.maximum(out[ids], cut["depth"]*fraction)
+        if cut.get("onCrest"):
+            # Blind fine work lands only in the added metal-look flange.
+            # Keep half of the added wall under every recessed detail.
+            out[ids]+=np.minimum(np.maximum(-out[ids]*.5,0.),cut["depth"]*fraction)
+        else:
+            out[ids] = np.maximum(out[ids], cut["depth"]*fraction)
         if wash is not None and not reverse:
             # Put satin graphite in the blind hex and fin slots. The thin
             # boundary lines and annular lands retain the underlying hue.

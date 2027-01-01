@@ -338,6 +338,8 @@ def plan(reg):
         apply_pairs(Surface(p,feature),items)
     from registration import register
     register(reg,design,items)
+    from socket_lace import paths
+    paths(reg,design)
     from recess import plan_panel
     for key, feature in design.items():
         p=reg.parts[key]
@@ -348,4 +350,6 @@ def plan(reg):
     transfer_upper(reg,design,pierced)
     from torso_relief import staged_plan
     staged_plan(reg,design,pierced)
+    from pressed import arrange
+    arrange(reg, design, pierced)
     return design

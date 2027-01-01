@@ -1,4 +1,4 @@
-"""Develop torso accent masks in the same exterior charts as Patterns."""
+"""Develop both suits’ accent masks in the same exterior charts as Patterns."""
 from argparse import ArgumentParser
 from collections import defaultdict
 from dataclasses import dataclass
@@ -21,8 +21,8 @@ import patterns
 
 
 COLORS={"Pewter":"#858b95","Steel":"#565963","Garnet":"#76202a","Gold":"#dbab58",
-        "Ice":"#b4dee9","Carbon":"#252830","Crimson":"#9c2431"}
-REGIONS={"Chest","Abdomen","Back"}
+        "Ice":"#b4dee9","Carbon":"#252830","Crimson":"#9c2431",
+        "Scarlet":"#d23032","Champagne":"#d9b384"}
 
 
 @dataclass
@@ -141,7 +141,10 @@ def ink_regions(part,row):
             continue
         pending[(finish,command.get("trimMark","Common"),"crest")].extend(command["floor"])
     for item in row.get("paintTrims",()):
-        pending[(item["finish"],item["mark"],"removable")].append(item["meshLoops"])
+        if item["finish"]==part.finish:
+            continue
+        kind="removable" if part.mark=="Common" and item["mark"]!="Common" else "inlay"
+        pending[(item["finish"],item["mark"],kind)].append(item["meshLoops"])
     return pending
 
 
@@ -188,35 +191,48 @@ def review_status(row):
 
 
 def paper(destination,sets):
-    book=Book(destination,"Torso accent placement cards","C1 / Torso finishing")
+    book=Book(destination,"Exterior accents and changeable markings","C1 / Finish masks")
+    pages=defaultdict(list)
     for record,pat,colors in sets:
-        book.start(record["parent"],"Torso accent placement",
-                   "Print the positioning SVG at actual size. This card maps the finish to the host. "
-                   "Match the plate edge, lace openings and formed details before transferring color.",
-                   bookmark=record["parent"])
-        book.ruler(15,55)
-        b=np.asarray(pat.bounds).reshape(2,2)
-        width,height=b[1]-b[0]
-        scale=min((W-40)/width,139./height,1.)
-        off=np.array([(W-width*scale)/2.,71.+height*scale])
-        def chart(points):
-            return off+np.asarray(points)*[scale,-scale]
-        for ring in pat.loops:
-            book.poly(chart(pat.points[ring]),color=RULE,close=True,t=.29)
         for (finish,mark,kind),zones in colors.items():
-            for target in zones:
-                for i,contour in enumerate(target):
-                    tone=COLORS.get(finish,"#57676e")
-                    book.poly(chart(contour.flat),color=tone,close=True,t=.5,
-                              fill=tone if i==0 and len(target)==1 else None)
-        book.txt(13,218,f"Panel map at {scale:.1%}   /   Paper ruler above stays full size",9.3,BOLD,INK,maxw=W-26)
-        label="   /   ".join(f'{v["finish"]} {v["mark"]}: {review_status(v)}' for v in record["passes"])
-        book.txt(13,227,label,9.8,BOLD,INK,maxw=W-26)
-        instruction=("Dry-fit the swappable carrier by hand. Stay on this shell. Remove it before changing marks."
-                     if any(v["kind"]=="removable" for v in record["passes"])
-                     else "Protect holes and return lips. Finish the indicated crest off the wearer.")
-        book.para(13,238,instruction,W-26,10,5.2)
+            paint_card(book,record,pat,finish,mark,kind,zones)
+            pages[record["parent"]].append(book.page)
     book.save()
+    return dict(pages)
+
+
+def paint_card(book,record,pat,finish,mark,kind,zones):
+    label=("Both suits" if record["partMark"]==mark=="Common" else
+           "Mark "+(mark if mark!="Common" else record["partMark"]))
+    part=record["parent"]
+    job=next(q for q in record["passes"] if (q["finish"],q["mark"],q["kind"])==(finish,mark,kind))
+    job["page"]=book.page+1
+    book.start(part+" / "+label,record["name"],
+               "Print the guide SVG at actual size. Align the panel edge, holes and formed details. "
+               "Test with paper before placing the finish on a detached part.",
+               bookmark=f"{part} / {label} / {finish} / {kind}")
+    book.ruler(15,55)
+    b=np.asarray(pat.bounds).reshape(2,2)
+    width,height=b[1]-b[0]
+    scale=min((W-40)/width,139./height,1.)
+    off=np.array([(W-width*scale)/2.,71.+height*scale])
+    def chart(points):
+        return off+np.asarray(points)*[scale,-scale]
+    for ring in pat.loops:
+        book.poly(chart(pat.points[ring]),color=RULE,close=True,t=.29)
+    for target in zones:
+        for i,contour in enumerate(target):
+            tone=COLORS.get(finish,"#57676e")
+            book.poly(chart(contour.flat),color=tone,close=True,t=.45,
+                      fill=tone if i==0 and len(target)==1 else None)
+    book.txt(13,218,f"Panel at {scale:.1%} / Ruler above at full size",9.3,BOLD,INK,maxw=W-26)
+    book.txt(13,227,f"{finish} / {label} / {review_status(job)}",12,BOLD,INK,maxw=W-26)
+    book.txt(13,234,job["files"][1],9.3,BOLD,INK,maxw=W-26)
+    instruction=("Dry-fit a removable accent on the shared shell. Lift it off before changing suits."
+                 if kind=="removable" else "Protect holes and return lips. Apply this accent off the wearer.")
+    if not job["grade"]:
+        instruction+=" Use the large outline for placement only. Check any separate pieces by hand."
+    book.para(13,241,instruction,W-26,10,5.2)
 
 
 def packet(target,*,swap_only=False):
@@ -224,7 +240,7 @@ def packet(target,*,swap_only=False):
     entries=[]
     for key,p in reg.parts.items():
         row=reg.details.get(key,{})
-        if p.region not in REGIONS or not row.get("integratedTrim"):
+        if not (row.get("reliefCuts") or row.get("paintTrims")):
             continue
         requested=ink_regions(p,row)
         if swap_only:
@@ -234,7 +250,7 @@ def packet(target,*,swap_only=False):
         pat=patterns.flatten_part(p,exterior=True)
         full=[pat.points[loop] for loop in pat.loops]
         cards={}
-        data=dict(parent=key,partMark=p.mark,outlineMetric=pat.metrics,passes=[])
+        data=dict(parent=key,name=p.name,region=p.region,partMark=p.mark,outlineMetric=pat.metrics,passes=[])
         for (finish,mark,kind),loops in requested.items():
             colors=cards[(finish,mark,kind)]=[development(p,pat,s) for s in loops]
             bounds=[c.stats() for s in colors for c in s]
@@ -269,14 +285,14 @@ def packet(target,*,swap_only=False):
         entries.append((data,pat,cards))
         print(key,[(row["finish"],row["grade"]) for row in data["passes"]],flush=True)
     if not entries:
-        raise ValueError("The active assembly contains no integrated torso trim sites.")
+        raise ValueError("The active assembly contains no accent masks.")
     report=dict(revision="C1",units="mm",shapeId=shape_id(reg),physicalAcceptance="pending",
                 solver="Patterns",
                 charts="Exterior Patterns development, traced with chart barycentrics and true 3D segment lengths.",
                 parts=[entry[0] for entry in entries])
-    (target/"Torso-Templates.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf8")
-    paper(target/"Torso-Templates.pdf",entries)
-    with ZipFile(target/"Torso-Templates.zip","w",ZIP_DEFLATED) as z:
+    report["pdf_pages_by_id"]=paper(target/"Finish-masks.pdf",entries)
+    (target/"Finish-masks.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf8")
+    with ZipFile(target/"Finish-masks.zip","w",ZIP_DEFLATED) as z:
         guide=Path(__file__).with_name("TORSO-ACCENTS.md")
         if guide.is_file():
             z.write(guide,guide.name)
@@ -284,23 +300,23 @@ def packet(target,*,swap_only=False):
             for job in rec["passes"]:
                 for f in job["files"]:
                     z.write(target/f,f)
-        for srv in ("Torso-Templates.json","Torso-Templates.pdf"):
+        for srv in ("Finish-masks.json","Finish-masks.pdf"):
             z.write(target/srv,srv)
 
 
 def main():
     cli=ArgumentParser(description=__doc__)
-    cli.add_argument("--out",type=Path,default=OUT/"Torso-Templates")
+    cli.add_argument("--out",type=Path,default=OUT)
     cli.add_argument("--swap-only",action="store_true")
     opts=cli.parse_args()
     folder=opts.out.resolve()
     if not any(folder.is_relative_to((ROOT/key).resolve()) for key in ("private","build")):
         cli.error("Store the fitted packet under private/ or build/.")
     folder.mkdir(exist_ok=True,parents=True)
-    with TemporaryDirectory(dir=folder,prefix=".torso-layout-") as staging:
+    with TemporaryDirectory(dir=folder,prefix=".mask-layout-") as staging:
         staged=Path(staging)
         packet(staged,swap_only=opts.swap_only)
-        for name in ("Torso-Templates.json","Torso-Templates.pdf","Torso-Templates.zip"):
+        for name in ("Finish-masks.json","Finish-masks.pdf","Finish-masks.zip"):
             (staged/name).replace(folder/name)
 
 if __name__=="__main__":

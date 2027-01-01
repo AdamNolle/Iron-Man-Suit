@@ -67,7 +67,7 @@ class Sweep:
         ))
 
 
-def triangulate(poly, area, guides=()):
+def triangulate(poly, area, guides=(), samples=()):
     poly = orient(poly, sign=1)
     vertices, segments, holes = [], [], []
     border = [poly.exterior, *poly.interiors]
@@ -78,6 +78,7 @@ def triangulate(poly, area, guides=()):
         vertices.extend(loop)
         if 0 < index < len(border):
             holes.append(Polygon(loop).representative_point().coords[0])
+    vertices.extend(samples)
     source = {"vertices": vertices, "segments": segments}
     if holes:
         source["holes"] = holes
@@ -97,7 +98,11 @@ def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44, fea
         from machined import cut_detail
         p,guides = cut_detail(p,feature)
         area=min(27,area)
-    uv, faces = triangulate(p, area, guides)
+    samples=()
+    if feature and feature.get("paintTrims"):
+        from pressed import ink_points
+        samples=ink_points(p,guides,feature)
+    uv, faces = triangulate(p, area, guides, samples)
     n = len(uv)
     u, v = uv.T
     inner = patch(u, v, offset + np.zeros(n))

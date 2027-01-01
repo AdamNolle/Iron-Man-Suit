@@ -37,7 +37,11 @@ module bridge(){
         anti_turn();
         // Thin lacing ports. Keep their exits accessible in either outer shell.
         for(y=[-50,52],x=[-22,22],d=[-4,4])hole(x+d,y,3.6,6);
-        for(q=[0:11])rotate([0,0,15+q*30])arc(37.2,39.1,-3,3,19.25,3);
+        // Four shared pairs for the interchangeable C20 ring. All tethers
+    // stay outboard of the bayonet track and separate from the shirt leads.
+    for(x=[-1,1],y=[-1,1],a=[33.75,41.25])
+        translate([x*47.35*cos(a),y*47.35*sin(a),-.1]) cylinder(d=2.3,h=3.5,$fn=28);
+    for(q=[0:11])rotate([0,0,15+q*30])arc(37.2,39.1,-3,3,19.25,3);
         for(x=[-1,1])for(i=[-1,1])
             capsule([x*47,i*20],[x*51,i*10],2,3,2.65);
     }

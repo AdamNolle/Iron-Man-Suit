@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")

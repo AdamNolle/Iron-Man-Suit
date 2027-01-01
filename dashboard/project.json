@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T13:38:46Z",
+  "updated": "2027-01-01T14:04:33Z",
   "next": {
     "title": "Check the new glove and helmet templates",
     "detail": "Start with paper. Use a supported head form for the two-section lift. Keep a helper available for later physical trials. Hold the full print queue until fit and release checks pass."
@@ -27,6 +27,18 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T14:04:33Z",
+      "name": "Registered both reactor surrounds to a shared OpenSCAD socket. The eight tie openings clear the light and bezel."
+    },
+    {
+      "date": "2027-01-01T14:04:33Z",
+      "name": "Revised the front hip plates, rounded the collar under the shoulder caps and added rear thigh knits to the next assembly."
+    },
+    {
+      "date": "2027-01-01T14:04:33Z",
+      "name": "Checked all 536 current paper pattern links and 156 scale bars. Select a part in the PDF index to open its sheet."
+    },
     {
       "date": "2027-01-01T13:38:46Z",
       "name": "Tested both helmets through 24 removal paths per form. The illustrated sequence removes the nape first."
@@ -78,18 +90,6 @@
     {
       "date": "2027-01-01T12:11:40Z",
       "name": "Each faceplate cleared 103 hinge positions on both forms. The narrow display inserts come out before wear."
-    },
-    {
-      "date": "2027-01-01T12:11:40Z",
-      "name": "Widened the stretch backing over the knuckles and rolled the fabric along the finger plates."
-    },
-    {
-      "date": "2027-01-01T12:11:40Z",
-      "name": "The sample neck and thighs now clear the rigid shells in both the relaxed and straight poses."
-    },
-    {
-      "date": "2027-01-01T11:49:32Z",
-      "name": "Confirmed the helmet hold through 364 lift positions across two suits with the faceplate raised and removed."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "New Cycles renders and a coverage map are live. Choose Coverage, then Back, to see where the base suit shows. Full printing remains on hold.",
+  "news": "The front-first helmet lift now clears both forms in the next revision. The current step view still shows the earlier nape-first study.",
   "previewRevision": "lustre-793-r1"
 }

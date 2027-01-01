@@ -19,7 +19,7 @@ else:
 
 # Explicit local review mode keeps in-progress geometry separate from the
 # verified print package. A single local build log survives every export.
-REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
+REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "alloy": "AlloyReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
 REVIEW = bool(REVIEW_ROOT)
 WORKSHOP = Path(__file__).resolve().parents[1] / "private" / (REVIEW_ROOT or "Workshop")
 
@@ -28,7 +28,7 @@ def log_path():
     return (WORKSHOP.with_name("Workshop") if REVIEW else WORKSHOP) / "progress.json"
 
 ASSETS = {
-    "Coverage.pdf", "Torso-Templates.pdf", "Torso-Templates.zip",
+    "Coverage.pdf", "Finish-masks.pdf", "Finish-masks.zip", "Torso-Templates.pdf", "Torso-Templates.zip",
     "Cameras.json", "Belt.pdf", "Shoes.pdf", "Visor.pdf", "Chest-cutoff.pdf", "Hand-controls.pdf", "Helmet-entry.pdf",
     *(f"{view}-{mark}.webp" for view in ("Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot") for mark in ("43","46")),
     *(f"{view}-{mark}.webp" for view in ("Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
@@ -45,7 +45,7 @@ ASSETS = {
 # to the production workspace until the whole assembly has been re-sliced.
 def review_document(name, manifest=None):
     paired={"Coverage.pdf", "Patterns.pdf", "Patterns.zip",
-            "Torso-Templates.pdf", "Torso-Templates.zip"}
+            "Finish-masks.pdf", "Finish-masks.zip", "Torso-Templates.pdf", "Torso-Templates.zip"}
     if name not in paired | {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf",
                              "Stitches.pdf","Hand-controls.pdf","Helmet-entry.pdf"}:
         return False
@@ -120,6 +120,9 @@ def public_view(manifest,report):
             return {}
         history[filename]=data
         return data
+    index=reviewed("Thumbs.json")
+    if index.get("grid")==10 and index.get("parts")==sorted(p["id"] for p in manifest["parts"]):
+        payload["alternateThumbs"]=index.get("mark46",{})
     if proof:=summarize(manifest,reviewed):
         payload["evidence"]=proof
     mounts=reviewed("mounts.json")
@@ -150,6 +153,8 @@ def public_view(manifest,report):
                               for k,row in rows.items()}
     patterns=reviewed("Patterns.json")
     sheets=patterns.get("pdf_pages_by_id",{})
+    masks={item["parent"]:[{k:j[k] for k in ("finish","mark","kind","page","grade")} for j in item["passes"]]
+           for item in reviewed("Finish-masks.json").get("parts",[])}
     omitted={e["id"] for e in patterns.get("skipped",[]) if isinstance(e,dict) and "id" in e}
     books = {}
     for name, field in (("Atlas", "atlasPages"), ("Stitches", "stitchPages"), ("Mounting", "mountPages"), ("Light-and-trim", "lightPages"), ("Sections", "sectionPages"), ("Print-plan", "printPages"), ("Reach-index", "reachPages")):
@@ -204,6 +209,8 @@ def public_view(manifest,report):
                 pair["risk"] == "intended-contact-check", pair["minGapMm"]))
         if p["id"] in sheets:
             row["pages"]=sheets[p["id"]]
+        if p["id"] in masks:
+            row["masks"]=masks[p["id"]]
         if p["id"] in omitted:
             row["distorted"]=True
         if p["id"] in indexes:

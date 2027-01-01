@@ -42,8 +42,8 @@ def picture(reg, mark, angle, frame, dummy, yaw=80., close=False):
                 [0.,reg.fit.head_y+36.,reg.fit.eye-8.],470.,370.)
     else:
         back=0. if frame["nape"] is None else -1000*frame["nape"][2]
-        forward=1000*frame["cap"][2]
-        up=1000*frame["cap"][1]
+        forward=1000*frame["cap"][2] if frame["cap"] else 0.
+        up=1000*(frame["cap"] or frame["nape"])[1]
         height=466.+.98*up
         window=([0.,reg.fit.head_y-12.+.48*(back-forward),reg.fit.eye-39.+.52*up],
                 height*4/3,height)
@@ -52,11 +52,11 @@ def picture(reg, mark, angle, frame, dummy, yaw=80., close=False):
 
 
 def positions(b,reg,report,head):
-    b.start("01 / Two modules","Take the back off first",
+    b.start("01 / Two modules","Lift the front shell first",
         "Mark 46 on the head form. Each view uses the fitted parts at one step of the sweep. The matte shape is the fixture. Both eye packs are out. Leave the jaw attached.")
-    labels=["Find both side releases","Peel both wings and draw back",
-            "Lift the rear pad clear","Move the cap up and forward",
-            "Keep the cap level","Clear the ears, brow and chin"]
+    labels=["Support the front cap","Peel the side tabs and lift",
+            "Bring the jaw forward","Set the cap aside",
+            "Draw the nape back and up","Clear the collar and ears"]
     for i,(label,frame) in enumerate(zip(labels,report["views"]["frames"])):
         x,y=17.+96.*(i%2),48.+69.*(i//2)
         b.image(picture(reg,"46",0.,frame,head),x,y,80.,60.)
@@ -82,21 +82,21 @@ def vector(b,x,y,dx,dz,color):
 def evidence(b,result):
     b.start("02 / Sweep evidence","Guide each pull on the bench",
       "Side view, face to the left. Copy the direction on a cardboard fixture. The long arrows describe the whole clearance check. They do not prescribe how far the wearer must reach.")
-    b.txt(13,56,"01   /   NAPE    •    BACK AND UP",10,BOLD,RED)
-    b.txt(110,56,"02   /   CAP    •    FORWARD AND UP",10,BOLD,COOL)
-    vector(b,20.,111.,*PULLS["nape"][0][1:],RED)
-    vector(b,186.,111.,*PULLS["cap"][0][1:],COOL)
-    b.txt(28,89,"25°",15,BOLD,RED)
-    b.txt(177,83,"50°",15,BOLD,COOL)
-    b.para(13,126,"Open both tabs first. Move both H01 halves together on their broad pad. Keep the lower edge above B40.",87.,9.6,4.6)
-    b.para(110,126,"Use both hands. Bring the jaw forward while lifting. Do not twist one temple past the ear or pull the shell straight up.",89.,9.6,4.6)
+    b.txt(13,56,"01   /   CAP    •    FORWARD AND UP",10,BOLD,COOL)
+    b.txt(110,56,"02   /   NAPE    •    BACK AND UP",10,BOLD,RED)
+    vector(b,91.,111.,*PULLS["cap"][0][1:],COOL)
+    vector(b,116.,111.,*PULLS["nape"][0][1:],RED)
+    b.txt(82,83,"50°",15,BOLD,COOL)
+    b.txt(124,89,"25°",15,BOLD,RED)
+    b.para(13,126,"Peel both tabs. Support the sides and bring the jaw forward while lifting. Keep both temples level. A vertical lift can catch.",87.,9.6,4.6)
+    b.para(110,126,"With the cap off, draw H01 back and up on its soft pad. Keep both halves together and clear the edge of B40.",89.,9.6,4.6)
     cols=[13.,46.,82.,127.,173.]
     for x,label in zip(cols,["MARK","MODULE","VISOR","NOMINAL GAP","LOWEST GAP"]):
         b.txt(x,152,label,8.4,BOLD,SOFT)
     b.line(13,155,W-13,155,.36,INK)
     y=161.
     for mark in MARKS:
-        for name in ("nape","cap"):
+        for name in ("cap","nape"):
             for tilt in (0.,result["visorStop"]):
                 cases=[t for t in result["tests"] if t["mark"]==mark and t["stage"]==name and t["visor"]==tilt]
                 if len(cases)!=3 or not all(t["passed"] for t in cases):
@@ -120,14 +120,14 @@ def assembly_page(b,reg,report,head):
     b.txt(13,119,"Mark 43    /    H01 pair above the collar",9.6,BOLD,INK)
     b.txt(111,119,"Mark 43    /    Visor supported by hand",9.6,BOLD,INK)
     rows=[
-        ("Assemble the pad first",
-         "Test one broad fabric pad under both rear halves. Keep the center seam flexible. Wrap each pad wing around its own lower return. Leave the six vent slots open. Do not use them as anchors."),
-        ("Keep all six eye pieces off",
-         "Remove H16, H17 and H18 on both sides of the detached mask. Check both open sight paths. Hold the jaw in front of the form and bring the front cap back and down along the second arrow in reverse."),
-        ("Close the rear last",
-         "Slide the rear pair forward and down. Align the fabric tongue at H03. Seat the wings behind H02 and keep both peel ends exposed behind the ears. Leave the sound openings and neck completely free."),
-        ("Rehearse a power-off exit",
-         "Support the front. Peel both tabs. Follow page 1. Repeat with a second person assisting from either side. A stuck peel, snag, pressure point or shifting pad is a failed trial. Never lever on the jaw or neck.")]
+        ("Fit the nape first",
+         "Test both H01 halves on a soft skullcap with a broad rear pad. Fit it forward and down. Keep the center flexible. Leave the vent slots, ears and entire neck clear. No chin strap."),
+        ("Keep the display inserts out",
+         "Remove all six H16, H17 and H18 pieces. Check both openings. Support the front shell by its sides. Bring it back and down on the reverse of arrow 1. Stop if either edge catches."),
+        ("Seat the two side peels",
+         "Test soft pad ends behind the H02 side returns. Keep a free peel end toward each cheek. Do not cross the hearing apertures or attach the pad to a moving eye panel. Check the hinge arc."),
+        ("Practice the power-off exit",
+         "Support the shell and peel both ends. Use page 1. Repeat with a helper on either side. Reject snagging, pressure, a shifting liner or a missed tab. Never lever against the jaw or neck.")]
     for i,(label,detail) in enumerate(rows):
         y=130.+24.*i
         b.txt(13,y,str(i+1).zfill(2),10.5,BOLD,RED)

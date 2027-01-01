@@ -17,7 +17,7 @@ const finishLabels={raw:"Unfinished",smoothed:"Smoothed",primed:"Primed",color:"
 const books=[
   ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Belt.pdf":"Belt removal","Coverage.pdf":"Layer coverage"}],
   ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Chest-cutoff.pdf":"Power cutoff","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
-  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Torso-Templates.pdf":"Chest paint masks","Torso-Templates.zip":"Chest mask SVGs","Parts.zip":"All STLs"}],
+  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Finish-masks.pdf":"Finish placement","Finish-masks.zip":"Finish mask SVGs","Torso-Templates.pdf":"Chest paint masks","Torso-Templates.zip":"Chest mask SVGs","Parts.zip":"All STLs"}],
   ["Design files",{"Workshop.blend":"Blender assembly","SuitAssembly.f3d":"Fusion assembly"}]
 ];
 const s={mark:"46",selected:"46-H10",view:"suit",body:true,isolated:false,emphasize:false,
@@ -95,7 +95,8 @@ function hint(p){
 // Each Blender sheet is a 10 × 10 grid in ASCII order across both marks.
 let cells;
 function thumbnail(id,node=el("span",undefined,"piece-thumb")){
-  const index=cells.get(id);
+  const secondary=s.mark==="46" ? model.alternateThumbs?.[id] : undefined;
+  const index=secondary??cells.get(id);
   const file="Thumbs-"+Math.floor(index/100)+".webp";
   node.hidden=!Number.isInteger(index) || (!model.demo && !model.assets.includes(file));
   node.setAttribute("aria-hidden","true");
@@ -119,6 +120,14 @@ function renderInspector() {
   let swatch=el("span",undefined,"paint");
   swatch.style.backgroundColor="#"+model.colors[p.finish];
   $("part-meta").replaceChildren(el("span",[p.side?sides[p.side]:"",p.region].filter(Boolean).join(" · ")),swatch,el("span",p.finish));
+  const accents=new Set((p.trimFields??[]).filter(t=>t.mark==="Common"||t.mark===s.mark)
+    .map(t=>t.finish).filter(t=>t!==p.finish));
+  for(const finish of accents){
+    const dot=el("span",undefined,"paint");
+    dot.style.backgroundColor="#"+model.colors[finish];
+    dot.title=finish+" detail";
+    $("part-meta").append(dot,el("span",finish));
+  }
   $("part-notes").textContent=p.mount==="brow"?s.view==="show"?"Remove the opal inserts before wear. Lift or peel away the mask by hand.":"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
   if(getFinish(p.id)!=="raw")$("part-meta").append(el("span",finishLabels[getFinish(p.id)],"coat-name"));
   const engraving=p.details?.engravingCount;
@@ -413,6 +422,14 @@ function dialog(mode){
       link.title="All pages · "+pages.join(", ");
       refs.append(link);
     }
+    for(const field of p.masks??[]){
+      if(!model.assets?.includes("Finish-masks.pdf")||!["Common",s.mark].includes(field.mark))continue;
+      const link=el("a",field.finish+" mask · p. "+field.page+" ↗","quiet");
+      link.href="/workshop/Finish-masks.pdf#page="+field.page;
+      link.target="_blank";link.rel="noopener";
+      link.title=field.grade?"Test the full stencil in paper":"Check the card for individual cuts or a placement guide";
+      refs.append(link);
+    }
     if(refs.children.length)area.append(refs);
     if(p.distorted)area.append(el("p","Flat tracing withheld for distortion. Form a paper or tape mock-up in place."));
     function connected(title,ids){
@@ -658,6 +675,12 @@ async function getJSON(url){
 async function start(){
   if(local)try{model=await getJSON("/api/assembly");}catch{model=null;}
   if(!model?.parts)model=await getJSON("reference/catalog.json");
+  if(model.demo){
+    const thumbs=await getJSON("reference/Thumbs.json").catch(()=>null);
+    if(thumbs?.grid===10 && thumbs.parts?.join("|")===model.parts.map(p=>p.id).sort().join("|")){
+      model.alternateThumbs=thumbs.mark46;
+    }
+  }
   model.hasDisplay=model.parts.some(p=>p.mount==="display");
   if(model.hasDisplay)s.view="show";
   else $("display").querySelector('[value="show"]').remove();

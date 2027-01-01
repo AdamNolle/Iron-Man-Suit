@@ -75,7 +75,14 @@ def branch_ports(reg, suffix):
 
 def power_link(reg, side, suffix, stock):
     source, out, sink, _, entry = branch_ports(reg, suffix)
-    path = (source, source + 25 * out, sink + 12 * entry, sink)
+    if suffix:
+        # The two sleeve outlets face the wrist. Bring both leads to the
+        # same distal station so the return can turn in a broad soft loop.
+        dock_guide = 22.
+        bank_guide = dock_guide + float((sink - source) @ out)
+        path = (source, source + bank_guide * out, sink + dock_guide * entry, sink)
+    else:
+        path = (source, source + 25 * out, sink + 12 * entry, sink)
     return Link(f'{side}-F', side, 'Flux Belt', f'C-Q05{suffix} USB-A', f'C-Q09{suffix} spare Belt port',
                 stock, POWER_RESERVE, {0: path})
 
@@ -92,10 +99,15 @@ def chest_links(reg, stock, lamp_length):
     # Pass around the perimeter of the tray. The two interconnects enter a
     # port in line with its short end, rather than diagonally through the bar.
     right = body[1, 0] + 9
-    left = body[0, 0] - 9
     inflow = (dock, dock + 12 * outward, [right, dock[1], incoming[2] - 15],
               [right, incoming[1], incoming[2]], incoming)
-    loop = (lower, [left, lower[1], lower[2]], [left, upper[1], upper[2]], upper)
+    # Drop the lower branch of the U on the bib before turning the return.
+    # The short ends stay axial beside the bought emitter connectors.
+    lane = lower[0] - 42.
+    drop = lower[2] - 6.
+    loop = (lower, [lower[0] - 16., lower[1], lower[2]],
+            [lower[0] - 31., lower[1], drop], [lane, lower[1], drop],
+            [lane, upper[1], upper[2]], upper)
     return (
         Link('C-1', 'C', 'Belt', 'C-Q09 lamp Belt port', 'C-R08 wearer-left end', stock, BIB_RESERVE, {0: inflow}),
         Link('C-2', 'C', 'Belt', 'C-R08 wearer-right end', 'C-R04 wearer-right end', stock, BIB_RESERVE, {0: loop}),

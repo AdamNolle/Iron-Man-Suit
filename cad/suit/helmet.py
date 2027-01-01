@@ -166,7 +166,7 @@ def build_helmet(reg):
             return np.column_stack([(width+t*compensation)*np.sin(theta),
                                     fit.head_y+(depth+t*compensation)*np.cos(theta),v])
         reg.panel("H01","Occipital shell","Crimson",hood,
-                  [(1.35,-94),(41,-95),(104,-95),(145.5,-91),(147.5,51),(89,80),(1.35,65)],
+                  [(1.35,-94),(41,-95),(104,-95),(144.2,-91),(146.2,50.2),(89,79),(1.35,64)],
                   holes=[[(20,-88+i*14),(78,-85+i*14),(77,-79+i*14),(19,-82+i*14)] for i in range(3)])
         ear_height = m["eye_drop"] - m["ear_drop_"+side]
         ear_y = rear - fit.a['head_liner'] - m['ear_set_'+side]

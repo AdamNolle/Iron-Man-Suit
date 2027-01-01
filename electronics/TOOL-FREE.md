@@ -35,6 +35,12 @@ Use the [C1 KiCad schematic](c1-harness/exports/C1-Harness-Schematic.pdf) or its
 4. For each arm, run one 300 mm Belt from the remaining Dock 3 Belt socket to the palm emitter. Keep the bank and dock on the outer soft forearm support, between elbow and wrist. Route the flexible lead down the sleeve and over the wrist in a broad, flat slack loop. End the fixed sleeve guides before the joint and avoid skin pressure and the shell edge. Keep the glove removable by unplugging the palm branch at the dock by its reinforced plug end. Leave enough room at the dock to withdraw the plug straight. Use the soft guide to hold the cable with its plug installed and to park the loose end after unplugging.
 5. Close the pockets by hand. Use the reachable bank button for routine on/off. With power off, grasp and unplug the USB-A connector body to isolate that branch. Disconnect all three branches and remove their banks before charging. Keep charged banks outside the armor while charging.
 
+## Place the soft service loops
+
+Use the updated local Harness sheet to set three short service returns. Each sleeve's Flux feed turns on the forearm sleeve between the two wrist-facing outlets. Leave the first straight length at the Dock clear to seat and remove the molded end. Keep this loop on the forearm clear of the wrist crease. At the bib, let the lower end of the second 150 mm Belt drop into the broader side loop before returning to the upper lamp. Support it on the same soft bib. Both palm leads keep their existing moving wrist guides.
+
+Use an unpowered sample with the actual covers, plug heads and soft keepers in place. Hold spare Flux feed in broad loops on its own carrier where it cannot press the cut releases or lift a plug. Check the glove bends and strength of the soft attachment by hand before finalizing the pockets.
+
 ## Chest cutoff and backup access
 
 Keep the chest bank and plug on the independent bib. Keep the plug head free of webbing, with its first bend clear of the bank end and an untensioned loop on the bib. Fit the largest opening that still retains the bank, and mark the rigid USB-A connector body with a contrasting soft tab on the adjacent pocket edge so the wearer can find it by touch. The tab marks the grip, without pulling the cable. Check that an inserted plug leaves ON/Standby reachable.

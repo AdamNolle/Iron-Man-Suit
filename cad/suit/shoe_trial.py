@@ -208,7 +208,7 @@ def tile_view(c, side, view, pieces, details):
             c.setFillColor(INK)
             c.setFont(BOLD, 7)
             c.drawString(MARGIN, 10 * mm,
-                         "M43: Common O-series | M46: same + dashed 46-O11 | Align matching dashed tile seams")
+                         "Both marks share the shoe shells. Align dashed seams and registration crosses.")
             scale_bar(c)
             c.showPage()
     return {"tiles": total, "parts": len(shapes), "span": span.tolist()}
@@ -247,7 +247,7 @@ def overview(c, per_side):
     step(163,"05","Make two independently moving groups",
          "Fit O06/O07 at the heel, O03/O04 over the instep, O18 on the sides and O20 and O22 on the quarters. Ahead of the bend group O01/O02, O13/O14 and both O23 corners with the toe. Tie to the upper only. Leave the trainer laces accessible.")
     step(192,"06","Fit both color sets and repeat with the shin cuffs",
-         "Mark 46 adds a dashed heel reflector, 46-O11, to the common parts. Flex by hand, then try the paper mock-up with adult support. Check toe lift, ankle motion and fast removal. Stop for any catch, pressure, rubbing, trapped fabric or contact with the ground.")
+         "On Mark 46, mask the O11 reflector directly on heel cap O07. Flex by hand, then try the paper mock-up with adult support. Check toe lift, ankle motion and fast removal. Stop for any catch, pressure, rubbing, trapped fabric or contact with the ground.")
     c.setFillColor(HexColor("#eef2f4"))
     c.rect(13*mm,PH-248*mm,PW-26*mm,29*mm,stroke=0,fill=1)
     c.setFillColor(INK)
@@ -277,7 +277,9 @@ def shoe_parts(reg, side):
     if not any(p.id.startswith("C-O24-") for p in selected):
         raise RuntimeError(f"{side}: missing O24 toe-flex textile")
     special = [p for p in selected if p.id.startswith("46-")]
-    if {p.id for p in special} != {f"46-O11-{side[0].upper()}"}:
+    if not any(p.id.startswith("C-O07-") for p in selected):
+        raise RuntimeError(f"{side}: missing shared O07 heel cap")
+    if special:
         raise RuntimeError(f"{side}: unexpected Mark 46 shoe-specific geometry: {[p.id for p in special]}")
     if any(p.mark not in (*MARKS, "Common") for p in selected):
         raise RuntimeError(f"{side}: shoe registry has an unknown mark tag")

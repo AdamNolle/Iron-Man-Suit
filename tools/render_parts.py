@@ -45,7 +45,7 @@ def cli_args() -> argparse.Namespace:
     raw = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-only", action="store_true")
-    parser.add_argument("--review", nargs="?", const="SurfaceReview", choices=["SurfaceReview","MicroReview","UpdatedReview","CoverageReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","DetailReview"], help="Use a local geometry review folder only")
+    parser.add_argument("--review", nargs="?", const="SurfaceReview", choices=["SurfaceReview","MicroReview","UpdatedReview","CoverageReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","DetailReview"], help="Use a local geometry review folder only")
     parser.add_argument("--demo-only", action="store_true")
     parser.add_argument("--limit-sheets", type=int, default=0, help="Smoke-test leading sheets only; default renders all")
     parser.add_argument("--resolution", type=int, default=2000, help="Square sheet pixels; default gives 200 px cells")
@@ -110,9 +110,30 @@ def finish_color(part: dict) -> tuple[str, str]:
     return "#8996A1", "other"
 
 
+def trim_fields(part: dict) -> list:
+    if part.get("trimFields"):
+        return part["trimFields"]
+    if part.get("trimFinish"):
+        return [{"finish": part["trimFinish"], "mark": "Common"}]
+    return []
+
+
+def has_two_skins(part: dict) -> bool:
+    return part.get("mark") == "Common" and any(field["mark"] != "Common" for field in trim_fields(part))
+
+
+def swatches(part: dict):
+    yield "_WASH", "#271D24"
+    active = part.get("studioMark", part["mark"] if part["mark"] != "Common" else "43")
+    for i, field in enumerate(trim_fields(part)):
+        if field["mark"] in ("Common", active):
+            yield "_TRIM" + (str(i) if i else ""), finish_color(field)[0]
+
+
 def material_for(part: dict) -> bpy.types.Material:
     hex_value, group = finish_color(part)
     name = f"Thumb-{group}-{hex_value.lstrip('#')}"
+    name += "".join(f"/{field[5:]}{tint}" for field, tint in swatches(part) if field != "_WASH")
     material = bpy.data.materials.get(name)
     if material is not None:
         return material
@@ -144,6 +165,18 @@ def material_for(part: dict) -> bpy.types.Material:
             links.new(view_angle.outputs["Facing"], ramp.inputs["Fac"])
             links.new(ramp.outputs["Color"], mix.inputs[2])
             links.new(mix.outputs["Color"], shader.inputs["Base Color"])
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        color = shader.inputs["Base Color"]
+        for field, tint in swatches(part):
+            attr = nodes.new("ShaderNodeAttribute")
+            attr.attribute_name = field
+            shade = nodes.new("ShaderNodeMixRGB")
+            shade.inputs[1].default_value = color.default_value
+            shade.inputs[2].default_value = linear_color(tint)
+            if color.is_linked:
+                links.new(color.links[0].from_socket, shade.inputs[1])
+            links.new(attr.outputs["Fac"], shade.inputs[0])
+            links.new(shade.outputs["Color"], color)
     return material
 
 
@@ -286,6 +319,19 @@ def add_tile_object(part: dict, source: bpy.types.Object, body_center: np.ndarra
     mesh = bpy.data.meshes.new(f"Sprite mesh {part['id']}")
     mesh.from_pydata(normalized.tolist(), [], faces)
     mesh.update()
+    # Only a rotation, scale and translation separate the two meshes. Retain
+    # the single-precision vertex fields used by the full suit under studio light.
+    for field, _ in swatches(part):
+        old = source.data.attributes.get(field)
+        if old is None:
+            if field != "_WASH":
+                raise ValueError(f"{part['id']}: lost {field} on import")
+            continue
+        if old.domain != "POINT" or old.data_type != "FLOAT" or len(old.data) != len(mesh.vertices):
+            raise ValueError(f"{part['id']}: incompatible attribute {field}")
+        values = np.empty(len(old.data), dtype=np.float32)
+        old.data.foreach_get("value", values)
+        mesh.attributes.new(field, "FLOAT", "POINT").data.foreach_set("value", values)
     material = material_for(part)
     mesh.materials.clear()
     mesh.materials.append(material)
@@ -314,10 +360,14 @@ def render_source(mode: str, resolution: int, thread_count: int, limit_sheets: i
     scene.collection.children.link(collection)
     output = output_root / mode if output_root else (WORKSHOP if mode == "private" else DEMO)
     output.mkdir(parents=True, exist_ok=True)
-    total_sheets = math.ceil(len(parts) / PER_SHEET)
+    # The 43 finish of a shared base stays in the normal index. Append only
+    # pieces that need a second thumbnail. The UI uses the same ASCII order.
+    secondary = [dict(part, studioMark="46") for part in parts if has_two_skins(part)]
+    items = parts + secondary
+    total_sheets = math.ceil(len(items) / PER_SHEET)
     sheets_to_render = min(total_sheets, limit_sheets) if limit_sheets else total_sheets
     for sheet_index in range(sheets_to_render):
-        batch = parts[sheet_index * PER_SHEET:(sheet_index + 1) * PER_SHEET]
+        batch = items[sheet_index * PER_SHEET:(sheet_index + 1) * PER_SHEET]
         batch_objects = []
         for offset, part in enumerate(batch):
             row, col = divmod(offset, GRID)
@@ -332,7 +382,11 @@ def render_source(mode: str, resolution: int, thread_count: int, limit_sheets: i
             if mesh.users == 0:
                 bpy.data.meshes.remove(mesh)
         print(json.dumps({"mode": mode, "sheet": sheet_index, "count": len(batch), "path": str(target), "px": resolution}))
-    return {"mode": mode, "ids": len(parts), "total_sheets": total_sheets, "rendered_sheets": sheets_to_render, "px": resolution, "glb": str(glb_path)}
+    if sheets_to_render == total_sheets:
+        meta = {"grid": GRID, "parts": [p["id"] for p in parts],
+                "mark46": {p["id"]: len(parts)+i for i,p in enumerate(secondary)}}
+        (output/"Thumbs.json").write_text(json.dumps(meta,separators=(",",":")),encoding="utf-8")
+    return {"mode": mode, "ids": len(parts), "alternate": len(secondary), "total_sheets": total_sheets, "rendered_sheets": sheets_to_render, "px": resolution, "glb": str(glb_path)}
 
 
 def main() -> None:

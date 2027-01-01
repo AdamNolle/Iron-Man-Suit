@@ -15,7 +15,8 @@ from geometry import BOTH
 
 # Keep the front of the visor clean. Do not put any new openings beside the
 # eyes, on the removable jaw liner, or by the finger and reactor lens seats.
-RESERVED = {"H10","H20","H23","H21","H22","D01","D02","D31","D32","D33","D34"}
+# T12 is stamped separately onto each side of the thigh print seam.
+RESERVED = {"C20","T12","H10","H20","H23","H21","H22","D01","D02","D31","D32","D33","D34"}
 MIN_CUT_AREA = 230.
 
 
