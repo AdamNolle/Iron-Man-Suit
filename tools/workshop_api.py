@@ -33,7 +33,7 @@ ASSETS = {
     "Coverage.pdf", "Finish-masks.pdf", "Finish-masks.zip", "Torso-Templates.pdf", "Torso-Templates.zip",
     "Cameras.json", "Belt.pdf", "Shoes.pdf", "Visor.pdf", "Chest-cutoff.pdf", "Hand-controls.pdf", "Helmet-entry.pdf",
     *(f"{view}-{mark}.webp" for view in ("Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot") for mark in ("43","46")),
-    *(f"{view}-{mark}.webp" for view in ("Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
+    *(f"{view}-{mark}.webp" for view in ("Stage", "Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
     *(f"Thumbs-{i}.webp" for i in range(16)),
     "forms.glb", "armor.glb", "cords.glb", "SuitAssembly.f3d", "Stitches.pdf", "Fit-sources.pdf",
     "Patterns.pdf", "Patterns.zip", "Light-and-trim.pdf", "Reflectors.svg", "Plates.zip", "Print-register.csv",

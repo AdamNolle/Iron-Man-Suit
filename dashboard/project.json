@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T17:17:06Z",
+  "updated": "2027-01-01T17:47:18Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -32,6 +32,14 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T17:47:18Z",
+      "name": "Added floor reflections, soft lighting and a shared camera for both suits."
+    },
+    {
+      "date": "2027-01-01T17:47:18Z",
+      "name": "Kept the sample figure and private camera studies separate."
+    },
     {
       "date": "2027-01-01T17:17:06Z",
       "name": "Added 20 optional TPU pieces to both viewers. Wear testing is still on hold."
@@ -87,14 +95,6 @@
     {
       "date": "2027-01-01T15:29:08Z",
       "name": "Updated the helmet and shoulder surfaces in both marks, with 24 paths checked for removing the front cap and nape."
-    },
-    {
-      "date": "2027-01-01T15:29:08Z",
-      "name": "The rear release cleared the digital pull-apart check. The current seated test still flags a knee fold. Keep full printing on hold."
-    },
-    {
-      "date": "2027-01-01T15:29:08Z",
-      "name": "The enclosed footwear study cleared 11 toe positions per side. It still needs a traced foot outline and tests for seams and grip."
     }
   ],
   "files": [
@@ -505,6 +505,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Try Printed shoes in the view menu. Inspect the pair, separate parts, boot covers and full suit.",
-  "previewRevision": "figure-702-shoes"
+  "news": "Select a plate in the new workshop render or switch to Live 3D to inspect the fit.",
+  "previewRevision": "figure-702-room"
 }

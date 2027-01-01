@@ -403,3 +403,28 @@ body{font-family:Archivo,Arial,sans-serif}
   .studio:has(#shoe-steps:not([hidden])) .angle-tools button:not([data-camera="home"]){display:none}
 }
 .shoe-fit{color:var(--accent);white-space:nowrap}
+/* Render extra sensor area around the exact picking frustum. The photo may
+   bleed beyond the canvas, while the suit stays under the same pointer. */
+.photographic.full-set #viewport{overflow:visible}
+.photographic.full-set #viewport #still{
+  inset:50% auto auto 50%;translate:-50% -50%;
+  --gate: min(100cqh, calc(100cqw / var(--film-ratio)));
+  width:calc(var(--gate) * var(--set-over) * var(--set-aspect));
+  height:calc(var(--gate) * var(--set-over));
+  max-width:none;max-height:none;
+  mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent),
+             linear-gradient(#000 90%, transparent 100%);
+  object-fit:fill
+}
+.photographic.full-set .bay-room{visibility:hidden}
+.photographic.full-set #viewport::after{
+  content:"";position:absolute;inset:-45% -1% -28%;pointer-events:none;
+  background:
+    linear-gradient(90deg,#040a10bd,#03070a63 12%,#09142000 33%,#07131900 70%,#050b117a 91%,#03090db8),
+    linear-gradient(#03080f 12%,#030910b5 26%,transparent 35%,transparent 78%,#03080e94 88%,#080e13 94%)
+}
+@media(max-width:725px){
+  .photographic.full-set #viewport::after{background:
+    linear-gradient(90deg,#030913ba,#070e1300 22%,#070e1300 79%,#030913ab),
+    linear-gradient(#080c10 12%,#050b12cb 27%,transparent 35%,transparent 78%,#060a10 91%)}
+}

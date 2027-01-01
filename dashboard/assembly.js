@@ -685,6 +685,7 @@ function connect(){
     root.classList.toggle("showroom",on);
     press(room,on);
     scene?.lighting(on);
+    photo?.update();
   }
   try{showRoom(localStorage.getItem("armory-bay")!=="off");}catch{showRoom(true);}
   room.onclick=()=>{

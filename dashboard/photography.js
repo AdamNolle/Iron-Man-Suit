@@ -87,6 +87,7 @@ export async function setupPhotography(model,state) {
   const show=on=>{
     root.classList.toggle("photographic",on);
     root.classList.toggle("photo-detail",on&&isDetail(angle));
+    root.classList.toggle("full-set",on&&image.dataset.scene==="stage");
     image.hidden=!on;
     $("ray").setAttribute("aria-pressed",String(on));
     $("live").setAttribute("aria-pressed",String(!on && state.view!=="compare"));
@@ -107,7 +108,16 @@ export async function setupPhotography(model,state) {
       show(false);
       return;
     }
-    const file=base+name+"-"+state.mark+".webp";
+    const shot=cameras[angle];
+    const room=name==="Studio"&&shot?.room;
+    const stage=room && root.classList.contains("showroom") && available("Stage-"+state.mark+".webp")
+      && Number.isFinite(room.overscan)&&room.overscan>=1&&room.overscan<=2&&room.aspect>1&&room.aspect<4;
+    const file=base+(stage?"Stage":name)+"-"+state.mark+".webp";
+    image.dataset.scene=stage?"stage":"paper";
+    if(stage){
+      image.style.setProperty("--set-over",String(room.overscan));
+      image.style.setProperty("--set-aspect",String(room.aspect));
+    }
     image.alt=(labels[angle]||"Assembly")+" of Mark "+state.mark+" · Blender Cycles · "+(cameras[angle]?.stance?"relaxed stance":"fitting position")+" · display eye inserts";
     image.style.setProperty("--film-ratio",String(cameras[angle]?.ratio??.54));
     image.style.transform="scale("+zoom+")";
@@ -115,7 +125,11 @@ export async function setupPhotography(model,state) {
     pending=file;
     show(false);
     image.onload=()=>{if(pending===file&&image.naturalWidth)show(true);};
-    image.onerror=()=>{if(pending===file){pending="";show(false);}};
+    image.onerror=()=>{
+      if(pending!==file)return;
+      pending="";show(false);
+      if(stage){delete shot.room;update();}
+    };
     image.src=file;
     if(image.complete&&image.naturalWidth)show(true);
   }

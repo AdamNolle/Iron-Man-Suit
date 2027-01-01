@@ -1,15 +1,19 @@
 {
   "Studio": {
-    "yaw": -20,
-    "height": 2.066,
-    "center": 0.9319999814033508,
+    "depth": 3.66,
+    "tilt": -0.071,
+    "yaw": -23.0,
+    "center": 0.937,
+    "height": 2.08,
     "x": 0.0,
-    "forward": -0.0,
-    "depth": 4.75,
-    "tilt": -0.029,
-    "ratio": 0.6300653594771242,
+    "forward": 0.0,
     "stance": true,
-    "perspective": true
+    "perspective": true,
+    "ratio": 0.61,
+    "room": {
+      "overscan": 1.34,
+      "aspect": 2.079894644424934
+    }
   },
   "Portrait": {
     "yaw": -20,

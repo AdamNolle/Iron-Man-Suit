@@ -18,6 +18,9 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
 parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","AsterReview","FigureReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
+parser.add_argument("--stage",action="store_true",help="Render the full-scale bay in addition to the neutral inspection shots.")
+parser.add_argument("--stage-only",action="store_true",help="Only render the bay camera for a lighting trial.")
+parser.add_argument("--no-archive",action="store_true",help="Skip the neutral Blender archive for a study.")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
 parser.add_argument("--only-save",action="store_true")
@@ -110,13 +113,15 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     elif coolmetal:
         metal,rough,coat=.755,.328,.25
     elif lacquered:
-        metal,rough,coat=.735,.327,.38
-    if fabric:
+        metal,rough,coat=.725,.285,.5
+    if name.startswith("Foil stretch"):
+        metal,rough,coat=.425,.384,.254
+    elif fabric:
         metal,rough,coat=(.018,.64,.018) if name.startswith("Knit ") else (0.,.79,0.)
     nodes=material.node_tree.nodes
     links=material.node_tree.links
     weights={"Base Color":rgba,"Metallic":metal,"Roughness":rough,
-             "Coat Weight":coat,"Coat Roughness":.214 if lacquered else .23,
+             "Coat Weight":coat,"Coat Roughness":.173 if lacquered else .23,
              "Emission Color":rgba,"Emission Strength":glow}
     for label,value in weights.items():
         if label in bsdf.inputs:
@@ -505,7 +510,7 @@ def render_studio(scene):
     scene.render.resolution_y=round(scene.render.resolution_x*1.875)
     scene.view_settings.view_transform="AgX"
     scene.view_settings.look="AgX - High Contrast"
-    scene.view_settings.exposure=-.21
+    scene.view_settings.exposure=-.35
     world=bpy.data.worlds.new("Silk studio")
     world.use_nodes=True
     bg=world.node_tree.nodes.get("Background")
@@ -675,13 +680,15 @@ def create_scene():
     render_studio(scene)
     metal={"Gold","Champagne","Pewter","Steel"}
     textile={"Liner","Carbon","Matte"}
-    colors=dict(catalog["colors"],Crimson="8e1217",Garnet="5b0e12",Scarlet="ae231f",Gold="b78d4a",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
+    colors=dict(catalog["colors"],Crimson="961019",Garnet="650d16",Scarlet="b71f1d",Gold="c19453",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
     finishes={k:paint(k,v,.05 if k in textile else .8 if k in metal else .62,
                        .74 if k in textile else .245 if k in metal else .26,.0 if k in textile else .58,
                        .22 if k=="Ice" else 0., k not in textile) for k,v in colors.items()}
     finishes["Opal"]=paint("Opal display insert","97dcff",.04,.31,.18,1.32)
     knit={name:paint("Knit "+name,col,.09,.52,bevel=False) for name,col in
           {"Garnet":"520e16","Crimson":"851620","Steel":"60626e","Pewter":"969699","Scarlet":"9d1723"}.items()}
+    stretch={name:paint("Foil stretch "+name,col,.36,.43,.21,bevel=True) for name,col in
+             {"Garnet":"57111b","Crimson":"87121c","Steel":"666f7a","Pewter":"909399","Scarlet":"a6151f"}.items()}
     base=paint("Base layer","1b2028",.0,.83,bevel=False)
     stock=paint("Reference","817d76",0.,.86,bevel=False)
     mechanics=group("01  •  Manual pivots")
@@ -716,7 +723,9 @@ def create_scene():
             obj.data.materials.clear()
             surface=p["finish"]
             if surface=="Ice" and p["mount"]=="display":surface="Opal"
-            medium=knit[surface] if cloth and surface in knit else finishes[surface]
+            foil=cloth and key.startswith(("C-E","C-YF","C-YR","C-KN","C-NK","C-KF","C-FX"))
+            textile_surface=stretch if foil else knit
+            medium=textile_surface[surface] if cloth and surface in textile_surface else finishes[surface]
             fields=p.get("trimFields") or ([dict(finish=p["trimFinish"],mark="Common")] if p.get("trimFinish") else ())
             if fields:
                 medium=trim_paint(medium,fields,finishes)
@@ -810,7 +819,7 @@ def create_scene():
             index=0 if key=="visor" else 2
             obj.rotation_euler[index]=(math.radians(obj["Open angle in degrees"]) if (
                 (view=="Entry" and key.startswith("wing")) or (view=="Lift" and key=="visor")) else 0.)
-        angle={"Front":0,"Back":180,"Entry":141,"Lift":-24,"Side":90,"Studio":-20,"ChestDetail":-18,
+        angle={"Front":0,"Back":180,"Entry":141,"Lift":-24,"Side":90,"Studio":-23,"ChestDetail":-18,
                "Portrait":-20,"Helmet":-27,"Profile":75,"BackDetail":141,"Reverse":153,"Rear":160}
         # Close-ups use the catalog object's actual pivot in this build.
         # Keep them on the neutral fixture so a browser ray can select the
@@ -828,7 +837,7 @@ def create_scene():
         }
         # Vertical sensor fit gives a physical field height in meters for every crop.
         dist,height,target_z,elevation,rw={
-            "Studio":(4.75,2.066,.932,-.029,.63),
+            "Studio":(3.66,2.080,.937,-.071,.61),
             "Portrait":(2.28,.89,1.501,.009,1.05),
             "ChestDetail":(1.8,.76,1.29,.12,.98),
             "Helmet":(1.76,.398,1.713,.026,1.18),
@@ -846,7 +855,7 @@ def create_scene():
         camera_data.type="PERSP" if view in detail or view in ("Studio","Portrait","ChestDetail","Helmet","BackDetail","Rear") else "ORTHO"
         camera_data.sensor_fit="VERTICAL"
         camera_data.sensor_height=36
-        camera_data.lens=dist*36/height
+        camera_data.lens=math.hypot(1,elevation)*dist*36/height
         camera_data.ortho_scale=height
         camera.location=target+Vector((dist*math.sin(a),-dist*math.cos(a),elevation*dist))
         camera.rotation_euler=(target-camera.location).to_track_quat("-Z","Y").to_euler()
@@ -886,16 +895,23 @@ def create_scene():
     bpy.ops.outliner.orphans_purge(do_recursive=True)
     scene.render.filepath="//Study"
     scene.render.use_persistent_data=False
-    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path),compress=True)
-    print("Saved",len(parts),"items",scene_path.name,scene.cycles.device,flush=True)
+    if not opts.no_archive:
+        bpy.ops.wm.save_as_mainfile(filepath=str(scene_path),compress=True)
+    print("Prepared" if opts.no_archive else "Saved",len(parts),"items",scene_path.name,scene.cycles.device,flush=True)
     if not opts.only_save:
         scene.render.use_persistent_data=True
-        for view in opts.renders:
+        for view in ([] if opts.stage_only else opts.renders):
             for mark in opts.marks:
                 choose(mark,view,bool(stance) and view in {"Studio","Portrait","Helmet","Rear"})
                 scene.render.filepath=str(out/(view+"-"+mark+".webp"))
                 bpy.ops.render.render(write_still=True)
-        (out/"Cameras.json").write_text(json.dumps({v:projections[v] for v in opts.renders},indent=2)+"\n",encoding="utf8")
+        if opts.stage or opts.stage_only:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from film_stage import render_bay
+            choose("46","Studio",True)
+            render_bay(scene,objects,projections,choose,opts,out,ROOT)
+        if not opts.stage_only:
+            (out/"Cameras.json").write_text(json.dumps({v:projections[v] for v in opts.renders},indent=2)+"\n",encoding="utf8")
 
 
 if opts.check:

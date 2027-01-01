@@ -51,6 +51,12 @@ def run():
             "Incomplete sample identity")
     photos=read_json(EXAMPLE/"Cameras.json")
     require(set(photos)==VIEW,"Missing camera settings")
+    camera_keys={"yaw","height","center","x","forward","depth","tilt","ratio","stance","perspective"}
+    for name,shot in photos.items():
+        require(set(shot)==camera_keys|({"room"} if name=="Studio" else set()), "Unexpected camera field")
+    room=photos["Studio"]["room"]
+    require(set(room)=={"aspect","overscan"} and 1. <= room["overscan"] <= 2. and
+            1. <= room["aspect"] <= 4., "Check studio field of view")
     mesh_files=model["meshFiles"]
     require(mesh_files and all(re.fullmatch(r"shells-\d+\.glb",m) for m in mesh_files),"Shell file name")
     names=sorted(p["id"] for p in model["parts"])
@@ -75,7 +81,7 @@ def run():
     cells=len(names)+len(thumbs["mark46"])
     assets=set(mesh_files)|{"Footwear.glb","cords.glb","stock.glb","catalog.json","Cameras.json","Thumbs.json"}
     assets.update(f"Thumbs-{n}.webp" for n in range((cells+99)//100))
-    assets.update(f"{name}-{mark}.webp" for name in VIEW for mark in (43,46))
+    assets.update(f"{name}-{mark}.webp" for name in VIEW|{"Stage"} for mark in (43,46))
     allowed=PUBLIC|{"reference/"+s for s in assets}
     items=list(SITE.rglob("*"))
     require(not any(path.is_symlink() for path in items),"No links to other folders")

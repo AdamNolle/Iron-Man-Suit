@@ -1,48 +1,39 @@
 # Current handoff
 
-Updated December 31, 2026
+Updated January 1, 2027
 
-**Next step** — Adam plans to send the blank Excel template to his brother. No completed measurements have been received. Start by reviewing the returned first fitting and helmet tabs. The seven sheets, instructions and 134 entry fields are ready. Wearable CAD, production print files, circuit boards, firmware, and Jarvis integration are pending.
+**Prototype only.** Both marks have digital assemblies. No complete print, wearer fitting, verified escape or walking trial has taken place. Start with the paper gauges and a second person nearby. Keep the lift-up faceplate unpowered. Remove display lenses before any fitting. Stop a trial immediately if sight, breathing, cooling, balance or removal is compromised.
 
-## Workbench and verification
+## Which dashboard
 
-- The [local workbench](http://localhost:48046/) tracks the build, project files, CAD checks, and MCP health. See [setup and replay instructions](WORKBENCH.md) for a fresh checkout. Use `dashboard/project.json` to record new milestones and catalog files for the Pages snapshot.
-- Fusion 2707.1.38 modeled and exported a 60 × 26 × 6 mm solid. OpenSCAD 2021.01 exported a drilled coupon. Blender 5.1.2 modeled the coupon and saved a scene. PrusaSlicer 2.9.8 produced G-code within the MK3S+ build envelope. KiCad 10.0.9 passed a CLI check. There is no circuit board or physical print yet.
-- WinGet installed OpenSCAD and KiCad and upgraded PrusaSlicer. Fusion is current in WinGet. Blender 5.3.1 is offered by WinGet, but the installer URL returned HTTP 403 and the direct mirror installation command was blocked by execution policy. Blender 5.1.2 passed the project checks.
-- The Mark 46, Headroom, and Kinectic MCP servers initialized and listed tools. Mark 46 also returned project and CAD data. Node REPL ran the native Fusion check. Computer Use listed native windows, and its browser host was unavailable. Codex app tools are disabled in local configuration. Jarvis integration is still open.
-- GitHub rejected Pages for this private repository on the current plan. Adam chose to keep the dashboard private. GitHub Actions successfully packaged `dashboard/`. The deployment job was skipped and can be enabled on a supported plan.
-- Desktop and phone browser checks covered navigation and layout, file search and category filters, the blank workbook download, report refresh and the static Pages layout under a repository subpath.
+- [GitHub Pages](https://adamnolle.github.io/Iron-Man-Suit/) uses the independent display form from `cad/suit/display_form.py`. This is the public repository. It includes blank templates. Completed sheets, measured bodies, scans, fitted CAD, photos, G-code and workstation configuration must stay local. Keep the local and public output directories separate when rebuilding.
+- [Local workbench](http://localhost:48046/) can show the private assembly. Check the data source in **Fit** before comparing shapes. Start it using the [workbench instructions](WORKBENCH.md). Browser progress belongs to that browser and origin. Export the log before switching devices.
+- The room picture and Studio view use the assembly camera. Select a piece from the photograph or switch to **Live 3D** for inspection. The open visor, rear entry and apron views are inspection configurations. Eye and palm light effects in a still are illustrative.
+- The sample viewer and local study use different geometries. A fitted release must be checked and regenerated independently. The staged photograph is a presentation of the assembly revision that generated it. It cannot certify a later CAD change.
 
-## Continue on a different computer
+## Fit and mechanical direction
 
-With GitHub access to this private repository, run the following once.
+1. A completed workbook has been received. Keep an immutable original under the ignored `private/` directory and preserve the mapping from workbook fields to model dimensions. Measurements are in millimeters. Record clearances, foam, shell wall and fitting choices separately.
+2. Favor tape lengths and circumferences. Exclude the shorts flare and other scan artifacts. Use paper trials for the unresolved shoulder, upper arm, forearm and ankle landmarks. The seated waist still needs remeasurement. Keep the belt adjustable.
+3. Share the base parts between Mark 43 and Mark 46. Use separate shoulder, chest, helmet and limb panels where the two designs differ. Printed fittings should release by hand. Real soft garments and removable electronics are allowed.
+4. Target the 250 × 210 × 210 mm Original Prusa i3 MK3S+ envelope. Recheck every changed bed with the intended profile, supports and brim. Check a finish coupon and the tolerance gauges before a large run.
+5. The wearer should be able to open the back from the front without a stand, including with the battery disconnected. Check releases on a bench before any supervised fitting. The apron detaches independently. Remove the belt before testing sitting.
+6. Start on ordinary trainers. The optional [printed footwear](../cad/footwear/README.md) is a separate bench study. Its slicing and static checks do not establish flex life, grip, retention or suitability for walking.
 
-```sh
-git clone https://github.com/AdamNolle/Iron-Man-Suit.git
-cd Iron-Man-Suit
-```
+## Work completed and checks
 
-For an existing checkout, check `git status` and run `git pull --ff-only` when the working tree is clean. Open the folder in Codex. The [README](../README.md) links to the Excel, HTML and PDF versions. They work without running a build. The [conversation log](CHAT.md) gives project context.
+- The workbench has a part index, finish notes, per-part tracking, measured and sample review paths, a printed shoe study, motion controls and Blender Cycles images. The full assembly view uses an original room with a physical floor, a shared projection and a neutral lighting option.
+- The project has run OpenSCAD parts, native Fusion interface exports, a Blender 5.3.1 scene, PrusaSlicer studies and KiCad checks on the removable lighting design. Recheck the fitted Fusion import after changing the shell meshes. The computer tests cannot establish strength or thermal safety.
+- The project MCP, Kinectic and Headroom answered local checks. Voice uses a local Ollama persona with push-to-talk. Releases and electrical disconnects always operate independently of voice. Keep local network details out of the repository.
+- The Pages build is restricted to the sample site. Run `python tools/check_pages.py` and the workbench tests, inspect what Git stages and review the asset source before every publication. Public repository history was reviewed before the visibility change.
 
-A useful prompt for a new session is
+## Next actions
 
-> Read docs/HANDOFF.md and docs/CHAT.md. Check the current files. If the returned workbook is available, review tabs 01 and 02 in millimeters, flag missing or inconsistent values and propose a small helmet fit test for the MK3S+. Keep measurements separate from design allowances. If the workbook is still pending, do not invent measurements.
+The current assembly is still being refined. Check the open areas at the collar, elbow, hip and knee from several angles. Recheck hard parts against the body during reaching and the visor pull. Preserve finger access to both releases. Repeat the movement, connection, build plate, support and fit studies on the same geometry revision. Then refresh both photographs and the build estimates. Earlier estimates and older mechanism instructions are provisional.
 
-## Fitting workflow
+## Continue on another computer
 
-1. Keep the blank workbook intact. Put the returned copy in `private/` for local use. This folder is ignored, so transfer that file separately if needed on another computer. No wearer data is included in the initial handoff.
-2. Compare the eye drop with the overall head height, the skull width with the ear span, and the relaxed chin height with the talking height. Recheck surprising values with the wearer. Note glasses, hair, base layers, expected growth and any difficulties reaching or moving.
-3. Use the HTML form's measurement keys for CAD inputs. The Excel workbook and HTML share row order and labels. The HTML can load its own JSON exports. There is no automatic Excel importer yet.
-4. Try a cardboard eye opening, an open split fit band and a side profile first. Check sight lines, entry, jaw space and removal with the actual wearer before a full helmet print. Check tabs 03 through 07 before sizing the rest of the suit.
-
-## Design decisions and open choices
-
-- **Fit comes first.** The Mark 46 movie silhouette is the visual target. Use independent widths, depths and lengths because uniform scaling can misplace the eyes and joints. Treat padding, wall thickness, movement space and hardware volume as separate parameters.
-- **Printer.** The installed Original Prusa i3 MK3S+ profile allows 250 × 210 × 210 mm. Check each part with brim and supports in PrusaSlicer. Use armor lines for splits when possible.
-- **Helmet.** The wearer wants a lifting faceplate. Motorization is proposed. First test an unpowered hinge on a stand. Preserve manual release and removal with the power off. Check airflow, vision, hearing, mouth clearance and pinch points. This is a costume.
-- **Local Jarvis.** The existing server is intended to handle voice conversation. Plan space for microphones, speakers and wiring. Server capabilities, audio interface, controls, power and network behavior are undecided. Keep faceplate release independent of Jarvis.
-- **Lighting.** Chest lighting is requested. Eyes, palms and small armor lights are options. Component selection, electrical design, battery location, finish and materials remain open.
-- **Tools.** Proposed roles are Blender for shape, Fusion 360 for interfaces and mechanisms, OpenSCAD for gauges and KiCad for electronics. No specific versions or components have been chosen.
+Clone `https://github.com/AdamNolle/Iron-Man-Suit.git`. For a clean existing checkout use `git pull --ff-only`. Read [README](../README.md) and [the project log](CHAT.md). The checkout can show the example without any personal data. Only move private work through a separate, private transfer if a fitted build is needed.
 
 ## Rebuilding the blank templates
 
