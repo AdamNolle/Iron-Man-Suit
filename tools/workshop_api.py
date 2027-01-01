@@ -92,7 +92,7 @@ def plate_index():
 def public_view(manifest,report):
     metrics = {p["id"]:p for p in report.get("parts", []) if p.get("status")=="estimated"}
     payload = {k:manifest[k] for k in ("version","revision","colors","installation","poses","opening","visor")}
-    for key in ("presentation", "ribbonTabs"):
+    for key in ("presentation", "ribbonTabs", "fitMethod"):
         if key in manifest:
             payload[key]=manifest[key]
     safe=[]

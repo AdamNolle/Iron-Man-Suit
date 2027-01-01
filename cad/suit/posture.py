@@ -33,12 +33,12 @@ def standing(reg, body, *, synthetic=False):
     dressed=rig.model(body)
     if not dressed.is_volume:
         raise ValueError("Pose damaged the garment proxy")
-    model=solid(dressed) if not synthetic else None
+    model=solid(dressed)
     placed=[]
     changed=[]
     for part in parts:
         link=rig.links.get(part.id)
-        if rig.is_soft_elbow(part):
+        if rig.is_draped(part):
             mesh=rig.drape(part)
         elif link:
             mesh=part.mesh.copy().apply_transform(rig.moves[link])
@@ -57,7 +57,7 @@ def standing(reg, body, *, synthetic=False):
             if not matches(p,q):
                 continue
             if (rig.links.get(p.id)==rig.links.get(q.id) and
-                    not (rig.is_soft_elbow(p) or rig.is_soft_elbow(q))):
+                    not (rig.is_draped(p) or rig.is_draped(q))):
                 continue
             gap=m.min_gap(placed[j],3.)
             if gap<.0001:
@@ -69,8 +69,7 @@ def standing(reg, body, *, synthetic=False):
     skin={}
     counts={}
     if model is not None:
-        # The public mannequin is a set of overlapping ellipsoids. It is
-        # suitable for visual comparison, not inside/outside anatomy tests.
+        # The display and fitted mannequins both have closed skins.
         occupied=dressed.contains(np.vstack(changed))
         boundaries=np.cumsum([len(v) for v in changed])[:-1]
         for p,mask,m in zip(parts,np.split(occupied,boundaries),placed):
@@ -90,9 +89,7 @@ def standing(reg, body, *, synthetic=False):
 def shoulders(f,body):
     # Stationary tissue from the upper chest to the neutral chin plane.
     # Avoid counting the whole head as a stationary obstruction to itself.
-    # The display body has no wearer measurements. Its stylized face is
-    # taken to be the same length above and below the eyes.
-    roof=f.eye-(f.mm.get("head_height",2*f.mm["eye_drop"])-f.mm["eye_drop"])
+    roof=f.stature-f.mm["head_height"]
     window=md.Manifold.cube((1000.,650.,240.)).translate([-500.,-325.,roof-240.])
     stationary=solid(body)^window
     if stationary.status()!=md.Error.NoError or stationary.is_empty():

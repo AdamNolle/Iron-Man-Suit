@@ -196,7 +196,8 @@ class Registry:
         suffix=("-"+self.side[0].upper()) if self.side else ""
         key=("C" if self.mark==BOTH else self.mark)+"-"+code+suffix
         feature=self.details.get(key) if self.details else None
-        mesh = skin(patch, points, offset, wall, holes=holes, radius=radius, area=area,feature=feature)
+        from tailor import contour
+        mesh = skin(contour(self,code,patch), points, offset, wall, holes=holes, radius=radius, area=area,feature=feature)
         return self.add(code, name, finish, mesh, mount=mount, printable=printable)
 
     def trim(self, code, name, finish, patch, points, *, offset=2.5, **kwargs):

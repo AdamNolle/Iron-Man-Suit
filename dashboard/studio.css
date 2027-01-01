@@ -276,3 +276,29 @@ body{font-family:Archivo,Arial,sans-serif}
   .study-actions :is(button,a){min-height:2.45rem}
   .fit-results summary span{font-size:.75rem}
 }
+
+/* Align the reveal handle with the WebGL scissor inside the viewport. */
+#fit-reveal{
+  --cut:50%;position:absolute;top:0;bottom:0;left:var(--cut);width:2.75rem;transform:translateX(-50%);
+  display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none;outline:none;
+}
+#fit-reveal::before{content:"";position:absolute;inset:0 auto;width:1px;background:linear-gradient(transparent,#f1d39c 8% 92%,transparent);box-shadow:0 0 3px #12161bc4}
+#fit-reveal span{position:absolute;top:64%;display:grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:50%;color:#f2d4a4;border:1px solid currentColor;background:#12161bef;box-shadow:0 .17rem .68rem #0006}
+#fit-reveal svg{width:1.35rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+#fit-reveal:focus-visible span{outline:2px solid #fff;outline-offset:3px}
+#fit-reveal:hover span,#fit-reveal:active span{background:#ebc58a;color:#161b20}
+#fit-reveal:is([aria-valuenow="0"],[aria-valuenow="100"])::before{visibility:hidden}
+#fit-reveal[aria-valuenow="0"] span{left:calc(50% + .4rem)}
+#fit-reveal[aria-valuenow="100"] span{right:calc(50% + .4rem)}
+#fit-layers button{min-width:5rem;justify-content:center}
+.studio:has(#fit-layers:not([hidden])) .studio-index{display:none}
+.light-source{gap:.84rem}
+@media(max-width:1130px){
+  .studio:has(#fit-layers:not([hidden])) #view-hint{display:none}
+}
+@media(max-width:725px){
+  .studio .light-source{gap:.73rem}
+  .studio #fit-open svg{display:none}
+  .studio .view-tools:has([value="compare"]:checked) select{width:6.75rem}
+  #fit-layers button{min-width:4.55rem}
+}

@@ -13,9 +13,8 @@ from torso import build_chest, build_back, build_waist
 from helmet import build_helmet
 from arms import build_arms
 from legs import build_legs
-from kneefold import build_knee_folds
 from hipfold import build_hip_folds
-from saddle import build_saddles
+from continuous_knit import build_continuous_knit
 from hardware import build_hardware
 from liners import build_layers
 from banks import build_banks
@@ -29,7 +28,7 @@ def source_scan():
 
 def populate(fit,details=None):
     reg = Registry(fit,details)
-    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_knee_folds,build_hip_folds,build_saddles,build_hardware,build_layers,build_shields,build_banks):
+    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_continuous_knit,build_hip_folds,build_hardware,build_layers,build_shields,build_banks):
         step(reg)
     if details:
         from keepers import build_keepers
@@ -48,13 +47,22 @@ def finish_form(fit):
 
 
 def assembly(scan=None, measurement=None, *, detailed=True):
-    fit=Fit(measurement or PRIVATE/"mark46-fit.json",scan or source_scan())
+    fit=Fit(measurement or PRIVATE/"mark46-fit.json",scan)
     return finish_form(fit) if detailed else populate(fit)
 
 
 def shape_id(reg):
     """Pair local motion results with precisely the same ordered assembly."""
+    from stance import Stance
+    import json
     records=hashlib.sha256()
+    # The local checks also depend on the garment, the entry reach and the
+    # rigid presentation poses. The archived scan is not used for any shape.
+    for form in (reg.fit.body(),reg.fit._reach):
+        records.update(np.asarray(form.faces,dtype="<i4").tobytes())
+        records.update(np.rint(form.vertices*1000).astype("<i4").tobytes())
+    presentation=Stance(reg.fit,reg.parts).view(VIEW)
+    records.update(json.dumps(presentation,sort_keys=True,allow_nan=False).encode())
     for key,p in sorted(reg.parts.items()):
         records.update(f"{key}|{p.mount}|{p.movement}|{p.mark}|{int(p.printable)}\n".encode())
         records.update(np.asarray(p.mesh.faces,dtype="<i4").tobytes())

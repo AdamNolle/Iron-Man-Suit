@@ -27,7 +27,7 @@ class Thigh:
         # scan station in the thigh or set a radius from the clothing hull.
         base = fit.section(self.z0, "leg", sign)
         self.start = base["cx"], base["cy"]
-        self.end = fit.mm["hip_width"] / 4, a["thigh_hip_backset"]
+        self.end = getattr(fit,'hip_center',fit.mm["hip_width"] / 4), a["thigh_hip_backset"]
         self.ease = a["limb_gap"] + a["limb_growth"]
 
     def section(self, z, shell=False):

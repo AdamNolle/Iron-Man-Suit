@@ -44,7 +44,7 @@ const beltRegions=["Pelvis","Thighs","Abdomen"];
 const isGrip=()=>s.view.startsWith("grip-");
 const gripPiece=()=>[s.mark+"-H10","C-D01","C-S02","C-E01","C-D21","C-D42",s.mark+"-H10"][s.step]+
   ([0,6].includes(s.step)?"":s.view==="grip-left"?"-L":"-R");
-const studyModes=["entry","coverage","scan","belt","helmet","grip-left","grip-right"];
+const studyModes=["entry","coverage","compare","scan","belt","helmet","grip-left","grip-right"];
 function notice() {
   if(isGrip())return [
     "Printed parts only · start with display eyes removed",
@@ -85,12 +85,12 @@ function notice() {
     "Seat the soft carrier and check all four front peels",
     "Park the grips and close the wings · the abdominal band stays on"
   ][s.step];
-  return loadProblem || (s.view==="scan"? "Open fit reference · shorts flare removed":s.pads?"Orange points show suggested attachment sites":
+  return loadProblem || (s.view==="scan"? "Extended fitting position · provisional arm lengths":s.pads?"Orange points show suggested attachment sites":
     s.isolated?"":s.pose.wing?"Open doors · bench study only":
     s.pose.visor?"Support the open visor by hand":s.pose.off?"Mask removed · check sight before walking":s.pose.access?"Front apron removed · release belt to sit":"");
 }
 function hint(p){
-  $("view-hint").textContent=p?[p.id,p.name].join("   ·   "):"Drag to turn · Select a piece";
+  $("view-hint").textContent=p?[p.id,p.name].join("   ·   "):s.view==="compare"?"Drag the divider to compare · Drag the suit to turn":"Drag to turn · Select a piece";
 }
 // Each Blender sheet is a 10 × 10 grid in ASCII order across both marks.
 let cells;
@@ -224,7 +224,10 @@ function refresh(ensure=true) {
     el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Apron"})[a];
   });
   if(!s.isolated)s.rake=false;
-  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||s.view==="helmet"||s.view==="coverage"||isGrip();
+  $("poses").hidden=s.isolated||studyModes.includes(s.view);
+  const comparing=s.view==="compare"&&!s.isolated;
+  $("fit-reveal").hidden=$("fit-layers").hidden=!comparing;
+  press($("fit-open"),comparing);
   $("coverage-legend").hidden=s.view!=="coverage"||s.isolated;
   $("surface-tools").hidden=!s.isolated;
   $("scale").hidden=!s.isolated;
@@ -245,7 +248,7 @@ function refresh(ensure=true) {
   document.querySelectorAll("[data-belt]").forEach(el=>press(el,s.step===Number(el.dataset.belt)));
   $("steps").hidden=s.view!=="entry";
   document.querySelectorAll("[data-step]").forEach(el=>press(el,s.step===Number(el.dataset.step)));
-  $("model-mode").textContent=s.view==="coverage"?"Neutral · visible layers":isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
+  $("model-mode").textContent=comparing?(model.demo?"Sample form · Compare fit":model.fitMethod==="tape"?"Tape fit · Paper trial":"Compare fit · Study"):s.view==="coverage"?"Neutral · visible layers":isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
   photo?.update();
   renderInspector();
   renderList(ensure);
@@ -533,7 +536,60 @@ function exportLog(){
   link.href=url;link.download="Mark-43-46-progress.csv";link.click();
   setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
+function connectFit(){
+  const slider=$("fit-reveal"), options=document.querySelectorAll("[data-fit]");
+  let split=50, active=null;
+  function reveal(amount){
+    split=Math.max(0,Math.min(100,Math.round(amount)));
+    slider.style.setProperty("--cut",split+"%");
+    slider.setAttribute("aria-valuenow",String(split));
+    slider.setAttribute("aria-valuetext",split===0?"Base suit":split===100?"Armor":split+"% armor from left");
+    for(const b of options)press(b,split===Number(b.dataset.fit));
+    scene?.reveal(split);
+  }
+  function drag(e){
+    if(e.pointerId!==active)return;
+    const row=$("viewport").getBoundingClientRect();
+    reveal((e.clientX-row.left)*100/row.width);
+  }
+  slider.onpointerdown=e=>{
+    if(e.button!==0 || active!==null)return;
+    active=e.pointerId;
+    slider.setPointerCapture(active);
+    slider.focus({preventScroll:true});
+  };
+  slider.onpointermove=drag;
+  slider.onlostpointercapture=()=>{active=null;};
+  slider.onkeydown=e=>{
+    const step=e.shiftKey?10:2;
+    const keys={ArrowLeft:split-step,ArrowDown:split-step,ArrowRight:split+step,ArrowUp:split+step,
+                PageUp:split+10,PageDown:split-10,Home:0,End:100};
+    if(Object.hasOwn(keys,e.key)){
+      e.preventDefault();
+      reveal(keys[e.key]);
+    }
+  };
+  for(const b of options)b.onclick=()=>reveal(Number(b.dataset.fit));
+  function enter(){
+    reveal(50);
+    $("display").value="compare";
+    $("display").dispatchEvent(new Event("change"));
+  }
+  $("fit-open").onclick=()=>{
+    if(s.view==="compare"){
+      $("display").value="suit";
+      $("display").dispatchEvent(new Event("change"));
+    }else enter();
+  };
+  $("show-fit").onclick=()=>{
+    enter();
+    root.scrollIntoView({block:"start"});
+    slider.focus({preventScroll:true});
+  };
+  reveal(50);
+}
 function connect(){
+  connectFit();
   $("parts").addEventListener("click",e=>{
     const button=e.target.closest("button[data-id]");
     if(button)select(button.dataset.id,false,e.detail===0);
@@ -584,7 +640,13 @@ function connect(){
     photograph(key||"hero");
   };
   $("ray").onclick=()=>photograph(photo.current());
-  $("live").onclick=()=>photo.live();
+  $("live").onclick=()=>{
+    if(s.view==="compare"){
+      $("display").value="suit";
+      $("display").dispatchEvent(new Event("change"));
+    }
+    photo.live();
+  };
   document.querySelectorAll("[data-camera]").forEach(b=>b.onclick=()=>{
     const id=b.dataset.camera;
     if(id==="home")photograph("hero",true);
@@ -612,13 +674,13 @@ function connect(){
     s.view=e.target.value;s.isolated=false;s.pads=false;
     if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
     if(s.view==="show"){s.pose.off=false;s.pose.visor=false;}
-    if(s.view==="coverage"){s.pose={};s.hidden.clear();s.emphasize=false;clearFilters();}
+    if(s.view==="coverage"||s.view==="compare"){s.pose={};s.hidden.clear();s.emphasize=false;clearFilters();}
     if(["entry","belt","helmet"].includes(s.view)||isGrip()){
       s.step=0;s.selected=s.view==="entry"?"C-G49-L":isGrip()?gripPiece():s.view==="helmet"?helmetPart():beltParts[0];s.emphasize=false;
       s.pose={};s.hidden.clear();clearFilters();
     }
     refresh();
-    if(s.view==="scan"||s.view==="coverage")scene?.viewAt("front");
+    if(["scan","coverage","compare"].includes(s.view))scene?.viewAt("front");
   };
   $("focus").onclick=()=>{
     if(studyModes.includes(s.view))s.view="suit";
@@ -681,6 +743,11 @@ async function start(){
       model.alternateThumbs=thumbs.mark46;
     }
   }
+  // Older local reviews used a different body and cannot support this comparison.
+  if(model.fitMethod!=="tape"){
+    $("fit-open").hidden=$("show-fit").hidden=true;
+    $("display").querySelector('[value="compare"]').remove();
+  }
   model.hasDisplay=model.parts.some(p=>p.mount==="display");
   if(model.hasDisplay)s.view="show";
   else $("display").querySelector('[value="show"]').remove();
@@ -725,7 +792,7 @@ async function start(){
       next.href="/workshop/Fit-check.pdf";next.target="_blank";next.rel="noopener";
       next.textContent="Open fitting packet ↗";
     }
-    $("local-disclaimer").textContent=model.review?"Current study · For private paper and fit review. Hardware, loaded motion and release trials are pending.":"Private fitting · "+model.revision+" · Tape measurements set the fit. The scan helps check the shape. Check the paper fit and practice the release before printing complete sections.";
+    $("local-disclaimer").textContent=model.review?"Current study · For private paper and fit review. Hardware, loaded motion and release trials are pending.":"Private fitting · "+model.revision+" · The base suit follows the fitting form. Arm and shoe profiles need a paper trial. Check the paper fit and practice the release before printing complete sections.";
   }
   model.parts.sort((a,b)=>regions.indexOf(a.region)-regions.indexOf(b.region)||a.id.localeCompare(b.id));
   cells=new Map(model.parts.map(p=>p.id).sort().map((id,i)=>[id,i]));
@@ -746,6 +813,7 @@ async function start(){
   try{
     scene=await loadScene($("viewport"),model,{pick:id=>select(id,true),hover:hint,camera:cameraMark,scale:photo.scale});
     if(!scene.hasEntry)$("display").querySelector('[value="entry"]')?.remove();
+    scene.reveal(Number($("fit-reveal").getAttribute("aria-valuenow")));
     scene.change(s);
     if(photo.current()&&photo.current()!=="hero")scene.viewAt(photo.current());
     $("loading").hidden=true;
@@ -753,6 +821,7 @@ async function start(){
   }catch(e){
     console.error("3D view could not be loaded",e);
     root.dataset.mode="still";
+    $("show-fit").hidden=$("show-layers").hidden=true;
     photo.update();
     $("loading").hidden=true;
     loadProblem="3D unavailable · use the part index";

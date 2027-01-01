@@ -10,6 +10,7 @@ from geometry import Sweep, circle, flat
 from fitting import SIDES, transform_matrix
 from hardware import rounded_box, rotate, hand
 from controls import TABS, TAB_YAW
+from tailor import suspend, BELT
 
 
 def handle(reg,code,label,item,center,yaw,finish):
@@ -64,6 +65,8 @@ def build_releases(reg):
             ("G54","Lower peel grip · 25 mm","peel-25",(210,-146,10),33,"Scarlet","Entry","tear"),
             ("P16","Lift-off apron grip · 12 mm","peel-12",(27,-185,-108),9,"Garnet","Pelvis","peel"),
             ("P17","Belt grip · 25 mm","peel-25",(243,-79,-68),75,"Carbon","Pelvis","hip-release")]:
+            if code.startswith("G"):center=suspend(center)
+            if code=="P17":center=np.array(center)+[*BELT,0.]
             reg.group(region,sign=sign,matrix=frame,mount=mode,move="access" if code=="P16" else "")
             handle(reg,code,label,item,center,yaw,finish)
             woven_end(reg,code,center,yaw)
@@ -206,7 +209,7 @@ def build_layers(reg):
         reg.trim("T20","Hip vent rib","Pewter",side_cap,
                  [(143,-80),(162,-71),(174,-80),(198,-109),(196,-123),
                   (173,-101),(165,-88),(144,-89)],offset=8.7,area=10)
-        # Shoe and sole are simple clearance aids only. Never print a walking surface.
+        # A fallback trainer envelope, independent of the removable FLEX shoe trial.
         ankle=f.mm["knee_height_"+side]-f.mm["shin_length_"+side]
         sec=f.section(max(ankle,115),"leg",sign)
         length=f.mm["shoe_length_"+side]
@@ -230,7 +233,15 @@ def build_layers(reg):
             return np.column_stack([width*u/60,-v,np.maximum(24,26+(top-26)*np.maximum(0,1-(abs(u)/60)**2.45)**.46)+t])
         reg.panel("O08","Trainer upper · envelope","Carbon",trainer,
                   [(-60,136),(-31,147),(31,147),(60,136),(60,length-3),(-60,length-3)],wall=1.4,area=23,printable=False)
-        sole=rounded_box(w-1,length-2,f.a["sole_rise"],heel/2-4,(0,-length/2,f.a["sole_rise"]/2))
+        from footwear import Dimensions,sole_top,slab
+        from shapely.geometry import box
+        dim=Dimensions.from_fit(f,side)
+        # The forefoot lowers into the footbed. Keep 1 mm at the top
+        # for the sock and insole inside the purchased trainer proxy.
+        radius=heel/2-4
+        outsole=box(-w/2+.5+radius,1+radius,w/2-.5-radius,length-1-radius).buffer(radius)
+        sole=slab(outsole,lambda x,y:np.zeros_like(x),lambda x,y:sole_top(dim,y)-1.)
+        sole.apply_scale([1.,-1.,1.])
         reg.add("O09","Trainer sole · envelope","Liner",sole,printable=False)
         # These foam spats stay on the shoe and terminate below the shin.
         # Tuck the soft rear hem under the counter and blend into the side rails.

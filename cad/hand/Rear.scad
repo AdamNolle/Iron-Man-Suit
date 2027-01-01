@@ -45,7 +45,7 @@ module guide(opening){
     // A stationary smooth post replaces the pin, roller and screw. Test friction with
     // actual textile cord. Do not use a print with seams or support marks on the post.
     q=opening?[18,5]:[14,-16];
-    p=opening?[42,42]:[-42,-48];
+    p=opening?[42,42]:[-23,-47];
     low=opening ? -143 : -131;
     hull(){
         translate([11,-5.8,-144]) cube([11,4.6,32]);

@@ -114,8 +114,11 @@ def report(reg,quick=False):
     skin=solid(neutral)
     points=neutral.vertices.copy()
     for sign in SIDES:
-        x,_,z=f.aligned.T
-        weight=np.clip((x*sign-f.shoulder+38.)/100.,0.,1.)*np.clip((z-f.shoulder_height+188)/69,0.,1.)
+        x,y,z=neutral.vertices.T
+        root=f.arm[sign]
+        local=(neutral.vertices-root[:3,3])@root[:3,:3]
+        weight=np.clip((x*sign-f.shoulder+38.)/100.,0.,1.)
+        weight*=np.clip((130.-np.abs(local[:,0]))/44.,0.,1.)*np.clip((130.-local[:,2])/62.,0.,1.)
         a=weight>0
         w=weight[a,None]
         points[a]+=w*(trimesh.transform_points(neutral.vertices[a],pitch(f,sign,75))-neutral.vertices[a])

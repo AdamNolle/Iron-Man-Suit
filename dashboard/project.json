@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T14:26:49Z",
+  "updated": "2027-01-01T16:01:22Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -8,7 +8,7 @@
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "373 shared prints, 99 Mark 43 parts and 106 Mark 46 parts. Inspect the formed trim in each mark, or select Coverage to see the layers beneath."
+      "detail": "369 shared prints, 99 Mark 43 and 106 Mark 46. Use Fit to compare the armor with the figure built from measurements. Coverage shows how the soft layers meet at the joints."
     },
     {
       "name": "Rear entry & releases",
@@ -28,68 +28,68 @@
   ],
   "activity": [
     {
+      "date": "2027-01-01T16:01:22Z",
+      "name": "Added a hooded fitting form with five fingers per hand and provisional feet. The scan no longer shapes any surface."
+    },
+    {
+      "date": "2027-01-01T16:01:22Z",
+      "name": "All 1,302 lacing pairs have open paths. Checked lighting and lens insertion. Seated knee fit is still under review."
+    },
+    {
+      "date": "2027-01-01T15:44:52Z",
+      "name": "Switched each K5 keeper to two low front tie pairs. Both sides clear the arm lift, chest removal and opening hinge in the draft."
+    },
+    {
+      "date": "2027-01-01T15:44:52Z",
+      "name": "Checked the new split view at three sizes. Fit will appear with the tape-based assembly."
+    },
+    {
+      "date": "2027-01-01T15:44:52Z",
+      "name": "A foot-shaped insert now connects to each ankle. The original upper is tight over the instep. Flexible footwear remains a bench study."
+    },
+    {
+      "date": "2027-01-01T15:29:08Z",
+      "name": "Updated the helmet and shoulder surfaces in both marks, with 24 paths checked for removing the front cap and nape."
+    },
+    {
+      "date": "2027-01-01T15:29:08Z",
+      "name": "The rear release cleared the digital pull-apart check. The current seated test still flags a knee fold. Keep full printing on hold."
+    },
+    {
+      "date": "2027-01-01T15:29:08Z",
+      "name": "The enclosed footwear study cleared 11 toe positions per side. It still needs a traced foot outline and tests for seams and grip."
+    },
+    {
+      "date": "2027-01-01T15:15:05Z",
+      "name": "Built the figure from tape sections and joint lengths alone. The source scan is now a private comparison."
+    },
+    {
+      "date": "2027-01-01T15:15:05Z",
+      "name": "Moved both rear hinge rails inward and brought the shoulder caps down. Retesting the full pickup, release and clearance paths."
+    },
+    {
+      "date": "2027-01-01T15:15:05Z",
+      "name": "All 578 parts of the earlier print review sliced individually on the MK3S+ profile. The revised shell will be sliced again."
+    },
+    {
+      "date": "2027-01-01T15:15:05Z",
+      "name": "First flexible shoe study includes two joined tread sections and printable closures. An enclosed upper is in development."
+    },
+    {
+      "date": "2027-01-01T14:49:20Z",
+      "name": "The new figure will use measured loops and lengths. Conflicting waist and hip spans stay on the paper fitting list."
+    },
+    {
+      "date": "2027-01-01T14:49:20Z",
+      "name": "Six trial prints have revised supports. Both passes of the digital probe cleared 36 lace openings. Physical removal is untested."
+    },
+    {
+      "date": "2027-01-01T14:49:20Z",
+      "name": "A separate flexible print study is underway for the shoes. Existing shoe measurements describe the outside only."
+    },
+    {
       "date": "2027-01-01T14:26:49Z",
       "name": "Verified 459 paper outlines and 122 finish-placement cards. Check the scale on paper before using a template."
-    },
-    {
-      "date": "2027-01-01T14:26:49Z",
-      "name": "The same knee folds meet in the sitting and stride tests. Stop at the standing belt sequence."
-    },
-    {
-      "date": "2027-01-01T14:26:49Z",
-      "name": "Verified the front-first helmet path on 24 sweeps and all 1,378 modeled tie pairs."
-    },
-    {
-      "date": "2027-01-01T14:26:49Z",
-      "name": "Changed the hand, temple and hip accents to follow the shell. The 3D part list now shows the finish of each mark."
-    },
-    {
-      "date": "2027-01-01T14:04:33Z",
-      "name": "Registered both reactor surrounds to a shared OpenSCAD socket. The eight tie openings clear the light and bezel."
-    },
-    {
-      "date": "2027-01-01T14:04:33Z",
-      "name": "Revised the front hip plates, rounded the collar under the shoulder caps and added rear thigh knits to the next assembly."
-    },
-    {
-      "date": "2027-01-01T14:04:33Z",
-      "name": "Checked all 536 current paper pattern links and 156 scale bars. Select a part in the PDF index to open its sheet."
-    },
-    {
-      "date": "2027-01-01T13:38:46Z",
-      "name": "Tested both helmets through 24 removal paths per form. The illustrated sequence removes the nape first."
-    },
-    {
-      "date": "2027-01-01T13:38:46Z",
-      "name": "Checked 2,455 digital positions across 39 motions. The closest shoulder and collar edges need more room for finish."
-    },
-    {
-      "date": "2027-01-01T13:38:46Z",
-      "name": "Replaced 76 separate accents with details formed in their parent parts and added torso paint masks."
-    },
-    {
-      "date": "2027-01-01T13:38:46Z",
-      "name": "Added a layer map with 72 views of the two suits and an interactive neutral view."
-    },
-    {
-      "date": "2027-01-01T13:03:12Z",
-      "name": "Both marks cleared 24 two-part helmet sweeps on each form. A one-piece lift still makes contact."
-    },
-    {
-      "date": "2027-01-01T13:03:12Z",
-      "name": "Both glove poses now connect all ten fabric fingers to the measured-length saddles."
-    },
-    {
-      "date": "2027-01-01T13:03:12Z",
-      "name": "26 revised panels with raised trim sliced without warnings across nine MK3S+ test plates."
-    },
-    {
-      "date": "2027-01-01T12:38:45Z",
-      "name": "The 879-piece review includes 38 Cycles stills. Its 37 motion tests cover 2,421 sampled positions."
-    },
-    {
-      "date": "2027-01-01T12:38:45Z",
-      "name": "Checked all 18 fit links, both gloved grip sequences and the removable belt on desktop and phone."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Both suits now show formed trim and matching finishes. The seated knee fold is under review.",
-  "previewRevision": "alloy-716-r1"
+  "news": "Compare the new figure and both suits with Fit.",
+  "previewRevision": "figure-702-r1"
 }

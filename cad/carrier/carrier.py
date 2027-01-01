@@ -379,8 +379,8 @@ def rib_page(b, sides):
     b.txt(63,150,"100 × 25 mm",10,BOLD,INK,"center")
     b.para(119,140,"Full-size gauge. Allow two 25 mm returns and 20 mm for fitting. Use ready-finished soft eyes.",W-132,9.25,4.6,SOFT)
     list_steps(b,[
-        ("1   Locate the two lacing pairs","Pair numbers match Stitches.pdf. Bring the G62 tie out on its inside. Bring the forward upper G40 tie out on the outside. Use separate 2 mm factory-finished braid loops."),
-        ("2   Fit the short strap","Start 8 mm inside G62. Land 11 mm outside G40 and 6 mm up. Roll the web about 9° to clear both panels. Capture the two finished eyes with those ties. Fit the rest of G62 on the same soft backing. Keep the knot away from the body."),
+        ("1   Locate the two lacing pairs","Pair numbers match Stitches.pdf. Bring the G62 tie out on its inside. Bring the low front G40 tie out on the outside. Use separate 2 mm factory-finished braid loops."),
+        ("2   Fit the short strap","Start 6 mm inside G62. End 6 mm outside G40, 9 mm forward and 2 mm down. Roll the web about 6° to clear the edges. Tie each finished loop. Support G62 on the same soft backing. Pad the knot away from the body."),
         ("3   Release with the strap installed","Check the empty shell, then a supported dummy. The front must still come straight forward. If the keeper drags across C04, binds the arm, slips or rubs, stop and refit before adding any load."),
     ],y=171,step=30)
 

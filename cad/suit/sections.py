@@ -53,7 +53,7 @@ def station(book,reg,body,name,height,regions):
     start=mid-span*.5
     n=book.page+1
     book.start("Section overview   /   Reference",name,
-        f"Horizontal slice at {height:.1f} mm above the scan floor. Rear is up. Viewer right is wearer left. Separate the outlines for each mark when tracing. Print the next {int(np.prod(count))} pages for actual size.")
+        f"Horizontal slice at {height:.1f} mm above the heel datum. Rear is up. Viewer right is wearer left. Separate the outlines for each mark when tracing. Print the next {int(np.prod(count))} pages for actual size.")
     paper_scale=min((W-34)/span[0],145/span[1])
     center=np.array([W*.5,123.])
     shift=center-mid*paper_scale
@@ -72,7 +72,7 @@ def station(book,reg,body,name,height,regions):
     for i,(lab,c) in enumerate([("Body proxy",COOL),("Shared",INK),("Mark 43",GOLD),("Mark 46",RED)]):
         book.line(13+i*47,205,22+i*47,205,.88,c)
         book.txt(24+i*47,206,lab,9.2,BOLD,c)
-    book.note(217,"Use an open cardboard gauge","Trace and test separate front, side and back arcs with the real underlayer and pads. Keep the escape path clear. Do not close a hard ring around a person. This chart shows the scanned pose without breathing, reach, wires or soft attachments.",33)
+    book.note(217,"Use an open cardboard gauge","Trace and test separate front, side and back arcs with the real underlayer and pads. Keep the escape path clear. Do not close a hard ring around a person. This chart shows the neutral tape-based pose without breathing, reach, wires or soft attachments.",33)
     included={}
     for row in range(count[1]):
         for col in range(count[0]):

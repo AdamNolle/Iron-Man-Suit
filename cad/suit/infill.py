@@ -196,4 +196,5 @@ def build_shields(reg):
         reg.group("Entry",sign=sign,matrix=mat,mount="carry")
         # G49 is shown parked. The soft 25 mm cradle comes through G47,
         # completely below the two leads. Never lift by the trim itself.
-        handle(reg,"G49","Ribbed carry shoe","carry",(280,55,-8),90,"Crimson")
+        from tailor import sling
+        handle(reg,"G49","Ribbed carry shoe","carry",sling((280,55,-8)),90,"Crimson")

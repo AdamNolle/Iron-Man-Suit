@@ -13,7 +13,7 @@ from shapely.affinity import scale as scale_shape
 from PIL import Image
 
 from assembly import assembly, movement
-from controls import route
+from controls import route, GUIDE_POST
 from entry import ANCHOR, HOLD, START, grip_path
 from fitting import PRIVATE, OUT, SIDES
 from geometry import BOTH, MARKS
@@ -68,7 +68,7 @@ def preflight(b,reg,span,cells):
     m=f.mm
     report=f.report()
     b.start("00   /   First fitting","Start with a paper fitting",
-            "C1 paper-first fitting for both marks. Use the workbook to set the fit. Scan estimates and CAD allowances stay separate.",scale=True)
+            "C1 paper-first fitting for both marks. Use the workbook to set the fit. Record changes separately from the CAD allowances.",scale=True)
     b.note(51,"Print one sheet first",
            "Use US Letter at actual size. Disable Fit, Shrink and borderless expansion. Measure the 100 mm scale in both directions. Reprint if either is off by more than 0.5 mm.",25)
     b.line(16,86,16,186,.34,INK)
@@ -83,9 +83,8 @@ def preflight(b,reg,span,cells):
         y=89+i*30
         b.txt(31,y,title,12,BOLD)
         b.para(31,y+6.4,note,W-45,10,4.8,SOFT)
-    share=100*report["estimated_vertices"]/report["reference_vertices"]
     b.note(211,"Why the shell is provisional",
-           f"Scaled the smooth Y-up scan by {f.scale_scan:.5f}. Its color coding marks about {share:.1f}% of vertices as estimated. The neutral arm pose and head centering are derived. A gap check cannot validate real padding, cords, joint centers, comfort or release.",31)
+           "The form uses the workbook. Shoulder pivots, limb axes and the closed shoe profile need a real check. The body scan supplies no points to this model. Try the paper parts over the intended clothing with the actual soft supports.",31)
     b.txt(13,251,"Fitting date _____________________   Checked by ______________________   Revision ___________",9.6,BOOK,SOFT)
     b.start("01   /   Recheck","Measurements to resolve",
             "Values on the left are from the original workbook. Add rechecks on the right. Blank eyewear fields are intentional for this build.")
@@ -117,26 +116,29 @@ def preflight(b,reg,span,cells):
         b.para(136,y-1.1,detail,65,8.1,3.5,SOFT)
         b.line(13,y+8.9,W-13,y+8.9,.17,RULE)
     b.note(235,"Hold the seated waist size","Keep the hip belt adjustable with usable tails. Resolve the shoulder and arm landmarks before fixing cuff and elbow positions.",21)
-    b.start("02   /   Cross-check","Tape, shape and scan",
-            "Compare like levels in the same posture. Scan hulls are convex outlines from narrow height bands. A tape can follow softer tissue and different contours.")
-    labels=["Zone","Tape","W × D","Ellipse","Scan W × D","Scan hull","Est. pts*"]
-    xx=[15,43,64,101,125,161,184]
+    b.start("02   /   Cross-check","Tape and fitting form",
+            "Compare straight spans and loops taken at the same height. The form follows the measured loops. Recheck all three straight spans before fixing hard edges.")
+    labels=["Zone","Tape","Sheet W × D","Ellipse","Form W × D","Δ width","Δ depth"]
+    xx=[15,41,61,97,122,159,182]
     b.rect(13,51,W-26,9,MIST)
-    for x,label in zip(xx,labels):b.txt(x,57,label,8.8,BOLD,SOFT)
+    for x,label in zip(xx,labels):b.txt(x,57,label,8.6,BOLD,SOFT)
     for i,r in enumerate(report["sections"]):
         y=68+12*i
-        s=r["scan"]
-        values=[r["part"],num(r["tape"]),f"{r['width']:.1f} × {r['depth']:.1f}",f"{r['ellipse']:.1f}",
-                f"{s['width']:.1f} × {s['depth']:.1f}",f"{s['hull']:.1f}",f"{s['estimated_pct']:.0f}%"]
-        for x,val in zip(xx,values):b.txt(x,y,val,9.2,BOOK)
+        zone=r["part"]
+        station=f.outline.get("hip" if zone=="Hips" else zone.lower())
+        vals=([f"{station['inhaledWidth']:.1f} × {station['inhaledDepth']:.1f}",
+               f"{station['widthDeltaMm']:+.1f}",f"{station['depthDeltaMm']:+.1f}"]
+              if station else ["See hood","—","—"])
+        values=[zone,num(r["tape"]),f"{r['width']:.1f} × {r['depth']:.1f}",f"{r['ellipse']:.1f}",*vals]
+        for x,val in zip(xx,values):b.txt(x,y,val,9.,BOOK)
         b.line(13,y+4,W-13,y+4,.2,RULE)
-    b.para(13,116,"* Fraction of vertices marked estimated in the scan band. The chest row uses the full-breath tape. Ellipse uses the recorded width and depth. Review large differences before fitting.",W-26,9.3,4.5,SOFT)
+    b.para(13,116,"Ellipse uses the recorded width and depth. Deltas compare the fitted section to those spans. The chest uses full inhale. The hip correction changes both spans. The original measurements remain in the sheet.",W-26,9.3,4.5,SOFT)
     b.txt(13,138,"Joint spacing used for the paper trial",13,BOLD)
     for i,side in enumerate(SIDES.values()):
         a=f.arm_info[side]
         b.txt(13,148+i*8,side.title(),10,BOLD)
-        b.txt(36,148+i*8,f"Sheet sum  {a['reported_segment_sum']}       Scan proxy  {a['scan_shoulder_to_wrist_proxy']:.1f}       Trial  {a['upper_mockup']} + {a['lower_mockup']}",10,BOOK)
-    b.para(13,166,"Both trial segments use the workbook directly. Use the scan to compare body shape. The neutral display registers the wrist to the two workbook lengths. Confirm both landmarks and shoulder placement on paper before printing.",W-26,9.5,4.8,SOFT)
+        b.txt(36,148+i*8,f"Upper arm  {a['upper_mockup']}        Forearm  {a['lower_mockup']}        Total  {a['reported_segment_sum']}",10,BOOK)
+    b.para(13,166,"Check the shoulder pivot, elbow center and wrist crease on both sides. The modeled arms use the full workbook lengths. Treat both sleeves as paper trials until the landmarks line up.",W-26,9.5,4.8,SOFT)
     b.txt(13,188,"Allowances used in CAD",13,BOLD)
     for i,(title,keys) in enumerate([
         ("Shell / trim",["shell","detail"]),("Liner / ear",["head_liner","ear_gap"]),
@@ -152,8 +154,6 @@ def preflight(b,reg,span,cells):
 
 def tape_contours(b, fit):
     """Quarter sections compare two interpretations without changing any fit value."""
-    from scipy.optimize import brentq
-    from fitting import ellipse_length
     notes = {
         "Chest":("Use the full-inhale loop and the width and depth at the same height. Confirm the shirt light and both front releases have room.", "Breathe in fully"),
         "Waist":("Check at one marked level. Keep the belt adjustable. Record a new full seated circumference separately on the fitting record.", "Stand, then sit"),
@@ -164,10 +164,12 @@ def tape_contours(b, fit):
         if name not in notes:continue
         data,advice=notes[name]
         width,depth,loop=r["width"],r["depth"],r["tape"]
-        alt=brentq(lambda w:ellipse_length(w,depth)-loop,1.,loop) if ellipse_length(1.,depth)<loop else None
+        station=fit.outline["hip" if name=="Hips" else name.lower()]
+        alt=station["inhaledWidth"]
+        corrected=station["inhaledDepth"]
         y0,x0=252.,21.
         large=max(width,alt or 0.)/2
-        span=depth/2
+        span=max(depth,corrected)/2
         scale=1. if large<=232.8 and span<=158. else min(.5,224./large,155./span)
         size="1 : 1" if scale==1 else f"{100*scale:.1f}%"
         b.start("02   /   Quarter sections     "+size,"",scale=True,bookmark=name+" quarter section")
@@ -182,10 +184,10 @@ def tape_contours(b, fit):
         for q in np.arange(0,scale*span+.01,10):
             b.line(x0+q,y0-2,x0+q,y0+2,.18,INK)
         angles=np.linspace(0,np.pi/2,181)
-        for value,color,dash in [(width,INK,False),(alt,RED,True)]:
-            if value is None:continue
-            x=x0+scale*span*np.sin(angles)
-            y=y0-scale*value/2*np.cos(angles)
+        for value,girth,power,color,dash in ((width,depth,1.,INK,False),
+                (alt,corrected,station["power"],RED,True)):
+            x=x0+scale*girth/2*np.sin(angles)**power
+            y=y0-scale*value/2*np.cos(angles)**power
             b.poly(np.c_[x,y],color,.52,dash=dash)
             b.circle(x0,y[0],1.3,color,WHITE,.4)
         b.txt(31,154,"FULL MEASUREMENTS   /   mm",9.2,BOLD,SOFT)
@@ -194,10 +196,10 @@ def tape_contours(b, fit):
         b.txt(31,172,f"Width {width:.1f}   /   depth {depth:.1f}",9.4,BOOK,INK)
         b.txt(31,179,f"Ellipse {r['ellipse']:.1f}",9.4,BOOK,INK)
         b.line(31,188,40,188,.55,RED,True)
-        b.txt(43,189,"Same depth and tape",10.5,BOLD,RED)
+        b.txt(43,189,"Fitting form",10.5,BOLD,RED)
         b.txt(31,197,f"Recorded loop {loop:.1f}",9.4,BOOK,INK)
-        b.txt(31,204,(f"Implied width {alt:.1f}" if alt is not None else "Check the recorded depth"),9.4,BOOK,INK)
-        b.para(31,216,"An ellipse is a comparison only. These lines exclude ease, padding and rigid parts. Keep both readings until the repeat fitting.",77,9.4,4.6,SOFT)
+        b.txt(31,204,f"Width {alt:.1f}   /   depth {corrected:.1f}",9.4,BOOK,INK)
+        b.para(31,216,"The dashed line follows the fitted loop. Neither line includes ease, padding or armor. Keep both readings.",77,9.4,4.6,SOFT)
         b.txt(31,244,"CHECK AGAIN     ______________________",8.1,BOLD,SOFT)
 
 
@@ -251,7 +253,7 @@ def face_trials(b,reg,vis):
         x=13+i*47
         b.rect(x,219,4,4,"#%02x%02x%02x"%tuple(palette[i]))
         b.txt(x+6,222.2,name,8.8,BOOK)
-    b.para(13,232,"Probes start near the scan face at workbook pupil spacing. Grid spans ±85° horizontal and ±60° vertical in 1° steps. Dark blue also clears each separate ±5 mm height or depth offset. Results exclude liner pressure, eyelashes, head movement and actual visual ability.",W-26,9.5,4.6,SOFT)
+    b.para(13,232,"Probes start on the head form at workbook pupil spacing. Grid spans ±85° horizontal and ±60° vertical in 1° steps. Dark blue also clears each separate ±5 mm height or depth offset. Results exclude liner pressure, eyelashes, head movement and actual visual ability.",W-26,9.5,4.6,SOFT)
     b.txt(13,253,"Review with a spotter in a clear space. Keep both hands available to take the helmet off.",9.7,BOLD,RED)
 
 
@@ -355,7 +357,7 @@ def helmet_sections(b,reg):
         for col in range(2):
             tag=("Top " if row==0 else "Bottom ")+("left" if col==0 else "right")
             b.start("05   /   Head band   /   "+tag,"Head section  ·  "+tag,
-                    "Arrange the four tiles by position and align their crosses. Blue is the scan, charcoal is the shared shell and red is the closed Mark 46 plate. Front is down.",scale=True)
+                    "Arrange the four tiles by position and align their crosses. Blue is the hood, charcoal is the shared shell and red is the closed Mark 46 plate. Front is down.",scale=True)
             center=np.array([173.-col*130,193.-row*136])
             y0=49
             # A2 and B2 extend to the inner registration marks at x = 43.
@@ -565,10 +567,10 @@ def thigh_checks(b,reg):
     """Trace the two tape loops independently from the shell allowance."""
     from thigh import Thigh
     f=reg.fit
-    b.start("10 A   /   Tape and leg profile","Thigh fit without the shorts",
+    b.start("10 A   /   Tape and leg profile","Thigh profile",
             "Recheck both legs over the intended base layer. Use the hip and knee creases to repeat the same tape locations. Keep the tape level and loose enough to move.")
     b.note(52,"What determines the contour",
-           "The standing form blends the lower and upper loops. The shell uses the larger upper loop from standing or sitting. Only the uncovered knee locates the stance. The trouser edge in the original scan does not size any thigh panel.",30)
+           "The standing form blends the lower and upper loops. The shell uses the larger upper loop from standing or sitting. Knee height, thigh length and hip breadth set the axes. No part follows clothing captured in the scan.",30)
     for idx,(sign,side) in enumerate(SIDES.items()):
         q=Thigh(f,sign)
         y=93+idx*53
@@ -655,7 +657,7 @@ def pull_routes(b,reg):
                 "Plan view from above. Rear points up. Mirror the installed route on the right. The red and blue lines share the same smooth fixed post.",scale=True)
         x0,y0=108,143
         pulls=[route(f,opening,angle) for angle in (0,f.a["rear_open_degrees"])]
-        post=np.array([42.,42.] if opening else [-42.,-48.])
+        post=np.array(GUIDE_POST[opening])
         b.begin_clip(13,49,W-26,147)
         b.line(x0-84,y0,x0+59,y0,.21,RULE)
         b.line(x0,y0-87,x0,y0+52,.17,RULE,True)

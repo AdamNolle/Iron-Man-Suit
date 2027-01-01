@@ -13,7 +13,7 @@ from mobility import pitch, turn
 
 # Forward arm elevation, abduction correction, elbow flex, finger flex,
 # thumb and foot turn in degrees. The two sides rest at slightly different angles.
-SETTINGS={1:(-3.,-1.,14.,24.,13.,4.), -1:(-6.,-1.,25.,37.,16.,6.)}
+SETTINGS={1:(-.5,.7,19.,43.,20.,5.), -1:(-1.5,1.,26.,49.,21.,7.)}
 HEAD=(-9.,5.)
 ARM={"Shoulders","Upper arms","Elbows","Forearms","Hands"}
 
@@ -31,11 +31,25 @@ def pose(f,sign,settings):
     root=hand_frame(f,sign) @ transform_matrix((0,0,-wrist))
     joint=(arm@[0,0,-upper,1.])[:3]
     aim=turn(-sign*spread,[0,1,0],shoulder) @ pitch(-forward,shoulder)
-    curl=pitch(-elbow,joint)
+    # The elbow flexion axis lies across the arm rather than world X.
+    # Gentle toe-in under flexion brings the palms toward the thighs.
+    curl=turn(-elbow,[1.,-sign*.41,.05*sign],joint)
     ankle=m("knee_height")-m("shin_length")
     axis=f.section(max(115.,ankle),"leg",sign)
-    step=turn(sign*foot,[0,0,1],[axis["cx"]*sign,axis["cy"],ankle])
-    matrices={"arm":aim,"elbow":aim@curl,"boot":step}
+    anchor=np.array([axis["cx"]*sign,axis["cy"],ankle])
+    knee=m("knee_height")
+    s=f.section(knee,"leg",sign)
+    joint_k=[sign*s["cx"],s["cy"],knee]
+    axis_h=[sign*getattr(f,"hip_center",s["cx"]),f.a["thigh_hip_backset"],f.joint]
+    # Alternate lead and trailing leg. Keep both soles horizontal, and put
+    # the recovery through the ankle gaiter instead of tipping the shoe.
+    fore,away,bend=(-6.5,3.9,4.) if sign==1 else (3.3,3.8,2.9)
+    leg=turn(-sign*away,[0,1,0],axis_h)@pitch(fore,axis_h)
+    shin=leg@pitch(bend,joint_k)
+    foot_shift=(shin@np.r_[anchor,1])[:3]-anchor
+    foot_shift[2]=0.
+    step=transform_matrix(foot_shift)@turn(sign*foot,[0,0,1],anchor)
+    matrices={"arm":aim,"elbow":aim@curl,"boot":step,"leg":leg,"shin":shin}
     bends=[]
     for i,(digit,x,tip,start,_) in enumerate(digit_layout(sign)):
         length=m(digit+"_length")
@@ -94,9 +108,18 @@ def pose(f,sign,settings):
             a=smoothstep((down[select]-upper+38.)/76.)[:,None]
             at+=a*(trimesh.transform_points(at,curl)-at)
             pos[select]+=weight[select,None]*(trimesh.transform_points(at,aim)-src)
-        shoe=(points[:,2]<ankle+69.)&(points[:,0]*sign>20.)
-        a=smoothstep((ankle+69.-points[shoe,2])/96.)[:,None]
-        pos[shoe]+=a*(trimesh.transform_points(points[shoe],step)-points[shoe])
+        # Blend garment only. Never alter rigid shell geometry.
+        zone=(points[:,2]<f.joint+38.)&(points[:,0]*sign>1.)&(points[:,0]*sign<246.)
+        src=points[zone]
+        x=src[:,0]*sign
+        z=src[:,2]
+        a=smoothstep((f.joint+38.-z)/121.)*smoothstep((x-1.)/37.)
+        at=trimesh.transform_points(src,leg)
+        calf=smoothstep((knee+27.-z)/62.)
+        at+=calf[:,None]*(trimesh.transform_points(src,shin)-at)
+        foot_mix=smoothstep((ankle+69.-z)/96.)
+        at+=foot_mix[:,None]*(trimesh.transform_points(src,step)-at)
+        pos[zone]+=a[:,None]*(at-src)
         return pos
     return matrices,suit
 
@@ -116,7 +139,11 @@ class Stance:
         for p in parts.values():
             if p.region=="Helmet":
                 self.links[p.id]="helmet"
-            elif p.region in ARM or (p.region=="Boots" and "gaiter" not in p.mesh.metadata):
+            elif p.region in ("Thighs","Knees"):
+                self.links[p.id]=p.side+"-leg"
+            elif p.region=="Shins" or "gaiter" in p.mesh.metadata:
+                self.links[p.id]=p.side+"-shin"
+            elif p.region in ARM or p.region=="Boots":
                 code=p.id.split("-")[1]
                 if code in ("D91","D92","D93"):
                     code="D8"+code[2:]
@@ -131,11 +158,16 @@ class Stance:
         return dict(groups=self.links,matrices={k:(projection@m@inv).round(9).tolist() for k,m in self.moves.items()})
 
     @staticmethod
-    def is_soft_elbow(p):
-        return p.mesh.metadata.get("stockGroup")=="stretch-elbow-sleeve-pair"
+    def is_draped(p):
+        return p.mesh.metadata.get("stockGroup") in {"stretch-elbow-sleeve-pair","compression-leggings"}
 
     def drape(self,p):
-        if not self.is_soft_elbow(p):raise ValueError("Only use the garment field on sleeve fabric")
+        if not self.is_draped(p):raise ValueError("Use the garment field only on textile.")
+        if p.mesh.metadata["stockGroup"]=="compression-leggings":
+            cloth=p.mesh.copy()
+            cloth.vertices=self.skins[0 if p.side=="left" else 1](cloth.vertices)
+            if not cloth.is_volume:raise ValueError("Check leggings in stance: "+p.id)
+            return cloth
         mesh=p.mesh.copy()
         side=1 if p.side=="left" else -1
         verts=np.asarray(mesh.vertices).copy()
@@ -165,7 +197,7 @@ class Stance:
         mesh=body.copy()
         points=mesh.vertices.copy()
         f=self.f
-        neck=smoothstep((points[:,2]-f.eye+229.)/80.)*smoothstep((182.-np.abs(points[:,0]))/47.)
+        neck=smoothstep((points[:,2]-f.eye+191.)/70.)*smoothstep((114.-np.abs(points[:,0]))/40.)
         points+=neck[:,None]*(trimesh.transform_points(points,self.crown)-points)
         for skin in self.skins:
             points=skin(points)

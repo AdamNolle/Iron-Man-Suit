@@ -1,4 +1,4 @@
-"""Read the private fit, orient the reference, and record how the mock-up was sized."""
+"""Fit the paper trial from the workbook. The optional scan is a read-only comparison."""
 from pathlib import Path
 import json
 import math
@@ -6,6 +6,7 @@ import math
 import numpy as np
 from plyfile import PlyData
 import trimesh
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial import ConvexHull
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,11 +46,16 @@ def hand_frame(f, sign):
 
 
 class Fit:
-    def __init__(self, source, scan):
+    def __init__(self, source, scan=None):
         raw = json.loads(source.read_text(encoding="utf8"))
         if raw["unit"] != "mm" or raw["format"] != "mark46-fit-v1":
             raise ValueError("Use the millimeter fitting form or the workbook importer.")
-        self.mm = m = raw["measurements"]
+        self._layout(raw["measurements"])
+        if scan is not None and scan.is_file():
+            self._observation(scan)
+
+    def _layout(self,mm):
+        self.mm = m = dict(mm)
         if any(not math.isfinite(i) or i <= 0 for i in m.values()):
             raise ValueError("All supplied measurements must be positive finite values.")
         self.a = a = json.loads(DESIGN.read_text())
@@ -60,129 +66,88 @@ class Fit:
         self.notch = h - m["head_height"] - m["chin_clearance"]
         self.eye = h - m["eye_drop"]
         self.reactor = self.notch - 112 * self.scale
-        self.shoulder = m.get("shoulder_span", m["outer_shoulders"] * .88) / 2
+        self.shoulder = m.get("shoulder_span", m["outer_shoulders"] * .82) / 2
         self.growth = a["torso_gap"] + a["torso_growth"]
         self.axis = m["chest_width"] / 2 + self.growth + 9
-        self.pivot = (self.axis - 9 + a["pivot_outset"], a["pivot_backset"], self.waist + 107)
+        from tailor import RAIL
+        self.pivot = (self.axis - 9 + a["pivot_outset"]+RAIL[0], a["pivot_backset"]+RAIL[1], self.waist + 107)
         self.arm_root = m["outer_shoulders"] / 2 + a["arm_outset"]
-        self.shoulder_height = self.notch + 72 * self.scale
-        self.faces = None
-        v = PlyData.read(scan, known_list_len={"face": {"vertex_indices": 3}})
-        d = v["vertex"]
-        # Kinectic exports meters with vertical Y. Viewer's right is wearer's left.
-        xyz = np.column_stack([d["x"], -d["z"], d["y"]]).astype(float) * 1000
-        self.raw_height = float(np.ptp(xyz[:, 2]))
-        self.scale_scan = self.stature / self.raw_height
-        if not 0.85 < self.scale_scan < 1.15:
-            raise ValueError("Expected the Y-up, meter-based upright fullbody-smooth.ply export.")
-        xyz[:, 2] -= xyz[:, 2].min()
-        xyz *= self.scale_scan
-        self.estimate = (d["red"] == 136) & (d["green"] == 72) & (d["blue"] == 225)
-        self.raw = xyz
-        self.faces = np.ascontiguousarray(v["face"]["vertex_indices"])
-        self.scan = scan.name
+        self.shoulder_height = self.notch + a['shoulder_rise'] * self.scale
+        self.head_x = 0.
+        self.head_y = a["head_set"]*self.scale
         self.arm_info = {}
-        from thigh import reference_form
-        self.reference = reference_form(self)
-        self.aligned = self.reference.copy()
+        self.scan=None
+        self.estimate=np.zeros(0,dtype=bool)
+        self.raw=np.empty((0,3))
+        self.raw_height=None
+        self.scale_scan=None
         for sign, side in SIDES.items():
-            # In the open-hand scan the elbow and wrist creases are indistinct.
-            # The workbook owns both segment lengths. The scan supplies an axis and a shape check only.
-            xx, yy, zz = xyz.T
-            arm = (xx * sign > self.shoulder) & (zz > self.shoulder_height - 125)
-            extent = float(np.max(xx[arm] * sign))
-            wrist = extent - m["hand_length_" + side]
-            dist = wrist - self.shoulder
-            upper = m["upper_arm_" + side]
-            lower = m["forearm_" + side]
-            if dist <= 0 or upper <= 0 or lower <= 0:
-                raise ValueError(f"Check the {side} arm landmarks before fitting.")
-            # Translate the hand intact. Along the arm only, register the shoulder and
-            # wrist to the tape length with a smooth transition at the armpit.
-            extra = upper + lower - dist
-            along = np.clip((xx * sign - self.shoulder) / dist, 0., 1.)
-            weight = smoothstep((zz-self.shoulder_height+188)/69)
-            self.aligned[:, 0] += sign * extra * along * weight
-            # Record the tip center strictly for display alignment. Do not substitute it for finger lengths.
-            tip = xyz[arm & (xx*sign > extent-9)]
-            fore = xyz[arm & (abs(xx * sign - wrist)<9),1:]
-            cy,cz = (fore.min(0)+fore.max(0))/2
-            self.arm_info[side] = {
-                "tip_drift": np.round(tip[:,1:].mean(0)-[cy,cz],2).tolist(),
-                "scan_shoulder_to_wrist_proxy": round(dist, 2),
-                "reported_segment_sum": upper + lower,
-                "upper_mockup": upper, "lower_mockup": lower,
-                "source": "workbook · provisional paper trial",
-                "proxy_adjustment": round(extra, 3),
-                "measured_tip_offset": extent
-            }
+            upper=m["upper_arm_"+side]
+            lower=m["forearm_"+side]
+            self.arm_info[side]=dict(reported_segment_sum=upper+lower,upper_mockup=upper,
+                    lower_mockup=lower,source="workbook · provisional paper trial",
+                    scan_shoulder_to_wrist_proxy=None,proxy_adjustment=None)
         self.arm = {s: transform_matrix((s*self.arm_root, 13, self.shoulder_height),
-                                       math.radians(a["arm_pose_degrees"]), s) for s in SIDES}
-        head = xyz[(xyz[:, 2] > self.eye - 20) & (xyz[:, 2] < self.eye + 20) & (abs(xyz[:, 0]) < 135)]
-        self.head_x = float((head[:, 0].max() + head[:, 0].min()) / 2)
-        self.head_y = float((head[:, 1].max() + head[:, 1].min()) / 2)
+                    math.radians(a["arm_pose_degrees"]), s) for s in SIDES}
+        from mannequin import Mannequin, torso_stations, leg_stations
+        self.outline=dict(torso_stations(self))
+        # End the two femur lines inside the pelvic width, with the thigh
+        # loops tangent to the intended seat around its fullest section.
+        self.hip_center=self.outline["hip"]["width"]*.25+3.
+        self.legs={s:leg_stations(self,s) for s in SIDES}
+        self._leg={s:PchipInterpolator(q[:,0],q[:,1:]) for s,q in self.legs.items()}
+        self.mannequin=Mannequin(self)
+        self._body=self.mannequin.neutral()
+        self._reach=self.mannequin.extended()
+        self.faces=np.asarray(self._reach.faces)
+        self.aligned=np.asarray(self._reach.vertices)
+        self.reference=self.aligned
+
+    def _observation(self, scan):
+        """Only the local audit reads the optional upright reference."""
+        d=PlyData.read(scan,known_list_len={"face":{"vertex_indices":3}})["vertex"]
+        xyz=np.column_stack([d["x"],-d["z"],d["y"]]).astype(float)*1000
+        self.raw_height=float(np.ptp(xyz[:,2]))
+        self.scale_scan=self.stature/self.raw_height
+        if not .85<self.scale_scan<1.15:
+            raise ValueError("Expected the Y-up, metre-based upright comparison.")
+        xyz[:,2]-=xyz[:,2].min()
+        xyz*=self.scale_scan
+        self.raw=xyz
+        self.estimate=(d["red"]==136)&(d["green"]==72)&(d["blue"]==225)
+        self.scan=scan.name
+        x,_,z=xyz.T
+        for sign,side in SIDES.items():
+            arm=(x*sign>self.shoulder)&(z>self.shoulder_height-125)
+            if arm.any():
+                proxy=float(np.max(x[arm]*sign))-self.mm["hand_length_"+side]-self.shoulder
+                self.arm_info[side].update(scan_shoulder_to_wrist_proxy=round(proxy,2),
+                    proxy_adjustment=round(self.arm_info[side]["reported_segment_sum"]-proxy,2))
 
     def body(self):
-        points = self.aligned.copy()
-        x, y, z = self.aligned.T
-        # Recenter the slight head tilt for the helmet study. Source points are immutable.
-        points[:, 0] -= self.head_x * smoothstep((z - self.notch - 40) / 125) * (abs(x) < 155)
-        for sign in SIDES:
-            extent = x * sign
-            keep = (extent > self.shoulder - 41) & (z > self.shoulder_height - 189)
-            u = extent[keep]
-            # Estimate each arm axis from median slice bounds, leaving digit shape intact.
-            sample = np.linspace(self.shoulder + 25, self.shoulder + sum(
-                self.arm_info[SIDES[sign]][key] for key in ("upper_mockup", "lower_mockup")), 19)
-            centers = []
-            for v in sample:
-                band = (np.abs(u - v) < 9)
-                cross = self.aligned[keep][band, 1:]
-                centers.append((cross.max(0) + cross.min(0)) / 2)
-            cy, cz = np.array(centers).T
-            lateral = z[keep] - np.interp(u, sample, cz)
-            fore = y[keep] - np.interp(u, sample, cy)
-            info = self.arm_info[SIDES[sign]]
-            flip = np.clip((u - self.shoulder - info["upper_mockup"] - info["lower_mockup"]) /
-                           self.mm["hand_length_" + SIDES[sign]], 0, 1)
-            drift_y, drift_x = info["tip_drift"]
-            lateral -= flip * drift_x
-            fore -= flip * drift_y
-            down = -(u - self.shoulder)
-            # Roll is distributed along the forearm. Keep the wrist center and
-            # all measured segment lengths fixed, with the hand rotating rigidly.
-            twist=math.radians(self.a["palm_roll_degrees"])*smoothstep(
-                (-down-info["upper_mockup"])/info["lower_mockup"])
-            c,s=np.cos(twist),np.sin(twist)
-            local = np.column_stack([lateral*c-fore*s,lateral*s+fore*c,down])
-            rotated = trimesh.transform_points(local, self.arm[sign])
-            weight = (smoothstep((u - self.shoulder + 40) / 100)
-                      * smoothstep((z[keep] - self.shoulder_height + 188) / 69))[:, None]
-            points[keep] = self.aligned[keep] * (1 - weight) + rotated * weight
-        return trimesh.Trimesh(points, self.faces, process=False)
+        return self._body.copy()
 
-    def section(self, level, segment="trunk", side=1):
-        # Knee anchoring happens before the corrected proxy exists. All later
-        # leg slices use the working copy. Other source audits remain raw.
-        pts = getattr(self,"reference",self.raw) if segment=="leg" else self.raw
-        x, y, z = pts.T
-        band = np.abs(z - level) < 5
-        if segment == "head":
-            band &= np.abs(x) < 138
-        elif segment == "leg":
-            band &= side*x > 0
-        else:
-            band &= np.abs(x) <= self.axis
-        cross = pts[band, :2].copy()
-        if len(cross) < 4:
-            raise ValueError(f"Missing cross-section near {level} mm.")
-        if segment == "leg":
-            cross[:, 0] *= side
-        hull = ConvexHull(cross)
-        width, depth = np.ptp(cross, axis=0)
-        cx, cy = (cross.min(0) + cross.max(0)) / 2
-        return dict(width=float(width), depth=float(depth), cx=float(cx), cy=float(cy),
-                    hull=float(hull.area), estimated_pct=float(self.estimate[band].mean() * 100))
+    def section(self,level,segment="trunk",side=1):
+        if segment=="leg":
+            z=np.clip(level,*self.legs[side][[0,-1],0])
+            w,d,x,y=self._leg[side](z)
+            return dict(width=2.*w,depth=2.*d,cx=x,cy=y)
+        if segment=="head":
+            return dict(width=self.mm["head_width"],depth=self.mm["head_depth"],cx=0.,cy=self.head_y)
+        levels=sorted(self.outline.values(),key=lambda q:q["z"])
+        def field(k):return float(np.interp(level,[q["z"] for q in levels],[q[k] for q in levels]))
+        return dict(width=field("width"),depth=field("depth"),cx=0.,cy=field("cy"))
+
+    def observed(self,level,segment):
+        if not len(self.raw):return None
+        x,_,z=self.raw.T
+        mask=(np.abs(z-level)<5)&(np.abs(x)<(138 if segment=="head" else self.axis))
+        cross=self.raw[mask,:2]
+        if len(cross)<4:return None
+        width,depth=np.ptp(cross,axis=0)
+        cx,cy=(cross.min(0)+cross.max(0))/2
+        return dict(width=float(width),depth=float(depth),cx=float(cx),cy=float(cy),
+                    hull=float(ConvexHull(cross).area),estimated_pct=float(self.estimate[mask].mean()*100))
 
     def report(self):
         m = self.mm
@@ -192,13 +157,14 @@ class Fit:
             ("Chest", self.reactor, "chest_full", "chest_width", "chest_depth"),
             ("Waist", self.waist, "waist_loop", "waist_width", "waist_depth"),
             ("Hips", self.waist - m["waist_hip"], "hip_loop", "hip_width", "hip_depth")]:
-            cross = self.section(level, "head" if part == "Head" else "trunk")
+            cross = self.observed(level, "head" if part == "Head" else "trunk")
             rows.append(dict(part=part, level=level, tape=m[loop], width=m[width], depth=m[depth],
                              ellipse=ellipse_length(m[width], m[depth]), scan=cross))
         return {
             "scan": self.scan, "raw_height_mm": self.raw_height, "reference_scale": self.scale_scan,
             "reference_vertices": int(len(self.raw)), "estimated_vertices": int(self.estimate.sum()),
-            "dimension_basis": "Workbook first. Original stature-scaled reference preserved. Shorts flare removed from the working form. Thigh shells follow the tape, including seated ease. Reposed arm lengths from tape. Missing ankle breadth stays provisional.",
+            "dimension_basis": "Workbook-only fitting form. Torso loops constrain breadth at measured depth. Raw widths retained as paper holds. No scan samples set the CAD, posture, garment or stance. Arm lengths and ankle breadth remain provisional.",
+            "torso_stations": self.outline, "scan_used_for_cad": False,
             "arm_basis": self.arm_info, "sections": rows, "provisional_axes": {
                 "waist": self.waist, "hip": self.joint, "notch": self.notch, "reactor": self.reactor,
                 "eye": self.eye, "hinge": self.pivot, "shoulder_half_span": self.shoulder,

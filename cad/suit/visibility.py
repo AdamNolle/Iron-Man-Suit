@@ -2,7 +2,7 @@
 
 Check continuous straight-ahead corridors on the two eye axes. Catalogue
 separate visible islands only in the plots, never in the reported corridors.
-The scan is not an eye tracker. The plotted axes are fitting hypotheses.
+The plotted axes on the hood are fitting hypotheses. Confirm with a sight trial.
 """
 import numpy as np
 import trimesh
@@ -26,7 +26,7 @@ def probe_points(reg):
         band=(np.abs(points[:,2]-fit.eye)<7)&(np.abs(points[:,0]-x)<8)
         if not np.any(band):
             raise ValueError("No face surface at the provisional pupil height.")
-        # Place a probe just in front of the scan envelope at each pupil.
+        # Place a probe just in front of the hood surface at each pupil.
         y=np.percentile(points[band,1],2)-1
         locations.append([float(x),round(float(y),2),float(fit.eye)])
     return np.array(locations)

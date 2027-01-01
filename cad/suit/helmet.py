@@ -10,9 +10,11 @@ from fitting import SIDES, transform_matrix
 def head_envelope(fit):
     m, a = fit.mm, fit.a
     measured = fit.section(fit.eye + 14, "head")
-    half = max(m["ear_span"]/2 + a["ear_gap"], m["head_width"]/2 + a["head_liner"],
+    # The common brow has a finite footprint. Preserve its yoke and
+    # journal land when a small skull would otherwise shorten the crown.
+    half = max(a["brow_half"], m["ear_span"]/2 + a["ear_gap"], m["head_width"]/2 + a["head_liner"],
                measured["width"]/2 + a["head_liner"])
-    rear = fit.head_y + max(m["head_depth"], measured["depth"])/2 + a["head_liner"]
+    rear = fit.head_y + max(a["brow_depth"], m["head_depth"], measured["depth"])/2 + a["head_liner"]
     face = rear - a["head_liner"] - m["nose_depth"] - a["face_gap"]
     chin = rear - a["head_liner"] - max(m["chin_depth"], m["nose_depth"]) - a["face_gap"]
     top = m["eye_drop"] + a["crown_gap"]

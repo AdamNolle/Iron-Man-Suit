@@ -41,13 +41,15 @@ REAR=(
 
 
 def garment_fields(body,fit,sign,direction,patterns):
-    width=float(np.clip(fit.mm["hip_width"]/400.,.95,1.04))
+    width=(.903 if hasattr(fit,"outline") else float(np.clip(fit.mm["hip_width"]/400.,.95,1.04)))
     from thigh import Thigh
     tape=Thigh(fit,sign)
     state={}
     def field(u,v,t):
         x=u*width
-        if not hasattr(fit,"scan"):
+        if hasattr(fit,"outline"):
+            x+=.63*np.maximum(0.,83.-x)*smoothstep((-v-63.)/112.)
+        elif not hasattr(fit,"scan"):
             # Keep the pattern over the leg of the separate public mannequin.
             x=x+.55*np.maximum(0.,84.-x)*smoothstep((-v-90.)/52.)
         if not np.any(t):

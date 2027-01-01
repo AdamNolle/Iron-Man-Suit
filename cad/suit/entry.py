@@ -26,13 +26,14 @@ SHIRT_PADS=tuple("C-S"+n+"-"+side for n in ("40","41","46") for side in "LR")
 WORN=(*SHIRT_LIGHT,"C-Q01","C-Q02","C-Q05","C-Q09",*SHIRT_PADS)
 START=500
 FOREARM_PHASE=20
-ANCHOR=np.array([282.,55.,-42.])
+from tailor import sling
+ANCHOR=np.array(sling((282.,55.,-42.)))
 HOLD=180.
 PHASES=(("Approach",500),("Draw",180),("Seat",0),("Neutral",0))
 
 
 def pickup(back):
-    return np.interp(back,[0,50,110,180,240,410,500],[0,55,142,185,205,205,180])
+    return np.interp(back,[0,15,50,110,180,240,410,500],[0,10,55,142,185,205,205,180])
 
 
 def grip_path(back,sign):
@@ -68,36 +69,22 @@ def arm_points(f,back,sign,outer=False):
 
 
 def entry_arm(f,back=START):
-    """Pose a separate display copy. The collision screen uses link gauges."""
-    pts=f.aligned.copy()
-    X,Y,Z=f.aligned.T
-    for sign,side in SIDES.items():
+    """Pose only the garment. Physical clearance is measured with separate link gauges."""
+    from fitting import transform_matrix
+    systems={}
+    for sign in SIDES:
         S,E,G,*_,upper,lower=arm_points(f,np.array([back]),sign)
         origin=np.array([sign*f.shoulder,13.,f.shoulder_height])
-        u=X*sign-f.shoulder
-        q=(u>-40)&(Z>f.shoulder_height-188)
-        extent=u[q]
-        lines=f.aligned[q]-origin
-        # Remove scanner drift by interpolation of the measured arm sections.
-        stations=np.linspace(25,upper+f.mm["forearm_"+side],18)
-        centers=[]
-        for t in stations:
-            strip=lines[np.abs(extent-t)<10,1:]
-            centers.append((strip.min(axis=0)+strip.max(axis=0))/2)
-        for k,c in enumerate(np.array(centers).T):
-            lines[:,k+1]-=np.interp(extent,stations,c)
         axis=unit(E[0]-S[0])
         fore=unit(G[0]-E[0])
         ref=np.array([sign,0.,0.])
-        shoulder=trimesh.geometry.align_vectors(ref,axis)[:3,:3]
-        forearm=trimesh.geometry.align_vectors(axis,fore)[:3,:3]@shoulder
-        high=origin+lines@shoulder.T
-        low=origin+axis*upper+(lines-ref*upper)@forearm.T
-        blend=smoothstep((extent-upper+27)/54)
-        shaped=high+(low-high)*blend[:,None]
-        weight=smoothstep((extent+40)/100)*smoothstep((Z[q]-f.shoulder_height+188)/69)
-        pts[q]+=(shaped-pts[q])*weight[:,None]
-    return trimesh.Trimesh(pts,f.faces,process=False)
+        start=transform_matrix(angle=np.pi*.5,side=sign)
+        root=trimesh.geometry.align_vectors(ref,axis)@start
+        elbow=trimesh.geometry.align_vectors(axis,fore)@root
+        root[:3,3]=origin
+        elbow[:3,3]=origin+(axis-fore)*upper
+        systems[sign]=(root,elbow)
+    return f.mannequin.pose(systems)
 
 
 def open_torso(reg):

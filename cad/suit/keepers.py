@@ -29,7 +29,7 @@ class RibRun:
         normal = np.cross(width,along)
 
         # A shallow mirrored roll keeps both tape edges off G40 and C04.
-        theta = np.deg2rad(9.) * np.sign(a[0])
+        theta = np.deg2rad(-6.) * np.sign(a[0])
         c, s = np.cos(theta), np.sin(theta)
         width,normal=c*width+s*normal,c*normal-s*width
 
@@ -44,7 +44,7 @@ class RibRun:
 
 
 def rib_run(reg,sign,geometry):
-    """Link the upper G62 rib to the forward G40 eyes. Leave K4 on its own pair."""
+    """Link the low front G62 and G40 pairs. Leave K4 on its own pair."""
     letter = SIDES[sign][0].upper()
 
     def anchors(item,face):
@@ -64,11 +64,11 @@ def rib_run(reg,sign,geometry):
     lower=[row for row in rows if row[0]!=upper[0] and row[1][1]<0.]
     if not lower:
         raise ValueError("K4 and K5 cannot share a port on G40-"+letter)
-    pair40,b=max(lower,key=lambda s:s[1][2])
-    pair62,a=max(anchors("G62","innermost"),key=lambda s:s[1][2])
+    pair40,b=min(lower,key=lambda s:s[1][2])
+    pair62,a=min(anchors("G62","innermost"),key=lambda s:s[1][1])
     # Short 2 mm ties connect the soft finished loops to each plate.
     # Keep the fabric between the plates, forward of the door hardware.
-    pts=np.array([a,a+[-8*sign,0,0],b+[11*sign,0,6],b])
+    pts=np.array([a,a+[-6*sign,0,0],b+[6*sign,-9,-2],b])
     candidate=RibRun(pair62,pair40,pts)
     if not 50.<candidate.span<100.:
         raise ValueError("Recheck K5 loop spacing on side "+letter)

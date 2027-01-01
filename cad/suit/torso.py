@@ -34,7 +34,7 @@ def build_chest(reg):
         reg.trim("C03","Floating clavicle rail","Gold",front,
                  [(87,115),(108,151),(148,161),(179,146),(167,119),(132,127),(114,107)],offset=-3.5)
         reg.panel("C04","Side carrier","Carbon",front,
-                  [(164,-79),(205,-90),(273,-74),(291,-47),(291,42),(235,56),(182,22)],offset=-6.3)
+                  [(164,-79),(205,-90),(273,-74),(282,-47),(282,42),(235,56),(182,22)],offset=-6.3)
         def yoke(u,v,t):
             # Join the chest edge to the two shoulder straps, leaving the throat open.
             theta = v*(np.pi/224)
@@ -232,9 +232,10 @@ def build_back(reg):
     over the shoulder blades and tuck back in under the collar.
     """
     from scipy.interpolate import RectBivariateSpline
+    from tailor import RAIL
     fit=reg.fit
     axis,py,pz=fit.pivot
-    center=fit.mm["chest_depth"]/2+fit.growth
+    center=fit.mm["chest_depth"]/2+fit.growth+RAIL[1]
     edge=fit.a["spine_half_gap"]
     # Shape relative to the rear center plane. The shallow channel just
     # inside the hinge rail is a textile landing for the moving sling.
@@ -381,7 +382,7 @@ def build_back(reg):
             y+=dome*np.interp(u,[12,26,39,52,66,81,98],[0,.49,.95,1,.96,.80,.58])
             # Retain the clear passage at the open stop. The inside
             # skin returns behind the plane of the alignment sleeve.
-            near=py-1.82+(x-axis)*.049
+            near=py-RAIL[1]-1.82+(x-axis+RAIL[0])*.049
             y+=.5*(near-y+np.hypot(near-y,4.))
             edge=1.85*np.maximum(0,1.-abs(u+.25*(v-208)-76)/12.)**1.6
             return np.column_stack((x+(t+edge)*np.sin(slope),y-(t+edge)*np.cos(slope),v))
@@ -410,8 +411,8 @@ def build_waist(reg):
     f = reg.fit
     lower_lip = 20. - 12.*hip_fraction(f)
     w = f.waist
-    width = f.mm["waist_width"]/2 + f.growth
-    hip = f.mm["hip_width"]/2 + f.growth
+    width=f.section(w)["width"]/2+f.growth if hasattr(f,"outline") else f.mm["waist_width"]/2+f.growth
+    hip=(f.outline["hip"]["width"] if hasattr(f,"outline") else f.mm["hip_width"]-20.)/2+f.growth
     depth = max(f.mm["waist_depth"], f.section(w)["depth"])/2 + f.growth
     hdepth = f.mm["hip_depth"]/2 + f.growth
     belt = Sweep([(-345,hip-20,hdepth-12,0,23),(-230,hip,hdepth,0,19),(-145,hip-18,hdepth-7,0,0),

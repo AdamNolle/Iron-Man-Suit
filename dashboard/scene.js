@@ -149,6 +149,40 @@ export async function loadScene(host,data,callbacks) {
     obj.material=on?gauging:obj.userData.paint;
     frame();
   }
+  // Use a single camera and one registered fitting form for both halves.
+  // Draw only the garment a second time. Scissoring keeps its edges matched
+  // at all zoom levels, including fractional device pixel ratios.
+  const cloth=new T.MeshStandardMaterial({color:0x526574,roughness:.69,metalness:.07,side:T.DoubleSide});
+  let split=50;
+  function reveal(value){
+    split=Math.min(100,Math.max(0,value));
+    frame();
+  }
+  const bufferSize=new T.Vector2();
+  function drawComparison(){
+    renderer.getDrawingBufferSize(bufferSize);
+    const px=renderer.getPixelRatio(), seam=Math.round(bufferSize.x*split/100);
+    const w=bufferSize.x,h=bufferSize.y/px;
+    const form=bodies.get(usingStance?"Stance":"Neutral");
+    const keep=form?.material;
+    renderer.setScissorTest(true);
+    try{
+      if(seam){
+        renderer.setScissor(0,0,seam/px,h);
+        renderer.render(scene,camera);
+      }
+      if(seam<w){
+        for(const armor of assemblies)armor.scene.visible=false;
+        if(form)form.material=cloth;
+        renderer.setScissor(seam/px,0,(w-seam)/px,h);
+        renderer.render(scene,camera);
+      }
+    }finally{
+      for(const armor of assemblies)armor.scene.visible=true;
+      if(form)form.material=keep;
+      renderer.setScissorTest(false);
+    }
+  }
   function draw(){
     pending=false;
     const half=span/(2*zoom);
@@ -165,7 +199,8 @@ export async function loadScene(host,data,callbacks) {
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    renderer.render(scene,camera);
+    if(view==="compare"&&!isolated)drawComparison();
+    else renderer.render(scene,camera);
     if(isolated){
       const mmPerPixel=2*half*1000/Math.max(1,canvas.clientHeight);
       const goal=mmPerPixel*(canvas.clientWidth<560?64:90);
@@ -181,7 +216,7 @@ export async function loadScene(host,data,callbacks) {
     if(show){
       const xy=getCenter(obj).project(camera);
       const left=(xy.x+1)*50, top=(1-xy.y)*50;
-      pointer.hidden=left<1 || left>99 || top<1 || top>99;
+      pointer.hidden=left<1 || left>99 || top<1 || top>99 || (view==="compare" && left>=split);
       pointer.style.left=left+"%";
       pointer.style.top=top+"%";
       pointer.classList.toggle("opposite",left>58);
@@ -287,11 +322,11 @@ export async function loadScene(host,data,callbacks) {
       else if(s.grip){lens=null;heading=view==="grip-left"?.47:-.47;pitch=.11;callbacks.camera(null);}
       else if(s.helmet){lens=null;heading=1.41;pitch=.07;callbacks.camera(null);}
       else if(s.belt){lens=null;heading=.84;pitch=.48;callbacks.camera(null);}
-      else if(view==="coverage"){lens=null;heading=0;pitch=0;callbacks.camera("front");}
-      else if(one || ["entry","coverage","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
+      else if(view==="coverage" || view==="compare"){lens=null;heading=0;pitch=0;callbacks.camera("front");}
+      else if(one || ["entry","coverage","compare","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
     }
-    usingStance=!!lens?.stance && stance.size>0 && bodies.has("Stance") &&
-      view==="show" && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
+    usingStance=(view==="compare" || (view==="show" && !!lens?.stance)) &&
+      stance.size>0 && bodies.has("Stance") && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
     const layers=view==="coverage"&&!isolated;
     if(layers)chin.value=Infinity;
     visible=[];
@@ -362,6 +397,7 @@ export async function loadScene(host,data,callbacks) {
   }
   function pick(e){
     const r=canvas.getBoundingClientRect();
+    if(view==="compare" && !isolated && (e.clientX-r.left)*100>=r.width*split)return;
     probe.setFromCamera(new T.Vector2(((e.clientX-r.left)/r.width)*2-1,1-((e.clientY-r.top)/r.height)*2),camera);
     const hit=probe.intersectObjects(visible,false)[0];
     if(!hit)return;
@@ -463,5 +499,5 @@ export async function loadScene(host,data,callbacks) {
   const observer=new ResizeObserver(resize);
   observer.observe(host);
   resize();
-  return {change,viewAt,flip,setRake,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
+  return {change,viewAt,flip,reveal,setRake,hasEntry:!!data.approach?.frames?.every(f=>bodies.has(f.form)),stats:()=>({items:pieces.size,shown:visible.length})};
 }

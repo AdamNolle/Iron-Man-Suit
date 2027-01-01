@@ -186,10 +186,6 @@ def build_legs(reg):
                   lowered,area=18,offset=fit.a["shell"]+margin)
         reg.trim("L07","Calf bell flash","Pewter",shin,
                  [(u,v-setback) for u,v in flash],offset=5.4+fit.a["detail"]+.5,area=13)
-        upper=reg.panel("KF05","Calf knit fold 4","Garnet",shin,bell,offset=fit.a["shell"]+.2,
-                        wall=.8,area=5.,mount="textile",printable=False)
-        upper.metadata.update(stockGroup="compression-leggings",linkedSegment="Shins",
-                              flexible=True,openEnds="free return over the upper calf")
         reg.panel("L08","Ankle bell","Garnet",shin,
                   [(-57,bottom+4),(-39,bottom-4),(-9,bottom-6),(47,bottom-4),
                    (81,bottom-22),(110,bottom-29),(155,bottom-21),(158,bottom+5),

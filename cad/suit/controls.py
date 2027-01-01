@@ -15,9 +15,12 @@ from fitting import transform_matrix
 
 
 TAB_YAW=29.
+# Sign-independent hinge frame, paired with guide() in cad/hand/Rear.scad.
+GUIDE_POST={True:(42.,42.),False:(-23.,-47.)}
 # Tab face center in the local stationary module before mirroring. Z shares
 # the rear-axis datum. The two real OpenSCAD eyes sit above this point.
-TABS={True:(125.,-193.,-98.),False:(163.,-179.,-91.)}
+from tailor import RAIL,PAD,suspend
+TABS={True:suspend((125.,-193.,-98.)),False:suspend((163.,-179.,-91.))}
 
 
 def tab_vectors(opening):
@@ -100,20 +103,23 @@ def route(fit,opening,deg,draw=0.):
     R=np.array([[cosine,-sine],[sine,cosine]])
     # Knot bulks and final loose ends require a separate physical mockup.
     A=R@np.array([-80.,3.8 if opening else -4.25])
-    P=np.array([42.,42.] if opening else [-42.,-48.])
+    P=np.array(GUIDE_POST[opening])
     h=-134. if opening else -122.
     direction=-1 if opening else 1
-    # 11 mm roller OD and 2 mm cord, with 0.15 drawing relief. This produces
-    # tangent leads on the same roller face throughout the motion.
+    # 11 mm post OD and 2 mm cord, with 0.15 drawing relief. This produces
+    # tangent leads on the same post face throughout the motion.
     r=6.65
     if opening:
         E=np.array([299-x,144-y])
         controls=np.array([[299,144],[288,120],[254,89],[235,46],[229,-46],[204,-110],
                            [168,-152],[137,-159]],dtype=float)-[x,y]
     else:
-        E=np.array([244-x,78-y])
-        controls=np.array([[244,78],[261,53],[259,-6],[234,-58],[208,-105],[170,-140]],
+        E=np.array([249-x,92-y])
+        controls=np.array([[249,92],[263,24],[255,-6],[234,-58],[208,-105],[170,-140]],
                           dtype=float)-[x,y]
+    E+=RAIL
+    blend=np.clip((-controls[:,1]-y-65.)/82.,0,1)
+    controls+=RAIL+blend[:,None]*(PAD-RAIL)
     def angle_to(a,sign):
         delta=a-P
         return math.atan2(delta[1],delta[0])+sign*math.acos(r/np.linalg.norm(delta))
@@ -121,7 +127,7 @@ def route(fit,opening,deg,draw=0.):
     finish=angle_to(E,-direction)
     wrap=((finish-start)*direction)%(2*math.pi)
     if wrap>math.pi or wrap<.05:
-        raise ValueError("Cord lifts off its roller or crosses itself.")
+        raise ValueError("Cord lifts off its post or crosses itself.")
     theta=start+direction*np.linspace(0,wrap,24)
     arc=P+r*np.column_stack([np.cos(theta),np.sin(theta)])
     u=arc[0]-A

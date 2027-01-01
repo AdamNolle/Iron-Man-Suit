@@ -279,7 +279,7 @@ def build_arms(reg):
         elbow_front(reg,sign,at_elbow)
         reg.group("Forearms",sign=sign,matrix=at_elbow,mount="cuff")
         reg.split("F01","Inside forearm shell","Garnet",elbow_run,
-                  [(120,-43),(156,-35),(200,-37),(233,-47),(262,-67),(268,-lower+32),
+                  [(120,-45),(156,-38),(200,-40),(233,-47),(262,-67),(268,-lower+32),
                    (246,-lower+19),(203,-lower+14),(166,-lower+19),(123,-lower+21)],
                   horizontal=[-min(192,lower-64)],area=28)
         # Relieve the rear edge beside the removable Dock cradle.
@@ -497,7 +497,7 @@ def bank_fairing(reg, sign, elbow):
               radius=1.4,wall=2.05,area=4.2)
 
 def dorsal_fit(patch, outline, body, matrix, allowance, maximum, upward=3, coverage=.24):
-    """Use the posed scan to bound padding depth within tape-based stations."""
+    """Use the clothed fitting form to bound padding depth within tape-based stations."""
     if body is None:
         return maximum
     chart=Polygon(outline)
@@ -597,7 +597,7 @@ def cuff_lining(surface, outline, body, matrix):
         y=(v-3.)/13.
         return np.column_stack((np.ones_like(x),x,x*x,x*x*x,y,x*y,x*x*y,y*y))
 
-    # A smooth field across the cuff avoids copying individual scan facets.
+    # A smooth field across the cuff avoids copying individual garment facets.
     # Include a margin for examples that protrude through the least-squares fit.
     observed=basis(u[rays],v[rays])
     damping=np.diag([.55,3.,3.4,5.3,2.5,4.7,6.1,4.2])
@@ -931,7 +931,7 @@ def build_hands(reg, sign, matrix, measure, body=None):
                 z+=.070*length
                 size=max(8,size-.075*length)
                 if body is not None:
-                    # If the scanned tip ends inside the tape-defined card,
+                    # If the modeled fingertip ends inside the tape-defined card,
                     # check for tissue at the same station and just proximal.
                     # Set the scale back on the existing terminal segment.
                     check=np.array([[x+dx,60.,z+dz] for dz in (0.,4.5,8.5)

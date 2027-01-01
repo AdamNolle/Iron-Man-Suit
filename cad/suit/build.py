@@ -41,7 +41,7 @@ PROCESS = {
     "hand-pin": "Assemble H31 and H32 on the bench. Slide the smooth H33 journal in from outside. Fit the keeper from the side and tether the fork tail. Lift by hand.",
     "pull": "Thread the 2 mm lead through the two ports. Secure a short stopper behind the grip. Ribbed opens and smooth closes. Never wrap a hand or neck.",
     "cord": "Keep each lead in a separate soft guide. Tie the lower line to OPEN and the upper line to CLOSE. Hand-cycle both before dressing.",
-    "rib-strap": "Join the top G62 eye pair to the forward upper G40 pair on the same side using K5. Keep K4 separate. Follow the carrier guide and test chest release.",
+    "rib-strap": "Join the foremost G62 pair to the low front G40 pair on the same side using K5. Keep K4 separate. Follow the carrier guide and test chest release.",
     "side-sling": "Lace this panel only to the padded G43 side sling. Leave both red peels free. Check the pull leads, arm lift and lateral separation.",
     "carrier": "Lace the shell to the padded front carrier through its paired ports. Check both shoulder and lower releases.",
     "bridge": "Seat the translucent disc in the socket. Insert the selected face 32° clockwise from upright. Turn back to upright. Tie the two upper ports. Keep lugs bare.",
@@ -190,7 +190,7 @@ def garment_variants(scene,reg,rig,neutral):
     mesh=rig.model(neutral)
     add(dressed(mesh,reg.fit,VIEW,neutral),node_name="Stance",geom_name="Stance")
     for p in reg.parts.values():
-        if rig.is_soft_elbow(p):
+        if rig.is_draped(p):
             key="Cloth_"+p.id
             add(drawing(rig.drape(p),p.finish),node_name=key,geom_name=key)
     add(dressed(neutral,reg.fit,VIEW),node_name="Neutral",geom_name="Neutral")
@@ -272,7 +272,7 @@ def export(reg,out=OUT,*,prints=True,models=True):
                 writer.writerow([p["id"],p["name"],p["mark"],p["side"],p["region"],p["finish"],
                                  "Print" if p["printable"] else "Garment or electronics",p.get("filament",""),p.get("file",""),PROCESS[p["mount"]],p.get("stockGroup","")])
         from ribbon_tabs import chart
-        save_json(out/"manifest.json",dict(ribbonTabs=chart(reg),version=1,units="mm",revision="C1",shapeId=shape_id(reg),parts=catalog,counts=dict(counts),
+        save_json(out/"manifest.json",dict(ribbonTabs=chart(reg),version=1,units="mm",revision="C1",fitMethod="tape",shapeId=shape_id(reg),parts=catalog,counts=dict(counts),
                   colors=COLORS,installation=PROCESS,poses=poses,presentation=rig.view(VIEW),opening=reg.fit.a["rear_open_degrees"],
                   visor=reg.fit.a["visor_open_degrees"]))
     return catalog
