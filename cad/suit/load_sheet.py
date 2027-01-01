@@ -16,14 +16,12 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
+from shirt_layout import SHELLS as ENTRY_SHELL_REGIONS, WORN as ENTRY_WORN_IDS
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "private" / "Workshop"
 DEFAULT_OUTPUT = ROOT / "build" / "engineering"
 PETG_DENSITY_G_CM3 = 1.27
-ENTRY_SHELL_REGIONS = ("Chest", "Reactor", "Entry", "Back")
-ENTRY_WORN_IDS = ("C-R04", "C-R05", "C-R06", "C-R08", "C-Q01", "C-Q02", "C-Q05", "C-Q09",
-                  "C-S40-L", "C-S40-R", "C-S41-L", "C-S41-R", "C-S46-L", "C-S46-R")
 G49_IDS = ("C-G49-L", "C-G49-R")
 G49_REFERENCE_STL = ROOT / "cad" / "hand" / "parts" / "carry.stl"
 

@@ -96,7 +96,7 @@ export function finish(part,colors){
   const id=part.finish;
   const fabric=["Liner","Carbon","Matte"].includes(id)||part.mount==="textile"||!!part.optional;
   const alloy=["Gold","Champagne","Pewter","Steel"].includes(id);
-  const foil=part.mount==="textile"&&!part.printable&&/^C-(E|Y[FR]|KN|NK|KF|FX)/.test(part.id);
+  const foil=["textile","toe-knit"].includes(part.mount)&&!part.printable&&/^C-(E|Y[FR]|KN|NK|KF|FX|O2[5-7])/.test(part.id);
   const lamp=["C-R03","C-D12-L","C-D12-R"].includes(part.id);
   const red=["Scarlet","Crimson","Garnet"].includes(id);
   const opt={
@@ -106,7 +106,7 @@ export function finish(part,colors){
     emissiveIntensity:lamp?3.8:part.mount==="display"&&id==="Ice"?1.45:.6,side:T.DoubleSide
   };
   if(foil){
-    const tint={Garnet:0x57111b,Crimson:0x87121c,Steel:0x666f7a,Pewter:0x909399,Scarlet:0xa6151f};
+    const tint={Garnet:0x57111b,Crimson:0x87121c,Steel:0x666f7a,Pewter:0x909399,Scarlet:0xa6151f,Gold:0xc59548};
     if(tint[id])return new T.MeshPhysicalMaterial({...opt,color:tint[id],roughness:.384,metalness:.425,
         clearcoat:.254,clearcoatRoughness:.235});
   }

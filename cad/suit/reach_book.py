@@ -58,7 +58,7 @@ def templates(book):
     book.start("02  /  Paper   /   1:1","Match the four front grips",
         "Print at actual size. Match the scale line below and place the raw prints over the outlines. Thread only finished soft webbing. Check the raised lip with gloves.",scale=True)
     from hardware import hand
-    for i,(name,key,label,web) in enumerate((("peel-50","G53","Upper peel",50),("peel-25","G54","Lower peel",25),
+    for i,(name,key,label,web) in enumerate((("peel-50-chest","G53","Upper peel",50),("peel-25-chest","G54","Lower peel",25),
                                               ("peel-12","P16","Apron",12),("peel-25","P17","Belt",25))):
         x=60+94*(i%2)
         y=79+60*(i//2)
@@ -81,7 +81,7 @@ def templates(book):
     book.txt(13,178,"WEAR THE TAIL FLAT",10,BOLD,RED)
     book.para(13,185,"Bring the end up through one slot and down the other. Leave a flat 25 mm grip beyond the raised lip on the shoulder, lower and belt releases. Keep the apron pull short and accessible at its bottom edge. Cover stiff edges with the soft backing.",W-26,10,4.7)
     book.note(211,"Feel the difference",
-              "G53 has one chevron. G54 and P17 share a two-chevron print. Both red pulls free the chest. The black P17 is at the belt. Never wrap a cord or web end around a wrist, finger or neck. Replace frayed tabs.",34)
+              "G53 has one broad raised rail. G54 has two short rails. Both red grips free the chest. The black P17 stays at the belt. Never wrap a cord or web end around a wrist, finger or neck. Replace frayed tabs.",34)
 
 
 def audit(book,mark,data):

@@ -21,7 +21,7 @@ else:
 
 # Explicit local review mode keeps in-progress geometry separate from the
 # verified print package. A single local build log survives every export.
-REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "alloy": "AlloyReview", "aster": "AsterReview", "figure": "FigureReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
+REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "lustre": "LustreReview", "alloy": "AlloyReview", "aster": "AsterReview", "figure": "FigureReview", "arc": "ArcReview", "forge": "ForgeReview", "foundry": "FoundryReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
 REVIEW = bool(REVIEW_ROOT)
 WORKSHOP = Path(__file__).resolve().parents[1] / "private" / (REVIEW_ROOT or "Workshop")
 
@@ -33,7 +33,7 @@ ASSETS = {
     "Coverage.pdf", "Finish-masks.pdf", "Finish-masks.zip", "Torso-Templates.pdf", "Torso-Templates.zip",
     "Cameras.json", "Belt.pdf", "Shoes.pdf", "Visor.pdf", "Chest-cutoff.pdf", "Hand-controls.pdf", "Helmet-entry.pdf",
     *(f"{view}-{mark}.webp" for view in ("Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot") for mark in ("43","46")),
-    *(f"{view}-{mark}.webp" for view in ("Stage", "Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
+    *(f"{view}-{mark}.webp" for view in ("Stage", "StageHelmet", "StagePortrait", "StageRear", "Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
     *(f"Thumbs-{i}.webp" for i in range(16)),
     "forms.glb", "armor.glb", "cords.glb", "SuitAssembly.f3d", "Stitches.pdf", "Fit-sources.pdf",
     "Patterns.pdf", "Patterns.zip", "Light-and-trim.pdf", "Reflectors.svg", "Plates.zip", "Print-register.csv",

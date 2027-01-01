@@ -44,7 +44,8 @@ def advanced(test):
         def shoe(p):
             return p.side==side and p.region=="Boots"
         def foot_group(p):
-            return p.id if "gaiter" in p.mesh.metadata else "boot"
+            chart=p.mesh.metadata.get("gaiter")
+            return chart.get("motionLink",p.id) if chart else "boot"
         for label,axis,limit in ((" ankle",[1,0,0],16),(" heel roll",[0,1,0],8)):
             test.travel(side+label,shoe,lambda p,d:turn(d,axis,center),range(-limit,limit+1),
                         mobility=True,link=foot_group,
@@ -53,9 +54,10 @@ def advanced(test):
         # Move the cap and full return as one group. The trainer
         # and stretch gusset flex in use. Check that fold on the real shoe.
         toe=[center[0],foot["cy"]+.225*dims["shoe_length_"+side]-dims["bend_set_"+side],16]
-        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14")),
+        test.travel(side+" toe crease",lambda p:p.side==side and p.id.startswith(("C-O01","C-O02","C-O13","C-O14","C-O27")),
                     lambda p,d:pitch(-d,toe),range(0,31),
-                    skip=lambda p:p.side==side and p.mount in ("shoe","toe-knit"),mobility=True)
+                    skip=lambda p:p.side==side and p.mount in ("shoe","toe-knit") and
+                        "textileDecoration" not in p.mesh.metadata,mobility=True)
         test.travel(side+" arm raised",lambda p:p.side==side and p.region in
                     ("Shoulders","Upper arms","Elbows","Forearms","Hands"),
                     lambda p,d:turn(-sign*d,[0,1,0],arm[:3,3]),

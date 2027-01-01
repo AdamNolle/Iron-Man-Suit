@@ -67,6 +67,25 @@ def build_helmet(reg):
         # Break the cheek plane toward the mouth with a long side facet.
         edge=abs(x-(49+.245*v))
         y-=.58*np.clip(1.-edge/19.,0.,1.)*np.interp(v,[-111,-100,-47,-25],[0,1,.74,0])
+        # The recessed bridge and folded eyebrows are common to the loose
+        # display bezels and both bare sight apertures. End all extra shape
+        # short of the hinge seats and outside edges of the moving mask.
+        bridge=np.interp(x,[0.,8.,14.,16.,19.,25.,34.,56.,69.,78.,88.],
+                            [.48,.57,.21,.16,.71,1.,1.,.92,.72,.38,0.])
+        line_to_eye=v-.154*x
+        rib=np.interp(line_to_eye,[-45,-27,-18,-12,-9,-5,0,2,5,14,23,38,47],
+                      [.0,.68,1.34,1.11,.05,-.42,1.2,3.0,3.35,2.47,1.45,.26,0.])
+        y-=bridge*rib
+        dart=x-np.interp(v,[0,9,26,58,72,84],[15.,15.,19.,53.,58.,62.])
+        y+=np.interp(dart,[-15,-4,-.8,.6,2.3,8.,22.],[0.,-.12,.40,.53,.2,-.23,0.])*np.interp(
+            v,[1.,8.,26.,58.,78.,90.],[0.,.6,.74,1.,.52,0.])
+        # A shallow central muzzle flares toward the cheekbone, then
+        # disappears into the flat of the mouth. Keep it out of the jaw.
+        muzzle=np.interp(v,[-114,-100,-92,-61,-36,-19,-5],[0.,.65,1.6,3.9,4.0,2.1,0.])
+        wing=x/np.interp(v,[-114,-88,-64,-33,-14],[32.,36.,43.,57.,65.])
+        y-=muzzle*np.interp(wing,[0.,.32,.7,.85,.92,1.005,1.12,1.3],[.92,1.,1.04,.96,.81,.32,.11,0.])
+        # Catch an underlight over the crease at the lower edge.
+        y-=np.interp(v,[-109,-104,-99,-95,-86],[0.,.42,1.4,.82,0.])*np.clip((43.-x)/14.,0.,1.)
         # Preserve the H32 yoke lands. Roll the crown only beyond them.
         roll=np.clip((v-54)/13,0,1)*np.clip((49-x)/16,0,1)
         y+=(nose+1.35+.002*x*x-y)*roll
@@ -89,9 +108,9 @@ def build_helmet(reg):
         face_shape = half_profile + [(-x,z) for x,z in half_profile[-2:0:-1]]
         inner = max(4,m["pupil_distance"]/2-29)
         outer = min(hw-12,m["pupil_distance"]/2+49)
-        top_eye=24 if classic else 23
-        eye_hole=[(inner,-20),(inner,16.2),(outer-10,top_eye+1),(outer,13.5),
-                  (outer-4,-5),(outer-20,-18),(inner+12,-23.5)]
+        top_eye=24.8 if classic else 23.95
+        eye_hole=[(inner,-20.9),(inner,17.1),(outer-10,top_eye+1),(outer,13.5),
+                  (outer-4,-5),(outer-20,-19),(inner+12,-24.6)]
         eyes=[[(s*x,z) for x,z in eye_hole] for s in SIDES]
         if classic:
             reg.sight = eyes
@@ -138,19 +157,19 @@ def build_helmet(reg):
                   matrix=transform_matrix((0,0,eye),side=sign))
         # A swept display insert sits level with the outer gold skin. Its dark
         # inner reveal stays with the detachable carrier, outside the sight study.
-        slit=[(15.8,-5.9),(16.6,-1.7),(20.6,-.45),(67.4,6.95),
-              (73.3,2.8),(66.4,-4.5),(31.8,-7.55),(20.8,-7.65)]
-        window=[(14.4,-7.1),(15.2,-.17),(20.5,1.07),(67.8,8.65),
-                (75.6,2.97),(66.95,-6.1),(31.8,-9.05),(20.1,-9.1)]
+        slit=[(16.6,-6.5),(16.6,-3.1),(20.4,-.65),(63.4,7.4),
+              (71.2,7.2),(72.3,3.9),(65.1,-3.2),(29.8,-7.65),(19.,-7.7)]
+        window=[(14.6,-7.8),(14.7,-1.7),(19.4,1.4),(64.2,9.4),
+                (72.6,9.1),(74.4,3.5),(65.9,-5.),(30.,-9.6),(18.,-9.8)]
         # Keep the thin shadow line inside the detachable window itself.
         # The rigid display inserts come out together before any fitting.
 
         # H16 is a flush floating land. H18 overlaps the back of H10 to
         # carry it and the chalk-white diffuser. Lift out from the rear.
         # The smaller opening governs both masks.
-        aperture = Polygon([(inner,-20),(inner,16.2),(outer-10,24),(outer,13.5),
-                            (outer-4,-5),(outer-20,-18),(inner+12,-23.5)])
-        lip = aperture.buffer(-.646, join_style=2).buffer(-1).buffer(1, quad_segs=3)
+        aperture = Polygon([(inner,-20.9),(inner,17.1),(outer-10,24.95),(outer,13.5),
+                            (outer-4,-5),(outer-20,-19),(inner+12,-24.6)])
+        lip = aperture.buffer(-.54, join_style=2).buffer(-1).buffer(1, quad_segs=3)
         reg.panel("H16","Display eye bezel","Gold",mask,lip,holes=[window],
                   offset=-.39,wall=2.85,area=1.85)
         reg.panel("H18","Display aperture carrier","Gold",mask,

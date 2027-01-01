@@ -5,8 +5,7 @@ import trimesh
 
 from fitting import hand_frame, ROOT, SIDES, transform_matrix
 from geometry import circle
-
-SHIRT_LIGHT = ("C-R04", "C-R05", "C-R06", "C-R08")
+from shirt_layout import SHIRT_LIGHT
 
 
 def hand(name):
@@ -48,7 +47,8 @@ def palm_mount(f, sign, side):
     # Small pocket cant follows the palm heel. The tray, guard, lens and
     # stock lamp move as one block and the existing strap holes still thread.
     cant=rotate(8,[1,0,0])@rotate(7,[0,0,1])
-    return hand_frame(f,sign)@transform_matrix(offset)@cant@rotate(90,[1,0,0])
+    seat=transform_matrix((0,0,-11.))
+    return hand_frame(f,sign)@transform_matrix(offset)@cant@rotate(90,[1,0,0])@seat
 
 
 def build_hardware(reg):

@@ -22,6 +22,21 @@ BODY = 5.
 SEPARATION = 6.
 
 
+def front_site(reg, part):
+    """Identify the outer shoulder eye, independent of registration order."""
+    outline=reg.parts[part].mesh.metadata["outline"]
+    _, lower, _, upper=outline.bounds
+    upper_band=upper-(upper-lower)*.3
+    rows=[]
+    for number,pair in enumerate(reg.details[part]["ports"],1):
+        outer,axial=np.asarray(pair["cuts"][0]).mean(axis=0)
+        if outer>0. and axial>=upper_band:
+            rows.append((axial,number))
+    if not rows:
+        raise ValueError("No proximal outer shoulder guide on "+part)
+    return max(rows)[1]
+
+
 def guides(geo,mark,side):
     suffix=side[0].upper()
     reg=geo.reg
@@ -36,8 +51,9 @@ def guides(geo,mark,side):
         return dict(link=which,part=part,site=site,hole=1,face="outer" if outer else "inside",
                     center=center.tolist())
 
+    biceps=mark+"-U10A2"
     return {
-        "Front": [eye(mark+"-U10A2",4,"upper"),eye("C-S01",3,"cap")],
+        "Front": [eye(biceps,front_site(reg,biceps+"-"+suffix),"upper"),eye("C-S01",3,"cap")],
         "Rear": [eye("C-U01A2",3,"upper"),eye("C-S02",4,"cap")],
     }
 

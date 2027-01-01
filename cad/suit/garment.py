@@ -13,6 +13,19 @@ import trimesh
 from fitting import SIDES, hand_frame, smoothstep
 
 
+def deltoid_ink(across, front, length):
+    """Two-tone front socket woven into the continuous upper sleeve."""
+    axis=across+53.+.21*length
+    half_width=28.-12.*smoothstep((length-10.)/65.)
+    panel=(smoothstep((half_width-np.abs(axis))/8.)
+           *smoothstep((length+48.)/12.)*smoothstep((81.-length)/16.)
+           *smoothstep((-front-34.)/17.))
+    stripe_axis=axis-6.+.095*length
+    stripe=(smoothstep((8.5-np.abs(stripe_axis))/3.8)
+            *smoothstep((length+37.)/9.)*smoothstep((64.-length)/13.))
+    return panel,.9-.133*stripe
+
+
 def fabric_uv(vertices, f):
     """Color across a seam on U. One repeating 24 mm rib pair along V."""
     x,y,z=vertices.T
@@ -32,7 +45,20 @@ def fabric_uv(vertices, f):
     yoke-=.20*smoothstep((17.-abs(seam))/12)
     yoke-=.14*smoothstep((57.-side)/24)
     u=u*(1-neck)+neck*yoke
-    phase=phase*(1-neck)+(z-.21*side+.14*y+.19*np.abs(seam))*neck
+    # In the swept zone of the jaw, two chevrons are woven flat. The
+    # raised decorations start higher up the shirt where depth permits.
+    v=z-f.notch
+    rise=np.interp(side,[0.,31.,64.,96.,124.],[0.,2.3,9.2,15.,25.])
+    drape=v-rise
+    herring=smoothstep((-y-17.)/33.)*smoothstep((128.-side)/32.)*neck
+    herring*=smoothstep((79.-drape)/16.)*smoothstep((drape-21.)/12.)
+    piping=(.23*smoothstep((5.-abs(drape-49.))/4.)+
+            .28*smoothstep((4.-abs(drape-65.))/4.))
+    u=u*(1.-herring)+herring*(.815-piping)
+    # A monotone warp keeps the woven ribs from doubling back over
+    # the clavicle. Introduce the chevron well below the neckline.
+    lead=smoothstep((z-f.notch+139.)/178.)
+    phase=phase+lead*(-rise-.23*side+.039*y)
     for sign,name in SIDES.items():
         positive=x*sign>0
         knee=f.mm["knee_height_"+name]
@@ -50,6 +76,9 @@ def fabric_uv(vertices, f):
         zone-=.14*smoothstep((front-18)/22)
         zone+=.09*np.sin(length*.018)
         ribs=-length-.1*front+.22*np.abs(inner)
+        fan,ink=deltoid_ink(inner,front,length)
+        zone=zone*(1.-fan)+ink*fan
+        ribs+=fan*(.24*(inner+53.)+.085*(front+62.))
         # The cuff follows the forearm. The glove's continuous dorsal
         # stretch knit and palmar grip run around the rolled hand instead.
         palm_width=f.mm["palm_width_"+name]
@@ -158,12 +187,60 @@ def strap_swatch(name, width):
     return Image.fromarray(np.clip(rgb,0,255).astype(np.uint8))
 
 
+@lru_cache(maxsize=32)
+def glove_swatch(code):
+    """Dorsal woven stripes and open crease zones on the soft glove."""
+    count=256
+    r,c=np.mgrid[:count,:count]
+    u=2.*(c+.5)/count-1.
+    v=1.-(r+.5)/count
+    fine=np.sin(2*np.pi*(u*35.+v*52.))*np.cos(2*np.pi*(u*30.-v*49.))
+    twill=.93+.07*fine+.028*np.cos(2*np.pi*(u*16.+v*43.))
+    wrap=smoothstep((.98-np.abs(u))/.28)
+    if code=="D26":
+        # Stepped ribs continue the wrist armor into the moving glove cuff.
+        step=v+.16*np.abs(u)-.045*u
+        silver=sum(smoothstep((.072-np.abs(step-h))/.035) for h in (.33,.60,.84))*wrap
+        wine=smoothstep((.73-np.abs(u))/.33)
+    elif code=="D28":
+        # A broad knuckle web with four small creases in the same cloth.
+        step=v+.11*np.abs(u)
+        groove=np.maximum(0.,np.cos((u+.08)*np.pi*3.75))**12
+        silver=smoothstep((.22-np.abs(step-.56))/.105)*wrap*(1.-.71*groove)
+        wine=smoothstep((.88-np.abs(u))/.52)
+    elif code=="D27":
+        step=v+.20*np.abs(u)
+        silver=smoothstep((.09-np.abs(step-.74))/.055)*wrap
+        wine=smoothstep((.76-np.abs(u))/.5)
+    elif code in ("D29","D30"):
+        # Palm-side grip uses matte fabric and a small arcuate topstitch.
+        silver=.12*smoothstep((.105-np.abs(v+.15*u*u-.81))/.055)*wrap
+        wine=.15*wrap
+    else:
+        shoulder=smoothstep((np.abs(u)-.21)/.26)*wrap
+        crease=smoothstep((v-.10)/.18)*smoothstep((.92-v)/.18)
+        silver=.67*shoulder*crease
+        wine=wrap*smoothstep((v+.11)/.47)
+    silver=np.clip(silver,0.,1.)
+    red=np.array([95.,19.,29.])+wine[:,:,None]*[46.,12.,10.]
+    pewter=np.array([111.,100.,111.])
+    rgb=(red*(1.-silver[:,:,None])+pewter*silver[:,:,None])*twill[:,:,None]
+    return Image.fromarray(np.clip(rgb,0.,255.).astype(np.uint8))
+
+
 def web_dressing(mesh):
     key=mesh.metadata.pop("webCode")
     width=float(mesh.metadata.pop("webWidth"))
     uv=np.asarray(mesh.metadata.pop("webUV"))
-    mat=trimesh.visual.material.PBRMaterial(name="Weave "+key, baseColorTexture=strap_swatch(key,width),
-                baseColorFactor=[255,255,255,255],metallicFactor=.045,roughnessFactor=.72)
+    glove=key.startswith("D")
+    if glove:
+        texture=glove_swatch(key)
+        metallic,roughness=(.025,.74) if key in ("D29","D30") else (.22,.48)
+    else:
+        texture=strap_swatch(key,width)
+        metallic,roughness=.045,.72
+    mat=trimesh.visual.material.PBRMaterial(name="Weave "+key,baseColorTexture=texture,
+                 baseColorFactor=[255,255,255,255],metallicFactor=metallic,roughnessFactor=roughness)
     return trimesh.visual.TextureVisuals(uv=uv,material=mat)
 
 

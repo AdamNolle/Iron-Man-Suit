@@ -53,13 +53,6 @@ def shoulder(pen):
     elif code == "S41":
         pen.line([(145,84),(171,73),(185,32)],1.45,.35)
         pen.slots(165,81,8,4,pitch=3.6,angle=66,width=1.5)
-    elif code == "S42":
-        pen.line([(217,326),(222,308),(236,283),(240,289),(241,329)],1.75,.34,"Deltoid groove")
-        pen.line([(215,390),(221,416),(234,397),(237,359)],1.47,.34)
-        pen.bolt(225,422,3.8,30)
-    elif code == "S43":
-        pen.line([(220,340),(228,325),(237,305)],1.48,.34)
-        pen.slots(224,356,10,4,pitch=4.4,angle=-18,width=1.66)
     elif code == "S44":
         pen.line([(202,358),(211,316),(230,282),(241,301),(249,356)],1.73,.42,"Rear socket parting")
         pen.bolt(244,367,4.5,30)
@@ -150,6 +143,15 @@ def elbow(pen):
         pen.line([(-122,center),(-109,center+1.2),(-91,center+1.2),(-77,center)], 1.45, .31, "Elbow scale break")
 
 
+def vambrace_crest(pen, path, width, rise, bevel, label, finish):
+    """A molded chamfer also defines the edge of the common two-tone finish."""
+    start = len(pen.commands)
+    pen.raised(path, width, rise, bevel, label)
+    for command in pen.commands[start:]:
+        command["trimFinish"] = finish
+        command["trimMark"] = "Common"
+
+
 def forearm(pen):
     code = pen.code
     classic = pen.mark == "43"
@@ -180,33 +182,39 @@ def forearm(pen):
             pen.line([(43,top),(51,mid),(62,mid-14),(62,low+22)], 1.65, .36, "Wrist outer return")
             pen.slots(17,mid+15,14,3,pitch=4.5,angle=76,width=1.6)
     elif code == "F01A2":
-        pen.line([(151,-60),(159,-78),(168,-113),(164,-138),(180,-168),(203,-177)], 2.25, .46, "Forearm inner service seam")
-        pen.line([(178,-82),(199,-72),(223,-75),(241,-93),(243,-128),(232,-151),(218,-162)], 1.85, .41, "Forearm service cover return")
-        pen.slots(205,-111,28,4,pitch=5.2,angle=77,width=1.8)
-        pen.bolt(204,-147,radius=4.35,angle=0)
+        vambrace_crest(pen, [(165,-61),(177,-77),(181,-100),(177,-124),(188,-148),(210,low+13)],
+                       15.8, .82, 1.65, "Rear vambrace crest", "Crimson")
+        pen.line([(155,-73),(164,-91),(165,-123),(178,-151),(194,low+12)], 1.65, .40, "Rear vambrace reveal")
+        pen.line([(220,-67),(238,-79),(245,-108),(239,-139),(225,-163)], 1.8, .42, "Nested rear panel seam")
+        pen.slots(214,-111,22,3,pitch=4.8,angle=79,width=1.65)
+        pen.cell([(207,-149),(217,-145),(220,-154),(213,-163),(205,-157)], .35, "Rear heel pocket")
     elif code == "F01A1":
         span = high - low
-        top, mid = high - .15 * span, high - .43 * span
-        pen.line([(154,top),(172,mid),(201,mid-8),(222,low+17)], 2.2, .42, "Forearm inner wrist seam")
-        pen.line([(219,top-3),(240,mid),(246,low+23)], 1.65, .36, "Forearm wrist return")
-        pen.slots(186,low+28,18,3,pitch=4.6,angle=75,width=1.65)
+        top, mid, heel = (high - f * span for f in (.14, .46, .73))
+        vambrace_crest(pen, [(207,top),(218,mid),(218,heel),(207,low+14)],
+                       11.5, .69, 1.25, "Nested rear wrist crest", "Crimson")
+        pen.line([(179,top),(185,mid),(198,heel),(200,low+13)], 1.65, .39, "Rear wrist leading seam")
+        pen.line([(232,top),(241,mid),(232,heel)], 1.55, .34, "Rear wrist folded edge")
     elif code in {"F02A1", "F02A2"}:
         span = high - low
         top, mid, end = (high - f * span for f in (.14, .49, .80))
-        pen.line([(94,top),(101,mid),(96,end)], 1.6, .35, "Gauntlet edge rail seam")
+        vambrace_crest(pen, [(99,top),(103,top-.14*span),(102,mid),(92,end)],
+                       8, .66, 1.2, "Vambrace edge rail", "Crimson")
+        pen.line([(112,top-.12*span),(112,mid),(106,end)], 1.5, .34, "Rail fold reveal")
     elif code == "F05":
-        pen.line([(-13,29),(-11,37),(-6,42),(6,42),(12,35)], 1.65, .41, "Bank hood upper bevel")
-        pen.line([(-10,-25),(-7,-30),(6,-30),(11,-26)], 1.5, .36, "Recessed socket rim")
-        pen.line([(-12,-18),(-10,-8),(-10,14),(-12,23)], 1.53, .38, "Left rail reveal")
-        pen.line([(12,-19),(10,-8),(10,14),(12,23)], 1.53, .38, "Right rail reveal")
-        pen.cell([(-5,-20),(5,-20),(7,-15),(6,-8),(-6,-8),(-7,-15)], .32, "Bank hood inset")
-        pen.slots(0,13,11.5,4,pitch=4.4,angle=0,width=1.7)
-        pen.bolt(0,33,radius=3.75,angle=30)
+        vambrace_crest(pen, [(1,-24),(3,-18),(1,8),(-2,20),(-1,39)],
+                       10.6, .72, 1.35, "Bank cowling spine", "Crimson")
+        pen.line([(-13,-17),(-11,-7),(-11,18),(-14,25),(-11,35),(-5,43)],
+                 1.65, .37, "Bank cowling left reveal")
+        pen.line([(13,-16),(11,-7),(11,18),(14,25),(11,35),(5,43)],
+                 1.65, .37, "Bank cowling right reveal")
+        pen.line([(-9,-28),(-5,-31),(6,-31),(10,-28)], 1.5, .32, "USB access rim")
+        pen.line([(-28,-10),(-29,7),(-25,22)], 1.55, .32, "Left rolled shoulder")
+        pen.line([(27,-14),(28,3),(26,17)], 1.55, .32, "Right rolled shoulder")
     elif code == "F06":
+        vambrace_crest(pen, [(0,10),(-1,16),(1,22)], 6.25, .56, 1.1, "Dock keel", "Garnet")
         pen.line([(-17,8),(-12,6),(-7,10),(-3,15),(3,16),(8,10),(14,7),(18,8)],
                  1.45, .32, "Dock grip rim")
-        pen.cell([(-3,4),(3,4),(6,9),(3,13),(-3,13),(-6,9)], .32, "Dock keel inset")
-        pen.line([(-5,18),(-2,22),(2,22),(5,18)], 1.38, .29, "Dock upper return")
     elif code == "F11":
         if classic:
             pen.line([(-55,-107),(-40,-103),(-26,-117),(-16,-135),(7,-150),(35,-150),(50,-142)], 1.75, .39, "Gold gauntlet seam")
@@ -229,23 +237,29 @@ def hand(pen):
         pen.line([(-34,-42),(-30,-54),(-25,low+23),(-20,low+18)],1.65,.38,"Metacarpal return")
         pen.line([(4,low+13),(11,low+11),(19,low+16),(25,low+19)],1.5,.33,"Knuckle setback")
         pen.slots(-26,-47,8,2,pitch=4.3,angle=70,width=1.48)
+        pen.line([(23,-17),(18,-20),(12,-23)],1.44,.32,"Wrist return")
+        pen.line([(-31,low+27),(-24,low+22),(-17,low+18)],1.55,.34,"Knuckle web return")
     elif code=="D02":
         if pen.mark=="43":
             pen.line([(-13,-29),(-11,-40),(-6,-49),(14,-58),(22,low+12)],1.9,.40,"Dorsal tendon return")
             pen.cell([(-4,-30),(8,-29),(19,-37),(22,-45),(14,-46),(6,-41),(-1,-41)],.32,"Wrist side inset")
             pen.line([(27,-43),(31,-51),(33,-59),(30,low+10)],1.47,.35,"Dorsal outer lip")
             pen.slots(23,-58,9,3,pitch=4.45,angle=124,width=1.53)
+            pen.line([(1,-45),(9,-48),(14,-51)],1.43,.35,"Tendon fork")
         else:
             pen.line([(-11,-31),(-8,-45),(5,-53),(13,-60),(16,low+9)],1.84,.40,"Shield center seam")
             pen.line([(11,-33),(19,-38),(27,-49),(31,-59),(29,low+7)],1.55,.35,"Shield diagonal lip")
             pen.cell([(-10,-46),(-3,-46),(4,-49),(6,-55),(0,-57),(-7,-53)],.32,"Metacarpal inset")
             pen.slots(22,-58,8,2,pitch=4.6,angle=130,width=1.54)
+            pen.line([(1,-31),(0,-36),(3,-41),(10,-44)],1.49,.35,"Upper knuckle feed seam")
+            pen.line([(4,low+7),(12,low+5),(20,low+7)],1.55,.31,"Shield heel")
     elif code in {"D31","D32","D33","D34"}:
         x,y=(lo_x+hi_x)*.5,(low+high)*.5
         pen.line([(x-2.5,y+.6),(x-1.3,y-.9),(x+.9,y-1.0),(x+2.7,y+.4)],1.35,.29,"Knuckle shoulder")
     elif code in {"D21","D23"}:
         pen.line([(26,high-10),(33,high-12),(38,high-21),(42,high-24)],1.47,.35,"Palm return")
         pen.line([(44,high-19),(49,high-25),(47,high-33)],1.37,.33,"Palm return corner")
+        pen.line([(35,high-15),(39,high-16),(44,high-22)],1.34,.30,"Palm wing step")
     elif code in {"D22","D24"}:
         pen.line([(43,high-8),(48,high-11),(49,high-19),(46,low+5)],1.36,.31,"Palm flank inset")
     elif code=="D25":
@@ -254,6 +268,8 @@ def hand(pen):
     elif code in {"D41","D51","D61","D71","D81"}:
         y=high-(high-low)*.37
         pen.line([(-4.05,y),(-2.3,y-2.15),(1.85,y-2.32),(4.05,y-.15)],1.48,.32,"Proximal pocket")
+        y=low+(high-low)*.19
+        pen.line([(-2.55,y),(-.7,y-.7),(1.95,y-.45)],1.33,.27,"Knuckle-facing chamfer")
     elif code in {"D52","D62","D72","D82"}:
         y=high-(high-low)*.43
         pen.line([(-3.1,y+.7),(-1.65,y-1.1),(1.7,y-1.1),(3.15,y+.85)],1.32,.28,"Intermediate facet")

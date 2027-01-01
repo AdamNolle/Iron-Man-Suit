@@ -25,8 +25,10 @@ import trimesh
 
 try:
     from .slice_batch import MATERIAL_PROFILE, PRINT_PROFILE, PRINTER_PROFILE, discover_slicer, slicer_version
+    from . import support_blockers
 except ImportError:
     from slice_batch import MATERIAL_PROFILE, PRINT_PROFILE, PRINTER_PROFILE, discover_slicer, slicer_version
+    import support_blockers
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +44,7 @@ PATH_EDGE = 1.0
 GAP = 12
 BRIM = 3
 MAX_SMALL_COUNT = 8
-REVISION = 'mk3s-colors-c1-v3'
+REVISION = 'mk3s-colors-c1-v4-eye-blockers'
 VARIANT_ORDER = {'Common': 0, '43': 1, '46': 2}
 PROFILE_EXPECTED = {
     'bed_shape': '0x0,250x0,250x210,0x210', 'max_print_height': '210', 'nozzle_diameter': '0.4',
@@ -72,6 +74,7 @@ class Part:
     source: Path
     digest: str
     height: float
+    z_min_mm: float
     poses: tuple[Pose, ...]
     filament: str = "Black"
 
@@ -222,9 +225,10 @@ def read_part(identifier, mark, region, path, *, expected=None, filament="Black"
         if width <= BED[0] - 2 * MARGIN + 1e-5 and depth <= BED[1] - 2 * MARGIN + 1e-5:
             candidates.append(Pose(angle, float(width), float(depth), float(low[0]), float(low[1]), rotated - low))
     height = float(mesh.extents[2])
+    z_min = float(mesh.bounds[0, 2])
     if not candidates or height > BED[2] - MARGIN + 1e-5:
         raise ValueError(f'{identifier} cannot fit the MK3S+ with its supplied orientation and required margin')
-    return Part(identifier, mark, region, path, digest, height, tuple(candidates),filament)
+    return Part(identifier, mark, region, path, digest, height, z_min, tuple(candidates),filament)
 
 
 def toolpath_margin(bounds):
@@ -553,23 +557,29 @@ def write_json(path, data):
         staging.unlink(missing_ok=True)
 
 
-def plate_key(plate, profile, version):
+def plate_key(plate, profile, version, support_hash=''):
     payload = {'generator': REVISION, 'script': sha256(Path(__file__).read_bytes()).hexdigest(),
                'id': plate.id, 'profile': sha256(profile).hexdigest(), 'version': version,
+               'supportBlockerInput': support_hash,
                'parts': [item.export() for item in plate.items]}
     return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def validate_plate(exe, profile, version, plate, output, *, force=False, published=None):
-    key = plate_key(plate, profile, version)
+def validate_plate(exe, profile, version, plate, output, *, force=False, published=None,
+                   support_context=None):
+    support_hash = support_context.support_sha256 if support_context else ''
+    key = plate_key(plate, profile, version, support_hash)
     cache = SCRATCH / 'cache' / key
     log = SCRATCH / 'logs' / f'{plate.id}.log'
     project = output / f'{plate.id}.3mf'
     preview = output / f'{plate.id}.png'
     report = {'id': plate.id, 'mark': plate.mark, 'region': plate.region, 'sequence': plate.sequence, 'filament': plate.filament,
               'dedicated': plate.dedicated, 'parts': [item.export() for item in plate.items]}
+    blocker_record = None
     try:
-        if not force and published and published.get('status') == 'verified' and report['parts'] == published.get('parts'):
+        if (not force and published and published.get('status') == 'verified' and
+                report['parts'] == published.get('parts') and
+                published.get('supportBlockerInputSha256', '') == support_hash):
             saved = WORKSHOP / 'Plates' / project.name
             saved_preview = WORKSHOP / 'Plates' / preview.name
             if (saved.is_file() and saved_preview.is_file() and sha256(saved.read_bytes()).hexdigest() == published.get('projectSha256')
@@ -587,8 +597,16 @@ def validate_plate(exe, profile, version, plate, output, *, force=False, publish
                 return dict(report, **record), True
         with tempfile.TemporaryDirectory(prefix='slicer-', dir=SCRATCH) as folder:
             temp = Path(folder)
-            source = temp / project.name
+            source = temp / ('unblocked-' + project.name)
             png = make_project(source, plate, profile)
+            slice_project = source
+            blocker_record = None
+            placed = []
+            if support_context:
+                placed = support_blockers.placed_eyes(plate, support_context)
+                if placed:
+                    slice_project = temp / project.name
+                    blocker_record = support_blockers.add_blockers(source, slice_project, plate, support_context)
             out = temp / 'check.gcode'
             used = temp / 'effective.ini'
             for count in ('2','1'):
@@ -596,7 +614,7 @@ def validate_plate(exe, profile, version, plate, output, *, force=False, publish
                 out = temp / f'check-{count}.gcode'
                 used = temp / f'effective-{count}.ini'
                 result = process((exe, '--threads', count, '--dont-arrange', '--save', used,
-                                  '--export-gcode', '--output', out, source))
+                                  '--export-gcode', '--output', out, slice_project))
                 if not result.returncode and out.is_file() and used.is_file():
                     break
             log_text = f'{result.stdout}\n{result.stderr}'
@@ -605,19 +623,32 @@ def validate_plate(exe, profile, version, plate, output, *, force=False, publish
                 raise RuntimeError('PrusaSlicer could not open or slice the saved project; see the local log')
             check_profile(used.read_text(encoding='utf-8-sig'))
             metrics = inspect_gcode(out, plate)
+            if placed:
+                clearance = support_blockers.verify_support_clearance(out, placed)
+                blocker_record.update(clearance)
+                if not clearance['passed']:
+                    raise ValueError('Support paths cross registered lace clearance probes: ' +
+                                     ', '.join(str(i) for i, count in enumerate(
+                                         clearance['segmentsCrossingEachEyelet'], start=1) if count))
             warnings = [line.strip() for line in log_text.splitlines() if re.search(r'\bwarning\b', line, re.I)]
-            record = dict(metrics, status='verified', projectSha256=sha256(source.read_bytes()).hexdigest(),
+            record = dict(metrics, status='verified',
+                          projectSha256=sha256(slice_project.read_bytes()).hexdigest(),
+                          supportBlockerInputSha256=support_hash,
+                          supportBlockers=blocker_record,
                           previewSha256=sha256(png).hexdigest(), warnings=warnings)
-            shutil.copyfile(source, stored[0])
+            shutil.copyfile(slice_project, stored[0])
             stored[1].write_bytes(png)
             write_json(stored[2], record)
-            shutil.copyfile(source, project)
+            shutil.copyfile(slice_project, project)
             preview.write_bytes(png)
         return dict(report, **record), False
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         with log.open('a', encoding='utf-8') as handle:
             handle.write(f'\nVERIFICATION: {error}\n')
-        return dict(report, status='failed', warnings=[str(error)]), False
+        failed = dict(report, status='failed', warnings=[str(error)])
+        failed['supportBlockerInputSha256'] = support_hash
+        failed['supportBlockers'] = blocker_record
+        return failed, False
 
 
 def load_workshop(workshop):
@@ -701,7 +732,10 @@ def main():
     published = {}
     if not options.extras_only:
         manifest_path = WORKSHOP / 'manifest.json'
+        stitches_path = WORKSHOP / 'Stitches.json'
         snapshot = sha256(manifest_path.read_bytes()).digest()
+        stitches_snapshot = sha256(stitches_path.read_bytes()).digest()
+        support_context = support_blockers.load_context(manifest_path, stitches_path)
         revision, parts = load_workshop(WORKSHOP)
         try:
             index = json.loads((WORKSHOP / 'plates.json').read_text(encoding='utf-8'))
@@ -726,7 +760,8 @@ def main():
         worklist = extras + variants
         with ThreadPoolExecutor(max_workers=options.jobs) as pool:
             queued = {pool.submit(validate_plate, exe, profile, version, plate, stage, force=options.force,
-                                  published=published.get(plate.id)): plate
+                                  published=published.get(plate.id),
+                                  support_context=None if plate.mark == 'Generic' else support_context): plate
                       for plate in worklist}
             for number, task in enumerate(as_completed(queued), start=1):
                 record, cache_hit = task.result()
@@ -747,14 +782,17 @@ def main():
                 row['file'] = f'cad/finish/{plate.id}.3mf'
             extra_records.append(row)
         if not options.extras_only:
-            if sha256(manifest_path.read_bytes()).digest() != snapshot:
-                raise SystemExit('The Workshop manifest changed during verification. Run against the completed export.')
+            if (sha256(manifest_path.read_bytes()).digest() != snapshot or
+                    sha256(stitches_path.read_bytes()).digest() != stitches_snapshot):
+                raise SystemExit('The Workshop manifest or Stitches.json changed during verification. Run against the completed export.')
             rows = [add_downloads(results[plate.id]) for plate in variants]
             payload = {'version': 1, 'manifestRevision': revision,
                        'printer': {'name': PRINTER_PROFILE, 'bedMm': list(BED), 'nozzleMm': 0.4,
                                    'marginMm': MARGIN, 'gapMm': GAP, 'brimMm': BRIM},
                        'profile': {'print': PRINT_PROFILE, 'material': MATERIAL_PROFILE, 'supportStyle': 'snug',
-                                   'sha256': profile_hash, 'slicerVersion': version},
+                        'sha256': profile_hash, 'slicerVersion': version,
+                        'supportBlockers': {'revision': support_blockers.REVISION,
+                                            'inputSha256': support_context.support_sha256}},
                        'archive': 'Plates.zip', 'wearableParts': len(parts),
                        'plates': rows, 'extras': extra_records}
             final = WORKSHOP / 'Plates'

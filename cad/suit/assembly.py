@@ -11,9 +11,11 @@ from fitting import Fit, PRIVATE, ROOT, SIDES
 from geometry import Registry
 from torso import build_chest, build_back, build_waist
 from helmet import build_helmet
+from helmet_soft_tab import build_helmet_soft_tab
 from arms import build_arms
 from legs import build_legs
 from hipfold import build_hip_folds
+from collar import build_collar
 from continuous_knit import build_continuous_knit
 from hardware import build_hardware
 from liners import build_layers
@@ -28,7 +30,7 @@ def source_scan():
 
 def populate(fit,details=None):
     reg = Registry(fit,details)
-    for step in (build_chest,build_back,build_waist,build_helmet,build_arms,build_legs,build_continuous_knit,build_hip_folds,build_hardware,build_layers,build_shields,build_banks):
+    for step in (build_chest,build_back,build_waist,build_helmet,build_helmet_soft_tab,build_arms,build_legs,build_collar,build_continuous_knit,build_hip_folds,build_hardware,build_layers,build_shields,build_banks):
         step(reg)
     if details:
         from keepers import build_keepers
@@ -61,13 +63,20 @@ def shape_id(reg):
     for form in (reg.fit.body(),reg.fit._reach):
         records.update(np.asarray(form.faces,dtype="<i4").tobytes())
         records.update(np.rint(form.vertices*1000).astype("<i4").tobytes())
-    presentation=Stance(reg.fit,reg.parts).view(VIEW)
+    rig=Stance(reg.fit,reg.parts)
+    presentation=rig.view(VIEW)
+    # The soft folds also move, independently of the rigid transforms.
+    # Keep their posed geometry paired with each fitted report and image.
+    worn=rig.model(reg.fit.body())
+    records.update(np.rint(worn.vertices*1000).astype("<i4").tobytes())
     records.update(json.dumps(presentation,sort_keys=True,allow_nan=False).encode())
     for key,p in sorted(reg.parts.items()):
         records.update(f"{key}|{p.mount}|{p.movement}|{p.mark}|{int(p.printable)}\n".encode())
         records.update(np.asarray(p.mesh.faces,dtype="<i4").tobytes())
         # Floating round-off below a micron has no bearing on the print.
         records.update(np.rint(p.mesh.vertices*1000).astype("<i4").tobytes())
+        if rig.is_draped(p):
+            records.update(np.rint(rig.drape(p).vertices*1000).astype("<i4").tobytes())
     return records.hexdigest()
 
 

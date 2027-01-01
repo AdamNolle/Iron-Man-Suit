@@ -70,7 +70,7 @@ def contour(reg,code,patch):
             z+=6.*k
             return xyz
         return hip
-    if group=="Chest" and code!="C01":
+    if group=="Chest" and code not in ("C01","C44"):
         def pectoral(u,v,t):
             xyz=patch(u,v,t)
             x,y,z=xyz.T
@@ -90,7 +90,7 @@ def contour(reg,code,patch):
                 y-=23.*smoothstep((y-71.)/69.)
             return xyz
         return pectoral
-    if group=="Shoulders" and code in ("S42","S43","S44","S45"):
+    if group=="Shoulders" and code in ("S44","S45"):
         return lambda u,v,t:patch(u,v,t)+[-18.,0.,-30.]
     if group=="Back" and code!="B44":
         def sweep(u,v,t):

@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","AsterReview","FigureReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","LustreReview","AlloyReview","AsterReview","FigureReview","ArcReview","ForgeReview","FoundryReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--stage",action="store_true",help="Render the full-scale bay in addition to the neutral inspection shots.")
 parser.add_argument("--stage-only",action="store_true",help="Only render the bay camera for a lighting trial.")
@@ -109,11 +109,11 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     coolmetal=name in {"Pewter","Steel"}
     lacquered=not fabric and not glow and name not in {"Opal display insert","Reference"}
     if precious:
-        metal,rough,coat=.855,.316,.37
+        metal,rough,coat=.856,.308,.329
     elif coolmetal:
         metal,rough,coat=.755,.328,.25
     elif lacquered:
-        metal,rough,coat=.725,.285,.5
+        metal,rough,coat=.765,.293,.414
     if name.startswith("Foil stretch"):
         metal,rough,coat=.425,.384,.254
     elif fabric:
@@ -121,7 +121,7 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
     nodes=material.node_tree.nodes
     links=material.node_tree.links
     weights={"Base Color":rgba,"Metallic":metal,"Roughness":rough,
-             "Coat Weight":coat,"Coat Roughness":.173 if lacquered else .23,
+             "Coat Weight":coat,"Coat Roughness":.187 if lacquered else .23,
              "Emission Color":rgba,"Emission Strength":glow}
     for label,value in weights.items():
         if label in bsdf.inputs:
@@ -406,7 +406,11 @@ def tailor(ob,web=False):
     shader.inputs["Sheen Weight"].default_value=.086
     shader.inputs["Specular IOR Level"].default_value=.28
     shader.inputs["Sheen Roughness"].default_value=.63
-    shader.inputs["Roughness"].default_value=.61
+    if not web:
+        shader.inputs["Roughness"].default_value=.575
+    # The same woven textile can occur on both gloves. Apply its bump once.
+    if shader.inputs["Normal"].is_linked:
+        return True
     bump=nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value=.00013 if web else .00072
     bump.inputs["Strength"].default_value=.55
@@ -414,7 +418,7 @@ def tailor(ob,web=False):
     cloth.node_tree.links.new(tex.outputs["Color"],bump.inputs["Height"])
     cloth.node_tree.links.new(bump.outputs["Normal"],shader.inputs["Normal"])
     if web:
-        ob["Pull web"]="Premade textile. Illustrative edge seams and finish."
+        ob["Sewn detail"]="Premade textile. Illustrative edge seams and finish."
     else:
         ob["Base garment"]="Two overlapping stretch garments. Illustrative joint folds only."
     return True
@@ -680,7 +684,7 @@ def create_scene():
     render_studio(scene)
     metal={"Gold","Champagne","Pewter","Steel"}
     textile={"Liner","Carbon","Matte"}
-    colors=dict(catalog["colors"],Crimson="961019",Garnet="650d16",Scarlet="b71f1d",Gold="c19453",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
+    colors=dict(catalog["colors"],Crimson="961017",Garnet="650d16",Scarlet="b71f1d",Gold="be9458",Champagne="dfbc86",Steel="71818e",Pewter="abb4bd",Matte="272930",Amber="cc762d")
     finishes={k:paint(k,v,.05 if k in textile else .8 if k in metal else .62,
                        .74 if k in textile else .245 if k in metal else .26,.0 if k in textile else .58,
                        .22 if k=="Ice" else 0., k not in textile) for k,v in colors.items()}
@@ -688,7 +692,7 @@ def create_scene():
     knit={name:paint("Knit "+name,col,.09,.52,bevel=False) for name,col in
           {"Garnet":"520e16","Crimson":"851620","Steel":"60626e","Pewter":"969699","Scarlet":"9d1723"}.items()}
     stretch={name:paint("Foil stretch "+name,col,.36,.43,.21,bevel=True) for name,col in
-             {"Garnet":"57111b","Crimson":"87121c","Steel":"666f7a","Pewter":"909399","Scarlet":"a6151f"}.items()}
+             {"Garnet":"57111b","Crimson":"87121c","Steel":"666f7a","Pewter":"909399","Scarlet":"a6151f","Gold":"c59548"}.items()}
     base=paint("Base layer","1b2028",.0,.83,bevel=False)
     stock=paint("Reference","817d76",0.,.86,bevel=False)
     mechanics=group("01  •  Manual pivots")
@@ -719,11 +723,11 @@ def create_scene():
         obj["Mount"]=catalog["installation"][p["mount"]]
         obj.data.name=key+"  •  "+p["name"]
         cloth=p.get("mount") in ("textile","toe-knit","rib-strap","web-end") and not p["printable"]
-        if p["mount"]!="web-end" or not tailor(obj,web=True):
+        if not (cloth and tailor(obj,web=True)):
             obj.data.materials.clear()
             surface=p["finish"]
             if surface=="Ice" and p["mount"]=="display":surface="Opal"
-            foil=cloth and key.startswith(("C-E","C-YF","C-YR","C-KN","C-NK","C-KF","C-FX"))
+            foil=cloth and key.startswith(("C-E","C-YF","C-YR","C-KN","C-NK","C-KF","C-FX","C-O25","C-O26","C-O27"))
             textile_surface=stretch if foil else knit
             medium=textile_surface[surface] if cloth and surface in textile_surface else finishes[surface]
             fields=p.get("trimFields") or ([dict(finish=p["trimFinish"],mark="Common")] if p.get("trimFinish") else ())
@@ -819,8 +823,8 @@ def create_scene():
             index=0 if key=="visor" else 2
             obj.rotation_euler[index]=(math.radians(obj["Open angle in degrees"]) if (
                 (view=="Entry" and key.startswith("wing")) or (view=="Lift" and key=="visor")) else 0.)
-        angle={"Front":0,"Back":180,"Entry":141,"Lift":-24,"Side":90,"Studio":-23,"ChestDetail":-18,
-               "Portrait":-20,"Helmet":-27,"Profile":75,"BackDetail":141,"Reverse":153,"Rear":160}
+        angle={"Front":0,"Back":180,"Entry":141,"Lift":-24,"Side":90,"Studio":-21.,"ChestDetail":-18,
+               "Portrait":-18,"Helmet":-33,"Profile":75,"BackDetail":141,"Reverse":153,"Rear":160}
         # Close-ups use the catalog object's actual pivot in this build.
         # Keep them on the neutral fixture so a browser ray can select the
         # same shell through the Cycles photograph at any zoom setting.
@@ -837,10 +841,10 @@ def create_scene():
         }
         # Vertical sensor fit gives a physical field height in meters for every crop.
         dist,height,target_z,elevation,rw={
-            "Studio":(3.66,2.080,.937,-.071,.61),
-            "Portrait":(2.28,.89,1.501,.009,1.05),
+            "Studio":(3.52,2.068,.928,-.091,.61),
+            "Portrait":(2.58,.958,1.480,-.031,1.02),
             "ChestDetail":(1.8,.76,1.29,.12,.98),
-            "Helmet":(1.76,.398,1.713,.026,1.18),
+            "Helmet":(1.95,.444,1.706,-.006,1.15),
             "BackDetail":(2.27,.88,1.49,.058,.92),
             "Rear":(4.88,2.065,.922,.01,.63)
         }.get(view,(6.8,2.08,.911,.014,.54))

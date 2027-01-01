@@ -214,6 +214,8 @@ def export(reg,out=OUT,*,prints=True,models=True):
                  volume=round(float(p.mesh.volume),2) if p.printable else None)
         if group := p.mesh.metadata.get("stockGroup"):
             row["stockGroup"]=group
+        if decoration := p.mesh.metadata.get("textileDecoration"):
+            row["textileDecoration"]=dict(decoration,host=p.mesh.metadata["host"])
         if tint := p.mesh.metadata.get("integratedTrimFinish"):
             row["trimFinish"]=tint
         if fields:=p.mesh.metadata.get("integratedTrimFields"):

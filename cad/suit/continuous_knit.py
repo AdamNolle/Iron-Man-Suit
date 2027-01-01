@@ -1,4 +1,4 @@
-"""Scratch split knit overlays; continuous compression leggings remain below."""
+"""Upper knee relief on continuous compression leggings."""
 from __future__ import annotations
 
 import numpy as np
@@ -15,15 +15,15 @@ def _smooth(x):
 
 
 def build_continuous_knit(reg, *, body_clearance_mm=1.2, wall_mm=0.8):
-    """Register separate upper/lower knit reinforcement over continuous base fabric.
+    """Raise a rear herringbone pattern above the knee on the leggings.
 
-    The 24 mm knee reveal is uncovered reinforcement only: the base leggings
-    remain continuous underneath and carry the real textile over the crease.
+    Leave the actual fold free. The lower calf carries only the flat field
+    of knit, so opposing ridges cannot stack inside the bent knee.
     """
     fit = reg.fit
     body = fit.body() if hasattr(fit, "body") else fit.mesh()
     results = []
-    segments = (("KN01", "Thighs", 12.0, 72.0),)
+    segments = (("KN01", "Thighs", 14.0, 118.0),)
     for sign, side in SIDES.items():
         knee = fit.mm["knee_height_" + side]
         for code, region, z0, z1 in segments:
@@ -54,14 +54,19 @@ def build_continuous_knit(reg, *, body_clearance_mm=1.2, wall_mm=0.8):
                 normals = (body.vertex_normals[triangles] * bary[:, :, None]).sum(axis=1)
                 normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
                 au = np.abs(np.asarray(u, dtype=float))
-                end_gate = _smooth((z - z0) / 8.0) * (1.0 - _smooth((z1 - z) / 8.0))
-                edge_gate = np.clip(np.cos(np.deg2rad(au) * .9), 0.0, 1.0) ** 2
-                ripple = .38 * (.5 + .5 * np.cos(2*np.pi*(z + .22*au) / 14.0))
-                chevron = .18 * np.maximum(0.0, np.cos(2*np.pi*(z - .5*au) / 24.0))
-                relief = (ripple + chevron) * edge_gate * end_gate
+                # Five feathers echo the downward point of the calf bell.
+                # Each return is shallow on its high edge and rounded at the lip.
+                end_gate = _smooth((z-z0)/8.) * _smooth((z1-z)/12.)
+                edge_gate = _smooth((61.-au)/13.)
+                chevron = z - .39*np.sqrt(au*au+6.)
+                beat = (chevron-2.)%17.4
+                wave = np.interp(beat, [0.,1.6,2.7,5.3,9.,13.8,15.9,17.4],
+                                 [0.,.1,2.3,3.9,3.5,2.,1.,0.])
+                seam = .53*np.exp(-((beat-6.)/1.1)**2) - .82*np.exp(-(au/2.45)**2)
+                relief = (wave+.85+seam)*edge_gate*end_gate
                 return surface + normals * (np.asarray(t).reshape(-1, 1) + relief.reshape(-1, 1))
 
-            width = 47.0 if code == "KN01" else 43.0
+            width = 56.0
             outline = [(-width, z0), (0, z0), (width, z0), (width+4, z0+6),
                        (width+1, z1-5), (width-5, z1), (0, z1-3),
                        (-width+5, z1), (-width-1, z1-5), (-width-4, z0+6)]
@@ -71,12 +76,12 @@ def build_continuous_knit(reg, *, body_clearance_mm=1.2, wall_mm=0.8):
                                   "textile": "knit reinforcement over continuous compression leggings",
                                   "flexible": True, "linkedSegment": region,
                                   "continuousBaseUnderlay": True,
-                                  "kneeOverlayEdgeAboveCreaseMm": 12.0,
+                                  "kneeOverlayEdgeAboveCreaseMm": z0,
                                   "singleContinuousPanel": False,
                                   "bodyClearanceMm": float(body_clearance_mm),
                                   "wallMm": float(wall_mm)})
             reg.group(region, sign=sign, matrix=np.eye(4), move="textile", mount="textile")
-            results.append(reg.add(code, "Knee knit reinforcement", "Garnet", mesh,
+            results.append(reg.add(code, "Pleated knee return", "Crimson", mesh,
                                    mount="textile", printable=False))
     return results
 

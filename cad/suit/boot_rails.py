@@ -88,9 +88,22 @@ def shoe_apron(reg,foot,heel,flex,shoe,length):
         fold=fold*fold*(3.-2.*fold)
         crest=.5+.5*np.cos((band-.5)*6.*np.pi)
         return shoe(u,v,t-3.6+fold*(3.7+2.7*crest)+2.*np.clip(1.-band*4.,0.,1.))
-    reg.panel("O24","Accordion above shoe flex","Garnet",hinge,
+    gusset=reg.panel("O24","Accordion above shoe flex","Garnet",hinge,
               [(-88,flex-5),(-66,flex-12),(-33,flex-15),(0,flex-10),
                (34,flex-15),(64,flex-12),(88,flex-5),(85,flex+42),
                (61,flex+38),(33,flex+40),(0,flex+44),
                (-35,flex+40),(-63,flex+38),(-86,flex+42)],
               area=1.04,wall=1.48,mount="toe-knit",printable=False)
+    gusset.metadata["stockGroup"]="trainer-gusset-pair"
+    panel_id=next(reversed(reg.parts))
+    # Separate short marks follow the toe gusset and leave its crease open.
+    for j,(left,right) in enumerate(((-28.,-14.),(14.,28.)),1):
+        u=np.linspace(left,right,11)
+        v=flex+18.+2.*np.abs(u)/28.
+        band=list(zip(u,v-1.2))+list(zip(u[::-1],v[::-1]+1.2))
+        stripe=reg.panel(f"O27{j}","Toe flex ribbon "+str(j),"Pewter" if j==1 else "Gold",
+                         hinge,band,offset=2.32,wall=.38,area=.32,radius=.55,
+                         mount="toe-knit",printable=False)
+        stripe.metadata.update(stockGroup=gusset.metadata["stockGroup"],host=panel_id,
+                               textileDecoration={"metallicFinishOptional":True,
+                                   "placementRule":"Follow O24. Center 18–20 mm ahead of the toe break."})

@@ -281,6 +281,20 @@ def build_ankle_flex(reg, sign, measure, fit, knee, center, shin_bottom):
                         knit,points,wall=1.2,area=2.55,radius=2.,printable=False)
         patch.metadata["stockGroup"]="ankle-gaiter-pair"
         patch.metadata["gaiter"]=dict(rear=back,span=(hi,lo),rows=rows,frame=center)
+        # Cloth marks use the exact garment chart, including its seam inset
+        # and rear/instep fold direction. They move with the parent section.
+        panel_id=next(reversed(reg.parts))
+        levels=((15.,"Pewter"),) if back else ((6.,"Pewter"),(16.,"Gold"))
+        for j,(height,finish) in enumerate(levels,1):
+            u=np.linspace(-half*.72,half*.72,18)
+            v=lo+height+(4.1 if back else -2.4)*abs(u)/(half*.72)
+            band=list(zip(u,v-1.2))+list(zip(u[::-1],v[::-1]+1.2))
+            ribbon=reg.panel(f"O{26 if back else 25}{j}",label+" flex ribbon "+str(j),finish,
+                             knit,band,offset=2.02,wall=.38,area=.45,radius=.65,printable=False)
+            ribbon.metadata.update(stockGroup=patch.metadata["stockGroup"],host=panel_id,
+                                   gaiter={**patch.metadata["gaiter"],"motionLink":panel_id},
+                                   textileDecoration={"metallicFinishOptional":True,
+                                       "placementRule":f"Follow {code} folds. Center {height:g} mm above the lower chart station."})
 
 
 def ankle_fold(mesh, degrees, roll=False):

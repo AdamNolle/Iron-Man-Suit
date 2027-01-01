@@ -164,6 +164,50 @@ module pull_tab(width){
         translate([x*(half-7.75),-5.4,3.0])cylinder(d=2.4,h=.75);
     }
 }
+// Chest release trim. The rail is carried by the continuous web; it comes
+// away with that one peel. There is no rigid catch in the chest shell.
+module chest_rail(x0,y0,x1,y1,wide=4.8){
+    hull(){
+        for(p=[[x0,y0],[x1,y1]]){
+            translate([p.x,p.y,3.04])cylinder(d=wide,h=.24);
+            translate([.97*p.x,p.y+.28,3.71])cylinder(d=wide*.84,h=.14);
+            translate([.95*p.x,p.y+.56,4.43])cylinder(d=wide*.50,h=.12);
+        }
+    }
+}
+
+module chest_peel(width,upper=false){
+    half=width/2;
+    // The wider land stays at the two web slots. Only the nose and
+    // heel taper; the slots retain the same mirrored load lands.
+    corners=[[-half+9,-16],[half-9,-16],[half-3.2,-12.35],[half-1.15,-8.2],
+             [half,-3],[half,10.3],[half-1.1,12.25],[half-6.3,16],
+             [-half+6.3,16],[-half+1.1,12.25],[-half,10.3],[-half,-3],
+             [-half+1.15,-8.2],[-half+3.2,-12.35]];
+    difference(){
+        union(){
+            beveled_tab(corners,3.2,1.32,.84);
+            if(upper){
+                for(s=[-1,1])chest_rail(0,-10.5,s*(half-8.4),-8.1,5.4);
+            }else{
+                for(s=[-1,1])chest_rail(s*2.9,-9.8,s*9.7,-7.8,4.7);
+            }
+        }
+        for(y=[1,9]){
+            hull()for(x=[-half+6,half-6])translate([x,y,-1])cylinder(d=4.1,h=7);
+            hull()for(x=[-half+6,half-6])translate([x,y,2.77])cylinder(d1=4.1,d2=5.25,h=.58);
+        }
+        // One quiet cue on the broad upper release, a pair on the lower.
+        // Leave the flat thickness around the slots and the rear face intact.
+        for(x=upper?[0]:[-4.55,4.55])
+            translate([x,13.54,2.75])linear_extrude(height=.56)
+                polygon([[-3.45,1.19],[0,.12],[3.45,1.19],[3.45,.08],
+                         [0,-1.14],[-3.45,.08]]);
+        for(s=[-1,1])scale([s,1,1])translate([0,0,2.78])linear_extrude(height=.52)
+            polygon([[half-6.3,-13.95],[half-4.8,-12.35],
+                     [half-3.85,-9.4],[half-4.85,-10.2],[half-7.55,-14.05]]);
+    }
+}
 if(part==1){stile(false,false);guide(true);guide(false);}
 if(part==2){mirror([1,0,0])stile(false,true);horn();}
 if(part==3)stile(true,false);
@@ -212,3 +256,5 @@ module carry_shoe(){
         translate([x,y,4.6])cylinder(h=1.65,d1=3.6,d2=2.4);
 }
 if(part==14)carry_shoe();
+if(part==15)chest_peel(34);
+if(part==16)chest_peel(59,true);

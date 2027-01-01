@@ -151,12 +151,13 @@ def trunk(f):
     # Shape landmarks are flat, opaque base-layer stations. In particular,
     # neither the pelvis breadth nor its rise is traced from the scan.
     rows=[
-        (base,9,22,0,16,1.),
-        (base+7,56,55,0,19,1.),
-        (base+30,hx*.685,hy*.51,0,24,.99),
-        (q-38,hx*.935,hy*.852,0,19,.96),
+        (base,12,24,0,3,1.),
+        (base+(q-base)*.093,hx*.264,hy*.334,0,6,.996),
+        (base+(q-base)*.265,hx*.624,hy*.549,0,10,.982),
+        (base+(q-base)*.519,hx*.865,hy*.767,0,14,.963),
+        (base+(q-base)*.735,hx*.972,hy*.916,0,18,.954),
         (q,hx,hy,0,hip['cy'],hip['power']),
-        (q+44,hx*.995,hy*.967,0,9,.94),
+        (q+44,hx*.984,hy*.958,0,10,.94),
         (q+89,hx*.959,hy*.910,0,3,.95),
         (waist-75,.50*(hx+bx),.48*(hy+by),0,-3,.95),
         (waist-29,bx*1.012,by*1.05,0,-7,.95),
@@ -186,6 +187,13 @@ def trunk(f):
         back=5.5*bell(X,0.,17.)*bell(Z,n-109.,277.)
         breast=3.9*bell(abs(X),85.,60.)*bell(Z,f.reactor+34.,56.)
         Y+=free*((blades-back)*rear-breast*front)
+        # Let the trapezius climb toward the nape, with a separate
+        # hollow over each clavicle. Keep all three tape sections and
+        # the shoulder pivots fixed. This is an interpolated surface.
+        neck=smoothstep((184.-np.abs(X))/71.)
+        incline=smoothstep((Z-n+4.)/112.)
+        lateral=.62+.38*smoothstep((np.abs(X)-38.)/49.)
+        Z-=24*incline*neck*lateral*smoothstep((52.-Y)/79.)
     return sections(rows,100,6.,detail)
 
 

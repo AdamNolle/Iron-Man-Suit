@@ -61,8 +61,8 @@ def build_releases(reg):
     for sign in SIDES:
         frame=transform_matrix((0,0,z),side=sign)
         for code,label,item,center,yaw,finish,region,mode in [
-            ("G53","Upper peel grip · 50 mm","peel-50",(168,-169,99),24,"Scarlet","Entry","upper-peel"),
-            ("G54","Lower peel grip · 25 mm","peel-25",(210,-146,10),33,"Scarlet","Entry","tear"),
+            ("G53","Upper peel grip · 50 mm","peel-50-chest",(168,-169,99),24,"Crimson","Entry","upper-peel"),
+            ("G54","Lower peel grip · 25 mm","peel-25-chest",(210,-146,10),33,"Crimson","Entry","tear"),
             ("P16","Lift-off apron grip · 12 mm","peel-12",(27,-185,-108),9,"Garnet","Pelvis","peel"),
             ("P17","Belt grip · 25 mm","peel-25",(243,-79,-68),75,"Carbon","Pelvis","hip-release")]:
             if code.startswith("G"):center=suspend(center)
@@ -203,19 +203,22 @@ def build_layers(reg):
         def upper(u,v,t):
             return contour(u,v*scale,t)
         backing=reg.panel("Y02","Soft tasset backing","Carbon",upper,
-                  [(-18,-120),(-21,-61),(12,-27),(62,-3),(104,-4),(126,-25),
+                  [(-18,-120),(-18,-69),(14,-37),(62,-11),(101,-12),(121,-29),
                    (121,-104),(102,-106),(58,-120),(14,-129),(-7,-130)],
                   offset=5.0,wall=0.9,area=12,mount="textile",printable=False)
         backing.metadata["stockGroup"]="stretch-hip-yoke"
         reg.panel("T05","Upper thigh tasset","Crimson",upper,
-                  [(-13,-135),(-20,-71),(17,-44),(64,-16),(103,-12),(128,-32),
-                   (121,-106),(99,-102),(60,-113),(18,-136),(-1,-145)],offset=7.5,area=14)
+                  [(-20,-133),(-21,-66),(1,-42),(39,-17),(73,-7),(103,-8),(128,-32),
+                   (126,-79),(118,-105),(95,-110),(76,-120),(59,-141),
+                   (37,-185),(23,-217),(12,-224),(1,-221),(-9,-195),(-12,-165)],offset=7.5,area=12,radius=3.3)
         reg.trim("T06","Floating thigh edge","Scarlet",upper,
-                 [(-8,-125),(21,-103),(71,-69),(115,-67),(84,-92),(43,-110),(1,-136)],offset=10.15)
+                 [(-11,-155),(19,-132),(48,-101),(91,-78),(115,-80),(101,-100),
+                  (83,-109),(46,-130),(24,-155),(10,-180),(-1,-175)],offset=10.15)
         reg.group("Thighs",sign=sign,matrix=transform_matrix((0,0,f.joint),side=sign),mount="thigh")
         reg.panel("T07","Rear thigh tasset","Garnet",hip_surface(f,sign,rear=True),
-                  [(199,-148),(219,-121),(286,-108),(333,-118),(388,-139),
-                   (366,-185),(316,-203),(265,-175),(227,-164)],offset=6.5)
+                  [(201,-150),(217,-104),(235,-75),(266,-68),(302,-71),(341,-84),
+                   (371,-104),(391,-134),(384,-154),(366,-185),(316,-200),
+                   (265,-175),(227,-164)],offset=6.5,area=14,radius=3.2)
         # The return sits between the raised edge and the hamstring shield.
         side_cap=hip_surface(f,sign,rear=True)
         reg.panel("T19","Greater trochanter fairing","Crimson",side_cap,

@@ -20,7 +20,8 @@ class Controls(unittest.TestCase):
     def test_datums(self):
         for name,dims in {"open":(21,60,4.8),"close":(21,60,3.2),
                           "peel-12":(22,32,4.55),"peel-25":(34,32,4.55),
-                          "peel-50":(59,32,4.55)}.items():
+                          "peel-50":(59,32,4.55),"peel-25-chest":(34,32,4.55),
+                          "peel-50-chest":(59,32,4.55)}.items():
             with self.subTest(grip=name):
                 solid=trimesh.load_mesh(PARTS/(name+".stl"))
                 self.assertTrue(solid.is_volume and solid.body_count==1)
@@ -41,10 +42,11 @@ class Controls(unittest.TestCase):
                         self.assertTrue(s.intersects(Point(0,y).buffer(1.92)))
 
     def test_web_throats(self):
-        for width,breadth in ((59,50),(34,25),(22,12)):
+        for name,width,breadth in (("peel-50",59,50),("peel-25",34,25),
+                                   ("peel-50-chest",59,50),("peel-25-chest",34,25),("peel-12",22,12)):
             for z in (.10,1.2,2.72):
-                with self.subTest(width=width,z=z):
-                    s=stencil("peel-"+str(breadth),z)
+                with self.subTest(grip=name,z=z):
+                    s=stencil(name,z)
                     self.assertEqual(len(s.interiors),2)
                     for y in (1,9):
                         axis=LineString([(-width/2+6,y),(width/2-6,y)])

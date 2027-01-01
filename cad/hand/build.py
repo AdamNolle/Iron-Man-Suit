@@ -14,7 +14,8 @@ HERE = Path(__file__).resolve().parent
 LIBRARY = HERE / "parts"
 CODES = ["gate-foot","wing-foot","gate-top","wing-top","pin","open","close",
          "peel-50","peel-25","peel-12","pin-gauge",
-         "bridge","round","trap","disc","bib","bib-guard","palm","palm-guard","palm-disc","gate-splice","wing-splice","carry"]
+       "bridge","round","trap","disc","bib","bib-guard","palm","palm-guard","palm-disc","gate-splice","wing-splice","carry",
+       "peel-25-chest","peel-50-chest"]
 
 
 def render(item):

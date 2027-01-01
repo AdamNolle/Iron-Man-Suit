@@ -151,6 +151,10 @@ function renderInspector() {
     $("part-meta").append(dot,el("span",finish));
   }
   $("part-notes").textContent=p.optional?shoeInstructions(p):p.mount==="brow"?s.view==="show"?"Remove the opal inserts before wear. Lift or peel away the mask by hand.":"Peel-away visor. Use the closed mask for stationary photos only. Remove it before walking.":model.installation[p.mount];
+  if(/^C-O2[567]/.test(p.id)){
+    const placement=p.textileDecoration?.placementRule || "Trace the fold on its garment panel.";
+    $("part-notes").textContent=placement+" Leave this soft. A woven stripe or flexible fabric ink is optional.";
+  }
   if(getFinish(p.id)!=="raw")$("part-meta").append(el("span",finishLabels[getFinish(p.id)],"coat-name"));
   const engraving=p.details?.engravingCount;
   $("engraved").hidden=!engraving;

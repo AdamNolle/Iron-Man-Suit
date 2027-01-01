@@ -30,7 +30,7 @@ def picture(reg, mark, angle, frame, dummy, yaw=80., close=False):
         shift=np.linalg.solve(VIEW[:3,:3],place)
         for k,m in collection.items():
             p=reg.parts[k]
-            if p.printable and m.bounds[1,2] > reg.fit.eye-365.:
+            if (p.printable or p.id=="C-H29") and m.bounds[1,2] > reg.fit.eye-365.:
                 include(m,p.finish,shift)
     include(dummy,"Matte",np.zeros(3))
     scene=EmbreeScene()
@@ -54,7 +54,7 @@ def picture(reg, mark, angle, frame, dummy, yaw=80., close=False):
 def positions(b,reg,report,head):
     b.start("01 / Two modules","Lift the front shell first",
         "Mark 46 on the head form. Each view uses the fitted parts at one step of the sweep. The matte shape is the fixture. Both eye packs are out. Leave the jaw attached.")
-    labels=["Support the front cap","Peel the side tabs and lift",
+    labels=["Support the front cap","Grip H20 tab and lift",
             "Bring the jaw forward","Set the cap aside",
             "Draw the nape back and up","Clear the collar and ears"]
     for i,(label,frame) in enumerate(zip(labels,report["views"]["frames"])):
@@ -109,12 +109,12 @@ def evidence(b,result):
                 b.line(13,y+2.1,W-13,y+2.1,.15,RULE)
                 y+=7.5
     b.note(223,"Recheck after padding and finishing",
-      "Each row checks one nominal direction and two nearby slopes with small sideways offsets. The gap is the closest point over each full translation. Other angles, fabric, hair, hands, paint, loading and retention still need separate checks.",32)
+      "Each row checks its nominal path and two nearby alternatives, including a small sideways offset. The gap is the closest point over each full translation. Other angles, fabric, hair, hands, paint, loading and retention still need separate checks.",32)
 
 
 def assembly_page(b,reg,report,head):
     b.start("03 / Fitting order","Build a breakaway paper mock-up",
-        "Keep the helmet independent of the collar. Use a head form for this trial. Lay out a soft pad, two side tabs and printed paper patterns for H01, H02 and H03.")
+        "Keep the helmet separate from the collar. Use a head form for this trial. Lay out a temporary H20 fabric tab, rear pad, two nape side tabs, and paper patterns for H01, H02, and H03.")
     b.image(picture(reg,"43",0.,report["views"]["frames"][1],head,143.,True),13.,48.,83.,66.)
     b.image(picture(reg,"43",report["visorStop"],report["views"]["frames"][0],head,64.,True),111.,48.,83.,66.)
     b.txt(13,119,"Mark 43    /    H01 pair above the collar",9.6,BOLD,INK)
@@ -124,8 +124,8 @@ def assembly_page(b,reg,report,head):
          "Test both H01 halves on a soft skullcap with a broad rear pad. Fit it forward and down. Keep the center flexible. Leave the vent slots, ears and entire neck clear. No chin strap."),
         ("Keep the display inserts out",
          "Remove all six H16, H17 and H18 pieces. Check both openings. Support the front shell by its sides. Bring it back and down on the reverse of arrow 1. Stop if either edge catches."),
-        ("Seat the two side peels",
-         "Test soft pad ends behind the H02 side returns. Keep a free peel end toward each cheek. Do not cross the hearing apertures or attach the pad to a moving eye panel. Check the hinge arc."),
+        ("Mock up H20 tab and nape peels",
+         "H29 is a nonprinted envelope at the H20 lower lip. For the reach trial, grip the near edge, 14 mm from the pad center. Mock up the short fabric neck and pad on the bench; attachment and retention remain unverified. Keep nape peel ends by the cheeks and clear of hearing openings and the hinge."),
         ("Practice the power-off exit",
          "Support the shell and peel both ends. Use page 1. Repeat with a helper on either side. Reject snagging, pressure, a shifting liner or a missed tab. Never lever against the jaw or neck.")]
     for i,(label,detail) in enumerate(rows):

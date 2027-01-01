@@ -109,7 +109,10 @@ def build_arms(reg):
                                [129.,126.,128.,131.,132.,130.],
                                [9.,12.,13.,12.,11.,8.],upper)
             return upper_sweep(u,v,t+long+lateral-divide-pocket)
-        elbow = Sweep([(-58,60,60,0,0),(0,74,74,0,0),(58,76,76,0,0)],64,start=90)
+        # Seat the outside boss over the padded jersey, with a tapered skirt
+        # below the forearm rail and no rigid bridge across the inner bend.
+        elbow = Sweep([(-58,47,50,0,0),(-35,52,52,0,0),(-17,56,56,0,0),
+                       (2,58,58,0,0),(20,58,58,0,0),(43,60.8,60.8,0,0),(59,61,61,0,0)],64,start=90)
         elbow_run = Sweep([(-lower,wrist_width+4,wrist_depth+6,0,0),
                            (-lower+43,wrist_width+5,wrist_depth+6,0,0),
                            (-measure("forearm_peak"),forearm,forearm,0,0),(-20,forearm-1,forearm,0,0)],57)
@@ -220,6 +223,11 @@ def build_arms(reg):
             def biceps_face(u,v,t):
                 # Fair the belly and upper insertion. Keep the fold, rail
                 # landings and cuff seams on their original surface.
+                if classic:
+                    # Ease the front biceps root below the cap's return.
+                    root_ease=smoothstep((u+58.)/20.)*smoothstep((-4.-u)/18.)
+                    root_ease*=smoothstep((v+109.)/34.)
+                    v=v-6.3*root_ease
                 mid=muscle_map(u,v,t)
                 influence=(smoothstep((u+76)/31)*smoothstep((113-u)/30)
                            *smoothstep((-v-65)/25)*smoothstep((v+upper-108)/42))
@@ -269,7 +277,9 @@ def build_arms(reg):
         reg.group("Elbows",sign=sign,matrix=at_elbow,mount="float")
         def elbow_cop(u,v,t):
             slope = np.interp(u,[-35,-14,8,25,64],[0.,0.,-.65,-.95,-1.0])
-            return elbow(u,v,t+slope)
+            hub=1.65*np.exp(-((np.hypot(u-4.,v)-22.)/6.3)**2)
+            rib=1.28*np.exp(-((v+26.-u*.25)/5.5)**2)
+            return elbow(u,v,t+slope+hub+rib)
 
         reg.panel("E01","Recessed elbow cop","Crimson",elbow_cop,
                   [(-26,12),(-16,36),(3,42),(22,40),(48,27),(59,13),(67,-19),
@@ -278,15 +288,39 @@ def build_arms(reg):
         reg.trim("E03","Elbow plug","Garnet",elbow_cop,circle(4,0,15),offset=17.6,radius=0)
         elbow_front(reg,sign,at_elbow)
         reg.group("Forearms",sign=sign,matrix=at_elbow,mount="cuff")
-        reg.split("F01","Inside forearm shell","Garnet",elbow_run,
-                  [(120,-45),(156,-38),(200,-40),(233,-47),(262,-67),(268,-lower+32),
-                   (246,-lower+19),(203,-lower+14),(166,-lower+19),(123,-lower+21)],
+
+        def rear_vambrace(u,v,t):
+            # One taper continues across the print split. Its inner landing
+            # and the independently moving wrist cuff keep their old datums.
+            span=(-v/lower)
+            main=np.interp(span,[.19,.30,.53,.69,.84,.94],[0.,1.0,3.1,3.3,2.2,0.])
+            crest=np.interp(span,[.19,.38,.65,.83,.94],[173.,181.,204.,215.,218.])
+            relief=np.interp(abs(u-crest),[0.,12.,25.,43.,59.],[1.,1.,.72,.16,0.])
+            # Bypass the knit fold at deep flex without thinning this lip.
+            fold=np.interp(abs(u-179.),[0.,11.,20.,32.],[1.,1.,.56,0.])
+            fold*=np.interp(v,[-70.,-58.,-47.,-37.],[0.,.13,.72,1.])
+            return elbow_run(u,v,t+main*relief*np.clip(t/2.25,0.,1.)+1.24*fold)
+
+        def side_vambrace(u,v,t):
+            span=-v/lower
+            crest=np.interp(span,[.24,.40,.61,.79,.94],[100.,102.,98.,91.,88.])
+            flank=np.interp(abs(u-crest),[0.,5.,9.,17.],[1.,.95,.45,0.])
+            rise=np.interp(span,[.22,.33,.53,.68,.83,.94],[0.,1.25,2.8,2.4,1.6,0.])
+            return fore(u,v,t+rise*flank*np.clip((t+1.)/2.25,0.,1.))
+
+        reg.split("F01","Rear vambrace","Garnet",rear_vambrace,
+                  [(122,-46),(156,-38),(164,-38),(171,-39.35),(177,-40.7),
+                   (182,-40.7),(188,-39.55),(196,-38.35),(225,-44),(249,-54),(262,-67),
+                   (264,-lower*.55),(267,-lower+53),(263,-lower+33),(245,-lower+20),
+                   (221,-lower+15),(203,-lower+10.5),(168,-lower+15),(144,-lower+20),(123,-lower+21)],
                   horizontal=[-min(192,lower-64)],area=28)
         # Relieve the rear edge beside the removable Dock cradle.
-        reg.split("F02","Outside gauntlet rail","Garnet",fore,
-                  [(82,-66),(94,-55),(117,-67),(118,-lower*.67),(113,-lower*.71),
-                   (113,-lower*.77),(118,-lower*.81),(119,-lower+26),(94,-lower+23),
-                   (77,-lower+47),(74,-lower+59)],offset=-1,horizontal=[-min(192,lower-64)],area=15)
+        reg.split("F02","Nested vambrace rail","Garnet",side_vambrace,
+                  [(83,-64),(95,-55),(116,-67),(119,-lower*.45),(119,-lower*.63),
+                   (118,-lower*.67),(113,-lower*.71),(113,-lower*.77),(118,-lower*.81),
+                   (119,-lower+26),(103,-lower+23),(88,-lower+26),(78,-lower+42),
+                   (73,-lower+57),(76,-lower*.66),(77,-lower*.50)],
+                  offset=-1,horizontal=[-min(192,lower-64)],area=15)
         bank_fairing(reg,sign,at_elbow)
         for mark in MARKS:
             classic = mark=="43"
@@ -332,7 +366,7 @@ def build_arms(reg):
             if not classic:
                 reg.trim("F13","Gauntlet inset","Steel",fore,
                          [(34,-132),(47,-120),(56,-117),(55,-132),(48,-141),(38,-141)],offset=4.56)
-                reg.trim("F14","Wrist armor key","Gold",fore,
+                reg.trim("F14","Wrist armor key","Pewter",fore,
                          [(-35,-lower+24),(-33,-lower+44),(-18,-lower+59),(5,-lower+61),
                           (34,-lower+49),(45,-lower+31),(21,-lower+20)],offset=2.55,area=14)
             else:
@@ -371,9 +405,9 @@ def elbow_front(reg, sign, matrix):
     # can flatten each ridge into the inside bend without trapping a hard edge.
     folds=[]
     for code, name, color, z, width in (
-            ("E04","Upper woven chevron","Garnet",32.5,40),
+            ("E04","Upper woven chevron","Crimson",32.5,40),
             ("E05","Upper-middle woven chevron","Scarlet",16,38),
-            ("E06","Lower-middle woven chevron","Garnet",-3,36),
+            ("E06","Lower-middle woven chevron","Crimson",-3,36),
             ("E07","Lower woven chevron","Crimson",-22.5,35)):
         local=np.asarray([(-1.,0.),(-.72,2.4),(-.33,5.1),(.04,6.8),
                           (.42,5.6),(.73,3.5),(1.,1.1),(.87,-2.6),
@@ -383,9 +417,9 @@ def elbow_front(reg, sign, matrix):
         folds.append((code,name,color,panel,z,width))
     sleeve = reg.fit.body() if hasattr(reg.fit,"body") else reg.fit.mesh()
     upper_outline=[(-182,42),(-152,43),(-125,46),(-98,44),(-62,43),(-25,45),
-                   (-23,84),(-36,82),(-43,67),(-72,66),(-86,69),(-97,70),
+                   (-23,81),(-30,80),(-37,71),(-43,67),(-72,66),(-86,69),(-97,70),
                    (-109,69),(-122,65),(-142,65),(-161,96),(-181,86)]
-    lower_outline=[(-183,-76),(-151,-78),(-120,-78),(-84,-76),(-52,-68),(-24,-56),
+    lower_outline=[(-183,-76),(-151,-78),(-120,-78),(-98,-79),(-87,-83),(-78,-82),(-71,-76),(-52,-68),(-24,-56),
                    (-23,-76),(-39,-92),(-70,-101),(-99,-106),(-123,-104),
                    (-147,-95),(-173,-86)]
     center_outline=[(-181,-47),(-154,-49),(-115,-51),(-89,-51),(-69,-49),(-44,-46),(-25,-49),
@@ -394,6 +428,25 @@ def elbow_front(reg, sign, matrix):
                 (155,41),(150,78),(121,96),(86,103),(44,97),(11,91),(-20,85)]
     rear_lower=[(-21,-57),(4,-56),(45,-57),(83,-60),(121,-58),(154,-57),
                 (151,-75),(136,-89),(107,-95),(74,-95),(40,-91),(4,-88),(-21,-77)]
+
+    def padded(u,v):
+        # A broad crescent of flexible spacer fabric supports the side boss.
+        # The ridges end before the inside fold. No strap crosses the crease.
+        outer=smoothstep((u+84.)/78.)*smoothstep((125.-u)/81.)
+        pillar=np.interp(v,[-103.,-79.,-59.,-39.,-28.,-10.,21.,40.,60.,83.,102.],
+                         [0.,3.,5.,9.,12.,13.,14.,10.,7.,4.,0.])
+        pad=outer*pillar
+        # Feather the pleated fabric into the two cuffs. Strong, ordered
+        # highlights appear across the flutes on the shinier tricot face.
+        span=smoothstep((u+188.)/53.)*smoothstep((68.-u)/63.)
+        apex=np.sqrt((u+97.)**2+20.)
+        edge=np.abs(v)-.29*apex
+        body=np.interp(edge,[22.,34.,45.,57.,66.,91.,109.,126.],[0.,1.,3.3,7.,8.8,8.,4.,0.])
+        ribs=np.zeros_like(v)
+        for level in (48.,63.,78.,93.):
+            ribs=np.maximum(ribs,np.interp(edge-level,[-6.,-3.,-1.5,0.,3.,7.],
+                                              [0.,.42,2.55,2.95,1.6,0.]))
+        return pad+span*(body+ribs)*(1.-outer*.83)*smoothstep((np.abs(v)-52.)/25.)
 
     def drape(u,v,t):
         angle=np.pi/2 + u/64.
@@ -408,7 +461,7 @@ def elbow_front(reg, sign, matrix):
         np.maximum.at(base,index[inside],hit_radius[inside])
         fallback=np.interp(v,[-110,-65,-30,0,50,120],[46,48,49,51,54,57])
         base=np.where(np.isfinite(base),base,fallback)
-        return centers + rays*(base + 1.25 + elbow_fold(u,v) + t)[:,None]
+        return centers + rays*(base + 1.25 + elbow_fold(u,v) + padded(u,v) + t)[:,None]
 
     def lining(code,name,color,outline,region,patch=drape):
         reg.group(region,sign=sign,matrix=matrix,mount="textile")
@@ -417,7 +470,7 @@ def elbow_front(reg, sign, matrix):
         return mesh
 
     lining("E08","Stretch elbow sleeve · upper front","Garnet",upper_outline,"Elbows")
-    lining("E09","Stretch elbow sleeve · lower front","Garnet",lower_outline,"Forearms")
+    lining("E09","Stretch elbow sleeve · lower front","Crimson",lower_outline,"Forearms")
     # These colors denote knit zones on the same sleeve. Only the
     # chevrons and the two small bends carry contrasting light yarn.
     accents=[("E11", "Garnet", LineString([(-164,30),(-153,31),(-143,33)]).buffer(1.0,quad_segs=4)),
@@ -430,7 +483,7 @@ def elbow_front(reg, sign, matrix):
         center=center.difference(patch.buffer(.34,quad_segs=4))
     for _,_,stripe in accents:
         center=center.difference(stripe.buffer(.35,quad_segs=4))
-    lining("E10","Stretch elbow sleeve · chevron bellow","Crimson",center,"Elbows")
+    lining("E10","Stretch elbow sleeve · chevron bellow","Garnet",center,"Elbows")
     lining("E14","Stretch elbow sleeve · upper rear","Garnet",rear_upper,"Elbows")
     lining("E15","Stretch elbow sleeve · lower rear","Crimson",rear_lower,"Forearms")
     for code,color,stripe in accents:
@@ -454,46 +507,51 @@ def bank_fairing(reg, sign, elbow):
     roof=BANK_SIZE[2]+FLOOR+4.15
 
     def fairing(u,v,t):
-        # Keep the inside datum behind the bank envelope and shape the outer
-        # crown with shallow stepped rails. Hard shell never crosses the port.
+        # The center and the USB end keep the service datum. The two shoulders
+        # wrap back into the vambrace as the crown sweeps toward the elbow.
         column=np.abs(u)
         relief=np.interp(column,[0,8.8,12.5,17,22.8,28.5,32],
                          [roof+.34,roof+.34,roof-.28,roof-2.3,roof-5.0,roof-10.7,roof-15.2])
         end=np.interp(v,[-53,-48,-33,-21,27,40,51,61],[1.4,.6,.18,0,0,.17,.55,2.5])
         land=np.interp(v,[27,42,52,59],[0,.63,.65,0])*np.clip(1-column/17.,0,1)
         run=np.interp(v,[-45,-35,-19,19,37,48,53],[0,.13,1.,1.,.87,.3,0])
-        shoulders=np.interp(column,[0,4.7,11.,13.8,17.5,20.2,26.,31.],
-                             [1.24,1.24,1.10,.22,.16,.75,.23,0.])
+        spine=np.interp(column,[0,4.,7.4,10.8,14.9,17.8,21.5,26.5,31.],
+                         [2.6,2.6,1.9,.55,.36,.20,.48,.82,.35])
+        roll=np.interp(column,[0,18.8,22.4,26.8,30.4,32.8,35.],[0.,0.,.74,3.65,7.25,9.7,11.0])
+        cheek=np.interp(v,[-49,-32,-22,19,35,45,54,59],[0.,0.,.63,1.,1.09,.92,.41,0.])
+        wall_land=np.interp(column,[0,18.8,22.4,26.8,30.4,33.,35.],[0.,0.,.28,.78,.94,.94,.84])
         bumper=1.45*np.maximum(0.,1-abs(v+42.)/10.)*np.maximum(0.,1-abs(column-17.5)/8.)
-        outer=np.clip(t/2.25,0.,1.)*(run*shoulders+bumper)
+        outer=np.clip(t/2.25,0.,1.)*(run*spine+bumper+wall_land*cheek)
         return (position+u[:,None]*across+np.column_stack((np.zeros(len(v)),np.zeros(len(v)),v))
-                +(relief-end+land+t+outer)[:,None]*normal)
+                +(relief-end+land+t+outer-roll*cheek)[:,None]*normal)
 
     reg.group("Forearms",sign=sign,matrix=elbow,mount="cuff")
     vents=[LineString([(s*(u-.7),v-4),(s*(u+.7),v+4)]).buffer(1.45,quad_segs=5)
            for s in (-1,1) for u,v in ((19.4,-15),(20.1,0),(20.1,15))]
-    reg.panel("F05","Vented bank hood","Garnet",fairing,
+    reg.panel("F05","Vented power cowling","Garnet",fairing,
               [(-17,-49),(-12,-48),(-10,-41),(-6,-37),(6,-37),(10,-41),
-               (12,-48),(17,-49),(22,-40),(25,-31),(29,-10),(28,23),(24,38),
-               (18,48),(9,57),(-8,56),(-19,48),(-26,36),(-30,16),
-               (-30,-13),(-26,-30),(-21,-41)],
+               (12,-48),(17,-49),(22,-40),(25,-31),(32,-19),(35,-6),(35,15),(33,28),(29,40),
+               (22,48),(11,56),(2,59),(-8,56),(-21,49),(-28,43),(-33,32),(-35,19),
+               (-35,-12),(-31,-24),(-26,-30),(-21,-41)],
               holes=vents,radius=1.55,wall=2.25,area=6.8)
 
     def dock_guard(u,v,t):
         height=FLOOR+DOCK_SIZE[2]+3.68
         ramp=np.interp(v,[-3,3,9,17,28],[0,0,.25,1.5,3.6])
         bevel=np.interp(abs(u),[0,12,17,24],[0,0,.55,1.87])
-        keel=.95*np.maximum(0,1-abs(u-.12*(v-9))/8.5)
+        keel=1.38*np.maximum(0,1-abs(u-.12*(v-9))/8.5)
         keel*=np.interp(v,[-4,2,7,17,26,29],[0,.5,1,1,.35,0])
-        local=np.c_[u,-v,height-ramp-bevel+t+keel*np.clip(t/2.05,0.,1.)]
+        rail=np.interp(abs(u),[0.,11.,15.,18.,22.,25.],[0.,0.,.40,1.12,1.26,.22])
+        rail*=np.interp(v,[2.,6.,10.,15.,23.],[0.,.32,1.,.70,0.])
+        local=np.c_[u,-v,height-ramp-bevel+t+(keel+rail)*np.clip(t/2.05,0.,1.)]
         return local @ dock[:3,:3].T + dock[:3,3]
 
     # Left and right scallops open onto the two Belt sockets. Keep the
     # printed face behind the dock rim and the cover on the sleeve.
-    reg.panel("F06","Scalloped dock guard","Garnet",dock_guard,
+    reg.panel("F06","Scalloped dock cheek","Crimson",dock_guard,
               [(-21,-1),(-17,-2),(-12,2.7),(-9,3.2),(-4,-1.9),
-               (4,-1.7),(9,3.4),(13,3.0),(18,-.7),(21,0),(24,6),(19,12),
-               (12,20),(1,28),(-8,26),(-18,18),(-23,11),(-24,5)],
+               (4,-1.7),(9,3.4),(13,3.0),(18,-.7),(21,0),(24,6),(22,10),
+               (17,15),(12,20),(4,26),(1,28),(-8,26),(-18,18),(-23,11),(-24,5)],
               radius=1.4,wall=2.05,area=4.2)
 
 def dorsal_fit(patch, outline, body, matrix, allowance, maximum, upward=3, coverage=.24):
@@ -607,12 +665,13 @@ def cuff_lining(surface, outline, body, matrix):
 
     def place(u,v,t):
         raise_by=np.clip(basis(u,v)@profile+extra,-4.,12.)
-        # Two offset, flattened ribs on one flexible cuff. Their chevron
+        # Offset, flattened ribs on one flexible cuff. Their chevron
         # disappears toward the open sides and lies low over the hand crease.
         slope=.073*np.abs(u)-1.25
         envelope=np.clip((75.-np.abs(u))/29.,0.,1.)
         rib=0.95*np.exp(-((v-1.5+slope)/1.9)**2)
         rib+=.74*np.exp(-((v-7.9+slope)/2.15)**2)
+        rib+=.62*np.exp(-((v-14.4+slope)/2.25)**2)
         taper=.35*smoothstep((v+3.)/11.)*envelope
         return surface(u,v,t+raise_by+envelope*rib+taper)
 
@@ -752,10 +811,20 @@ def build_hands(reg, sign, matrix, measure, body=None):
         ridge=-18.+.11*(v+53.)
         outer=np.maximum(0.,1.-((u-ridge)/4.8)**2)**2
         heel=np.maximum(0.,1.-((u+28.)/9.)**2)*np.maximum(0.,1.-((v+.36*palm)/9.)**2)
-        return hand(u,v,t*(1.-.13*going*outer-.055*heel))
+        # The four shoulders are formed into the dorsal shell. The inner
+        # surface and the free knuckle hinge stay at their fitted heights.
+        knobs=np.zeros_like(u)
+        for across,station,span in ((-24.,32.,5.8),(-10.,23.,6.5),(8.,20.,6.6),(28.,25.,5.7)):
+            ray=u-across-.095*(v+palm-station)
+            lobe=np.maximum(0.,1.-(ray/span)**2-((v+palm-station)/10.5)**2)
+            knobs+=1.26*lobe*lobe
+        return hand(u,v,t*(1.-.13*going*outer-.055*heel)+knobs*smoothstep(t/2.1))
 
     reg.group("Hands",sign=sign,matrix=matrix,mount="hand")
-    reg.panel("D01","Sculpted metacarpal shell","Crimson",metacarpal,dorsal,radius=1.35,wall=2.1,area=11)
+    shell_outline=list(dorsal)
+    shell_outline[9]=(-7,-palm+12.5)
+    shell_outline[10]=(-23,-palm+18.5)
+    reg.panel("D01","Sculpted metacarpal shell","Crimson",metacarpal,shell_outline,radius=1.35,wall=2.1,area=11)
     cover=Polygon([(-19,-21),(10,-22),(30,-36),(42,-57),(39,-palm+39),(30,-palm+37),
                    (26,-palm+38),(22,-palm+33),(10,-palm+32),(3,-palm+29),
                    (-8,-palm+36),(-14,-palm+46),(-23,-54),(-21,-36)])
@@ -782,7 +851,7 @@ def build_hands(reg, sign, matrix, measure, body=None):
         v = -palm+20+(16,0,0,6)[i]
         outline=np.asarray([(-6.7,2.6),(-4.6,7.2),(-1.9,8.5),(4.1,7.5),(6.6,3.0),
                             (5.7,-4.1),(2.0,-8.3),(-3.8,-7.3),(-6.7,-3.0)],dtype=float)
-        outline[:,0]*=.68
+        outline[:,0]*=.76
         if i==0:
             outline[:,0]*=.88
         if i==3:
@@ -805,8 +874,13 @@ def build_hands(reg, sign, matrix, measure, body=None):
     for direction,code in ((1,"D21"),(-1,"D23")):
         def palm_base(u,v,t):
             x=width*.32+(u-30)*min(1.10,width/90)
+            x-=10.2*smoothstep((u-39.)/24.)
+            # Flare the thumb-side hem over the cuff seam, leaving the palm
+            # cradle, lacing slots and the heel of the hand unchanged.
+            welt=smoothstep((u-46.)/14.)*smoothstep((-v/palm-.30)/.22) if direction==1 else 0.
+            x+=6.2*welt
             y=-44+np.interp(u,[22,32,47,58,65],[-5,-2,5,18,31])
-            y+=np.interp(v,[-palm,-palm*.60,-25],[1.5,-3,0])
+            y+=np.interp(v,[-palm,-palm*.60,-25],[1.5,-3,0])-5.5*welt
             return np.column_stack((direction*(x+t*.63),y-t,v))
         wing=[(31,-palm*.84),(29,-palm*.65),(29,-palm*.48),(16,-palm*.35),(20,-palm*.22),
               (35,-palm*.23),(47,-palm*.30),(56,-palm*.43),(63,-palm*.53),
@@ -823,7 +897,7 @@ def build_hands(reg, sign, matrix, measure, body=None):
             wing[:2]=[(32,-palm*.77),(29,-palm*.61)]
             wing[-2:]=[(48,-palm*.77),(39,-palm*.77)]
             bevel[0]=(36,-palm*.695)
-        palm_contact=dorsal_seat(palm_base,wing,hand_body,matrix,maximum=8.9,clearance=7.3,face=-1.)
+        palm_contact=dorsal_seat(palm_base,wing,hand_body,matrix,maximum=13.5,clearance=5.6,face=-1.)
         def palmar(u,v,t):
             base=palm_base(u,v,t)
             seat=palm_contact(u,v,t)
@@ -844,24 +918,29 @@ def build_hands(reg, sign, matrix, measure, body=None):
         curl=5.5*np.clip(1.-(u/27.)**2,0.,1.)
         return np.column_stack((u,-31+curl-t+(u/20)**2*2,v))
 
-    reg.panel("D25","Lower palm shield","Garnet",palm_heel,
-              [(-23,-palm*.91),(-14,-palm*.87),(-2,-palm*.89),(14,-palm*.86),
-               (24,-palm*.91),(17,-palm*.98),(3,-palm*.99),(-11,-palm*.98)],
-              radius=1.2,wall=1.8,area=8)
+    heel_outline=[(-23,-palm*.91),(-14,-palm*.87),(-2,-palm*.89),(14,-palm*.86),
+                  (24,-palm*.91),(17,-palm*.98),(3,-palm*.99),(-11,-palm*.98)]
+    heel_seat=dorsal_seat(palm_heel,heel_outline,hand_body,matrix,maximum=7.5,clearance=4.2,face=-1.)
+    reg.panel("D25","Lower palm shield","Garnet",heel_seat,heel_outline,radius=1.2,wall=1.8,area=8)
     wrist_width=measure("wrist_width")/2
     wrist_depth=measure("wrist_depth")/2
     cuff=Sweep([(-10,wrist_width+3.4,wrist_depth+4.1,0,0),
                 (-4,wrist_width+3.0,wrist_depth+3.4,0,0),
-                (16,wrist_width+3.9,wrist_depth+4.1,0,0)],42,start=180)
-    cuff_outline=[(-78,1),(-63,5),(-52,4),(-41,9),(-19,13),(3,15),(24,13),
-                  (41,10),(62,5),(78,2),(82,-5),(66,-7),(43,-7),(26,-5),
+                (19,wrist_width+3.9,wrist_depth+4.1,0,0)],42,start=180)
+    cuff_outline=[(-78,1),(-63,5),(-52,4),(-41,10),(-19,16),(3,18.5),(24,16),
+                  (41,11),(62,5),(78,2),(82,-5),(66,-7),(43,-7),(26,-5),
                   (7,-8),(-11,-8),(-27,-5),(-46,-7),(-66,-7),(-79,-5)]
     cuff_body=body if body is not None else reg.fit.mesh()
     binding=cuff_lining(cuff,cuff_outline,cuff_body,matrix)
 
     def glove_panel(code,name,patch,outline,**options):
         mesh=reg.panel(code,name,"Garnet",patch,outline,mount="textile",printable=False,**options)
-        mesh.metadata["stockGroup"]="wearable-glove-pair"
+        chart=mesh.metadata["uv"]
+        start=chart.min(axis=0)
+        span=np.ptp(chart,axis=0)
+        fabric=(chart-start)/np.maximum(span,1.e-4)
+        mesh.metadata.update(stockGroup="wearable-glove-pair",webCode=code,
+                             webWidth=float(span[0]),webUV=np.vstack((fabric,fabric)))
         return mesh
 
     glove_panel("D26","Folded dorsal glove cuff",binding,cuff_outline,
@@ -888,6 +967,41 @@ def build_hands(reg, sign, matrix, measure, body=None):
     glove_panel("D29","Stretch glove · palm cuff facing",palm_binding,palm_cuff,
                 radius=1.65,area=11,wall=1.0)
 
+    # The open wrist end leaves the lead and both outboard strap openings
+    # reachable. A continuous spacer follows the palm, beneath the sled.
+    from hardware import palm_mount
+    pocket=palm_mount(reg.fit,sign,SIDES[sign])
+    local=np.linalg.inv(matrix)@pocket
+    cheek=[(-18.7,7.),(-13.8,7.),(-12.1,-4.),(-7.,-7.4),(7.,-7.4),
+           (12.1,-4.),(13.8,7.),(18.7,7.),(18.7,-8.4),(15.4,-12.),
+           (-15.4,-12.),(-18.7,-8.4)]
+    chart=Polygon(cheek)
+    gu,gv=np.meshgrid(np.linspace(-18.7,18.7,31),np.linspace(-12.,7.,19))
+    use=contains_xy(chart,gu,gv)
+    u,v=gu[use],gv[use]
+    plate=np.column_stack((u,v,np.zeros_like(u)))@pocket[:3,:3].T+pocket[:3,3]
+    normal=pocket[:3,2]
+    hits,rays,_=cuff_body.ray.intersects_location(plate+4.*normal,
+                     np.broadcast_to(-normal,plate.shape).copy(),multiple_hits=False)
+    if len(hits)<.80*len(plate):
+        raise ValueError("Paper-fit the glove pad and recheck the palm body")
+
+    def pad_basis(u,v):
+        x,y=u/20.,v/12.
+        return np.column_stack((np.ones_like(x),x,y,x*x,x*y,y*y))
+
+    z=(hits-plate[rays])@normal
+    design=pad_basis(u[rays],v[rays])
+    curve=np.linalg.lstsq(design,z,rcond=None)[0]
+    slack=1.35+float(np.max(z-design@curve,initial=0.))
+
+    def padding(u,v,t):
+        body_side=np.minimum(-1.6,pad_basis(u,v)@curve+slack)
+        depth=body_side+(-.62-body_side)*t
+        xyz=np.column_stack((u,v,depth))
+        return xyz@local[:3,:3].T+local[:3,3]
+
+    glove_panel("D30","Open palm pocket spacer",padding,cheek,radius=1.45,area=3.8,wall=1.)
     hem=[(-37,-22),(-25,-13),(-17,-13),(-13,-16),(-26,-21),(-33,-31),
          (-34,-44),(-30,-56),(-33,-62),(-41,-56),(-42,-42)]
     web=[(-32,-palm+28),(-27,-palm+24),(-19,-palm+21),(-5,-palm+21),
@@ -917,7 +1031,8 @@ def build_hands(reg, sign, matrix, measure, body=None):
                 half_width-=2.1
             # Reduce large black gaps between dorsal scale tips while keeping
             # visible flex reveals and the measured finger endpoint.
-            size=max(9,length*(b-a)-(5.5 if j==0 else 4.0))
+            reveal=4.5 if j==0 and digit in ("index","middle") else (5.5 if j==0 else 4.0)
+            size=max(9,length*(b-a)-reveal)
             center=(a+b)/2
             x=width*(x0+center*(x1-x0))
             if digit=="thumb" and sign<0:

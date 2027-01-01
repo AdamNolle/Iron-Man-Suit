@@ -8,7 +8,7 @@ Updated January 1, 2027
 
 - [GitHub Pages](https://adamnolle.github.io/Iron-Man-Suit/) uses the independent display form from `cad/suit/display_form.py`. This is the public repository. It includes blank templates. Completed sheets, measured bodies, scans, fitted CAD, photos, G-code and workstation configuration must stay local. Keep the local and public output directories separate when rebuilding.
 - [Local workbench](http://localhost:48046/) can show the private assembly. Check the data source in **Fit** before comparing shapes. Start it using the [workbench instructions](WORKBENCH.md). Browser progress belongs to that browser and origin. Export the log before switching devices.
-- The room picture and Studio view use the assembly camera. Select a piece from the photograph or switch to **Live 3D** for inspection. The open visor, rear entry and apron views are inspection configurations. Eye and palm light effects in a still are illustrative.
+- Full suit, Portrait, Helmet and Rear ¾ share registered room cameras with **Live 3D**. Select a piece in the render or turn the model in Live 3D. In **Fit**, use **Size** for model extents in millimeters. Straight views also have rulers. These values describe the current model and pose. The open visor, rear entry and apron views are inspection configurations. Eye and palm light effects in a still are illustrative.
 - The sample viewer and local study use different geometries. A fitted release must be checked and regenerated independently. The staged photograph is a presentation of the assembly revision that generated it. It cannot certify a later CAD change.
 
 ## Fit and mechanical direction
@@ -26,6 +26,12 @@ Updated January 1, 2027
 - The project has run OpenSCAD parts, native Fusion interface exports, a Blender 5.3.1 scene, PrusaSlicer studies and KiCad checks on the removable lighting design. Recheck the fitted Fusion import after changing the shell meshes. The computer tests cannot establish strength or thermal safety.
 - The project MCP, Kinectic and Headroom answered local checks. Voice uses a local Ollama persona with push-to-talk. Releases and electrical disconnects always operate independently of voice. Keep local network details out of the repository.
 - The Pages build is restricted to the sample site. Run `python tools/check_pages.py` and the workbench tests, inspect what Git stages and review the asset source before every publication. Public repository history was reviewed before the visibility change.
+
+### January 1 visual and clearance checks
+
+- Regenerated the independent display model, including upper arms, collar, helmet, gauntlets and textile ankle returns. Kept the sample scene independent of the fitting. Sampling with the two suit switches, desktop and phone viewports and four room images returned the correct IDs for all 16 picks. The reviewer also exercised Size and checked narrow views down to 320 px.
+- The private collar follows the shirt during pickup. The collar, shoulder pads and clavicle guards are pre-worn. The same list is used for the entry and load studies. Both suits cleared the first 21 pickup stations. The helmet grip, visor motion, cap returns and release access still need the detailed checks and then a real bench test.
+- CAD and workbench tests passed. The sample photos show an intermediate revision. The subsequent fit changes and knee channel study need a fresh export before relying on the part sheets.
 
 ## Next actions
 

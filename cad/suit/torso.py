@@ -2,7 +2,7 @@
 import math
 import numpy as np
 from geometry import BOTH, MARKS, Sweep, circle, flat
-from fitting import SIDES, transform_matrix
+from fitting import SIDES, smoothstep, transform_matrix
 
 
 def build_chest(reg):
@@ -67,13 +67,16 @@ def build_chest(reg):
             arc=np.interp(v,[-19,1,23,44,68,93,121],[422,429,434,433,428,419,402])
             peak=np.interp(u,[88,115,140,166,184,200],[-7,-3,2,2,0,-4])
             spine=np.maximum(0,1-abs(u+.28*v-185)/14)*2.4
-            return np.column_stack((u,v,arc+peak+spine+t))
+            # Form the outer edge back into the saddle where the leading
+            # pauldron passes on the way up to the visor tab.
+            ease=smoothstep((u-176.)/22.)*smoothstep((v+26.)/11.)*smoothstep((45.-v)/14.)
+            return np.column_stack((u-7.5*ease,v,arc+peak+spine+t-2.1*ease))
         reg.panel("S40","Shoulder saddle","Crimson",mantle,
                   [(180,-18),(194,-16),(198,26),(200,70),(188,107),(152,118),
                    (122,105),(119,80),(129,60),(146,42),(162,19)],area=12,wall=2.3)
         reg.trim("S41","Saddle escutcheon","Garnet",mantle,
                  [(187,0),(192,35),(184,80),(151,97),(128,85),
-                  (147,73),(164,63),(179,25)],offset=3.1,area=9,wall=1.9)
+                  (147,73),(164,63),(179,25)],offset=3.1,area=9,wall=2.04)
         # A narrow return sits behind the shoulder on the shirt only.
         # Offset the leading edge from the underarm and stagger it under
         # the rear leaf. Air and release travel stay open around the ends.
@@ -92,37 +95,27 @@ def build_chest(reg):
                (96,365),(97,323),(89,289),(73,260),(63,240)],
               wall=2.42,area=10,radius=3.5)
         reg.group("Shoulders",sign=sign,matrix=transform_matrix((0,0,fit.waist),side=sign),mount="float")
-        # A sliding fan closes the shoulder socket without tying the arms
-        # to the chest. The rear end returns behind the leading cap.
-        def root_fan(u,v,t):
-            ang=(v-356.)/110.
-            h=np.interp(u,[197,209,220,234,254,270],[73,86,93,99,104,105])
-            h+=np.maximum(0,1-abs(u-.13*(v-335)-226)/14)*3.1
-            # Ease the upper inboard return where the fan passes the yoke.
-            rise=np.clip((v-395.)/30.,0.,1.)
-            width=np.clip((238.-u)/17.,0.,1.)
-            relief=rise*rise*(3.-2.*rise)*width*width*(3.-2.*width)
-            h-=2.15*relief
-            return np.column_stack((u+.76*relief,-(h+t)*np.cos(ang),356+(h+t)*np.sin(ang)))
-        reg.panel("S42","Deltoid underlap","Garnet",root_fan,
-                  [(209,330),(211,314),(226,282),(235,267),(245,275),
-                   (248,289),(249,343),(245,372),(241,411),(227,439),
-                   (214,431),(211,397)],wall=2.32,area=9)
-        reg.trim("S43","Deltoid vane","Crimson",root_fan,
-                 [(214,331),(229,293),(243,286),(244,319),(232,353),(229,393),
-                  (220,418),(216,384)],offset=3.3,wall=1.95,area=8)
+        # The front deltoid is part of the continuous compression sleeve.
+        # Only the moving rear socket has a hard return.
         def aft_fan(u,v,t):
             ang=(v-352.)/119
             r=np.interp(u,[168,177,193,213,235,259,280],[116,117,116,113,109,106,105])
             r-=2.5*np.maximum(0,1-abs(u+.11*(v-327)-222)/10)
-            return np.column_stack((u,14+(r+t)*np.cos(ang),352+(r+t)*np.sin(ang)))
+            # Keep the arm-side overlap close to the shoulder as the
+            # socket turns past the stationary door blade.
+            ease=smoothstep((235.-u)/33.)*smoothstep((v-306.)/37.)*smoothstep((451.-v)/37.)
+            r-=11.2*ease
+            # The tall tip passes below the shirt shoulder saddle early in
+            # the lift. Ease just this turn, clear of the rear hinge line.
+            tip=smoothstep((v-418.)/21.)*smoothstep((u-207.)/10.)
+            return np.column_stack((u+4.*ease,14+(r+t)*np.cos(ang),352+(r+t)*np.sin(ang)-3.*tip))
         reg.panel("S44","Rear deltoid underlap","Garnet",aft_fan,
                   [(191,355),(202,308),(223,266),(234,253),(249,272),
                    (255,318),(253,352),(262,380),(247,405),(239,440),
                    (223,444),(212,421),(198,405)],wall=2.35,area=12)
         reg.trim("S45","Rear socket rail","Crimson",aft_fan,
                  [(199,354),(212,328),(222,306),(213,362),(219,399),
-                  (228,427),(207,406)],offset=3.3,wall=1.95,area=8)
+                  (228,427),(207,406)],offset=3.42,wall=1.95,area=8)
         reg.group("Chest", sign=sign, matrix=transform_matrix((0,0,fit.waist),side=sign),mount="carrier")
         def collar_welt(u,v,t):
             rr=np.interp(u,[99,125,145,172,195,209,223,234,240],

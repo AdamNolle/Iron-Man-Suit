@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T18:29:47Z",
+  "updated": "2027-01-01T19:05:44Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -8,12 +8,12 @@
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "369 shared prints, 99 Mark 43 and 106 Mark 46. Use Fit to compare the armor with the figure built from measurements. Coverage shows how the soft layers meet at the joints."
+      "detail": "367 shared printed parts, plus 99 for Mark 43 or 106 for Mark 46. Open Fit to compare the assembled envelope with the active figure. Pages uses sample dimensions."
     },
     {
       "name": "Rear entry & releases",
       "state": "fitting",
-      "detail": "The helmet front lifts off before the nape. All 485 standing belt-removal positions cleared. The seated knee fold needs work. Keep rehearsal on the bench."
+      "detail": "A front-first helmet removal and separate belt opening are under review. Test the soft grip on a head form and rehearse the releases with a helper before wear."
     },
     {
       "name": "Prusa i3 MK3S+",
@@ -23,7 +23,7 @@
     {
       "name": "Lighting & Jarvis",
       "state": "bench",
-      "detail": "KiCad matched seven cable paths. Both wrist routes screened at 61 positions. Confirm gloved power disconnect and battery behavior before wear."
+      "detail": "Seven cable paths checked in KiCad. Verify connector access, power disconnects and the actual harness on the bench. JARVIS has no control over releases."
     },
     {
       "name": "Printed shoe trial",
@@ -32,6 +32,26 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T19:05:44Z",
+      "name": "Matched 16 part selections to the four workshop cameras on desktop and phone."
+    },
+    {
+      "date": "2027-01-01T19:05:44Z",
+      "name": "Added soft collar folds and clavicle guards. Checked them with the shirt during a 21-position rear entry study."
+    },
+    {
+      "date": "2027-01-01T19:05:44Z",
+      "name": "Reworked the upper arms, gauntlets, helmet, knee returns and ankle trim. A paper fitting is still required."
+    },
+    {
+      "date": "2027-01-01T18:33:29Z",
+      "name": "Rendered the workshop from four camera positions for both marks. The current local model is a shape review."
+    },
+    {
+      "date": "2027-01-01T18:33:29Z",
+      "name": "Checked the new C44 clavicle guards against the moving jaw and the raised shirt folds."
+    },
     {
       "date": "2027-01-01T18:29:47Z",
       "name": "Added millimeter rulers to straight-on Fit views and checked both sample suits against the exported meshes."
@@ -75,26 +95,6 @@
     {
       "date": "2027-01-01T16:34:55Z",
       "name": "Sliced the optional flexible shoe pair at 822 g and 138 hours. Physical fit, grip and retention are still untested."
-    },
-    {
-      "date": "2027-01-01T16:34:55Z",
-      "name": "Rechecked all 24 helmet removal paths after changing the second lift angle. The visor reach still needs shoulder clearance."
-    },
-    {
-      "date": "2027-01-01T16:01:22Z",
-      "name": "Added a hooded fitting form with five fingers per hand and provisional feet. The scan no longer shapes any surface."
-    },
-    {
-      "date": "2027-01-01T16:01:22Z",
-      "name": "All 1,302 lacing pairs have open paths. Checked lighting and lens insertion. Seated knee fit is still under review."
-    },
-    {
-      "date": "2027-01-01T15:44:52Z",
-      "name": "Switched each K5 keeper to two low front tie pairs. Both sides clear the arm lift, chest removal and opening hinge in the draft."
-    },
-    {
-      "date": "2027-01-01T15:44:52Z",
-      "name": "Checked the new split view at three sizes. Fit will appear with the tape-based assembly."
     }
   ],
   "files": [
@@ -505,6 +505,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Fit now shows the height, width and depth of the model and the selected part in place.",
-  "previewRevision": "figure-702-room"
+  "news": "New close-ups for both marks. Select an eye insert, reactor or rear plate in the render to inspect it.",
+  "previewRevision": "workshop-bay-720"
 }

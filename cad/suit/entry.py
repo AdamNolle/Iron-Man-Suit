@@ -18,12 +18,9 @@ from controls import cord_mesh
 from check_assembly import solid
 from fitting import OUT, PRIVATE, SIDES, save_json, smoothstep
 from geometry import BOTH, MARKS
-from hardware import SHIRT_LIGHT
+from shirt_layout import SHELLS, SHIRT_PADS, WORN
 from reach import norm, unit
 
-SHELLS=("Chest","Reactor","Entry","Back")
-SHIRT_PADS=tuple("C-S"+n+"-"+side for n in ("40","41","46") for side in "LR")
-WORN=(*SHIRT_LIGHT,"C-Q01","C-Q02","C-Q05","C-Q09",*SHIRT_PADS)
 START=500
 FOREARM_PHASE=20
 from tailor import sling
@@ -229,7 +226,7 @@ def report(reg,quick=False):
                 lightToShell={k:min(v["lamp"][k] for v in results) for k in MARKS},
                 smallest=smallest,samples=results,cap=25,coarse=quick,passed=clear,hold=HOLD,
                 limits="Static distances capped at 25 mm. Arm and free strap probes replace the scan arms. "
-                       "The worn envelope includes the light bib, supply, S40/S41 shoulder pads and S46 returns and separate abdominal and lumbar band. "
+                       "The worn envelope includes the light bib, supply, C44 clavicle guards, soft collar folds, S40/S41 shoulder pads, S46 returns and a separate abdominal and lumbar band. "
                        "No grab force, balance, textile stretch, snagging or physical release was tested.")
 
 

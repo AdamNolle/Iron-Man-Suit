@@ -13,8 +13,8 @@ from mobility import pitch, turn
 
 # Forward arm elevation, abduction correction, elbow flex, finger flex,
 # thumb and foot turn in degrees. The two sides rest at slightly different angles.
-SETTINGS={1:(-.5,.7,19.,43.,20.,5.), -1:(-1.5,1.,26.,49.,21.,7.)}
-HEAD=(-9.,5.)
+SETTINGS={1:(-2.2,2.4,22.,50.,20.,7.), -1:(-3.5,2.3,33.,59.,23.,10.)}
+HEAD=(-13.,9.)
 ARM={"Shoulders","Upper arms","Elbows","Forearms","Hands"}
 
 
@@ -43,7 +43,7 @@ def pose(f,sign,settings):
     axis_h=[sign*getattr(f,"hip_center",s["cx"]),f.a["thigh_hip_backset"],f.joint]
     # Alternate lead and trailing leg. Keep both soles horizontal, and put
     # the recovery through the ankle gaiter instead of tipping the shoe.
-    fore,away,bend=(-6.5,3.9,4.) if sign==1 else (3.3,3.8,2.9)
+    fore,away,bend=(-8.5,5.1,5.5) if sign==1 else (4.6,5.2,3.9)
     leg=turn(-sign*away,[0,1,0],axis_h)@pitch(fore,axis_h)
     shin=leg@pitch(bend,joint_k)
     foot_shift=(shin@np.r_[anchor,1])[:3]-anchor
@@ -159,10 +159,14 @@ class Stance:
 
     @staticmethod
     def is_draped(p):
-        return p.mesh.metadata.get("stockGroup") in {"stretch-elbow-sleeve-pair","compression-leggings"}
+        return p.mesh.metadata.get("stockGroup") in {"stretch-elbow-sleeve-pair","compression-leggings","mock-neck-shirt"}
 
     def drape(self,p):
         if not self.is_draped(p):raise ValueError("Use the garment field only on textile.")
+        if p.mesh.metadata["stockGroup"]=="mock-neck-shirt":
+            draped=self.model(p.mesh)
+            if not draped.is_volume:raise ValueError("Check folded collar: "+p.id)
+            return draped
         if p.mesh.metadata["stockGroup"]=="compression-leggings":
             cloth=p.mesh.copy()
             cloth.vertices=self.skins[0 if p.side=="left" else 1](cloth.vertices)
@@ -195,10 +199,8 @@ class Stance:
 
     def model(self,body):
         mesh=body.copy()
-        points=mesh.vertices.copy()
-        f=self.f
-        neck=smoothstep((points[:,2]-f.eye+191.)/70.)*smoothstep((114.-np.abs(points[:,0]))/40.)
-        points+=neck[:,None]*(trimesh.transform_points(points,self.crown)-points)
+        from collar import neck_field
+        points=neck_field(self.f,mesh.vertices,self.crown)
         for skin in self.skins:
             points=skin(points)
         mesh.vertices=points

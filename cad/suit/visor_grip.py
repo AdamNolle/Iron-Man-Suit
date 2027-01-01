@@ -200,7 +200,7 @@ class Pickup:
                 norm(point(upper,self.elbow)-elbow)>.01):
             raise ValueError("Wrist or elbow does not meet its adjoining link")
 
-        # Keep the cap separate from the four socket underlaps S42–45.
+        # Keep the cap separate from the moving rear socket S44 and S45.
         basis=trimesh.geometry.align_vectors(self.axis,u)[:3,:3]
         cap=joint(portion(basis,1.1107),self.start)
         cap=hold([0.,1.,0.],sign*12.082,self.start)@cap

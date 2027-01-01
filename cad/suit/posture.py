@@ -130,6 +130,8 @@ def hard_gaps(pairs, mat):
 def head_study(reg,body,step):
     f=reg.fit
     block=shoulders(f,body)
+    from collar_trial import CollarTrial
+    collar=CollarTrial(reg)
     pairs=helmet_pairs(reg)
     shells={k:[] for k in (BOTH,*MARKS)}
     for p in reg.parts.values():
@@ -148,7 +150,9 @@ def head_study(reg,body,step):
             mat=turn(yaw,[0,0,1],[0,f.head_y,f.eye-40])@tip
             gaps={k:s.transform(mat[:3,:]).min_gap(block,CAP_MM) for k,s in pieces.items()}
             distances={mark:round(min(gaps[BOTH],gaps[mark]),3) for mark in MARKS}
-            samples.append(dict(yaw=yaw,within=limit is not None and abs(yaw)<=limit,
+            within=limit is not None and abs(yaw)<=limit
+            samples.append(dict(yaw=yaw,within=within,
+                                collar=collar.sample(mat) if within else None,
                                 clearance=distances,armor=hard_gaps(pairs,mat)))
         allowed=[min(s['clearance'].values()) for s in samples if s["within"]]
         outside=sum(not s['within'] and min(s['clearance'].values())<SCREEN_MM for s in samples)
@@ -163,11 +167,17 @@ def head_study(reg,body,step):
     tested=[s for row in rows for s in row["stations"] if s["within"]]
     minimum=min(min(s["clearance"].values()) for s in tested)
     margin=min(v["mm"] for s in tested for v in s["armor"].values())
+    neck_min=min(s["collar"][side][0] for side in ("helmet","fixed") for s in tested)
+    volume_min=min(s["collar"]["jacobian"] for s in tested)
+    print("Collar in motion",neck_min,"mm to assembly, min local determinant",volume_min,flush=True)
     return dict(armorMinimumMm=margin,armorScreenMm=SHELL_SCREEN_MM,
+                foldedCollarMinimumMm=neck_min,minLocalJacobian=volume_min,
                 exteriorArmorFlags=sum(r["exteriorArmorFlags"] for r in rows),
                 rows=rows,screenMm=SCREEN_MM,cappedAtMm=CAP_MM,withinStations=len(tested),
                 withinMinimumMm=minimum,exteriorFlags=sum(r['exteriorFlags'] for r in rows),
-                stations=sum(len(r['stations']) for r in rows),passed=minimum>=SCREEN_MM and margin>=SHELL_SCREEN_MM)
+                stations=sum(len(r['stations']) for r in rows),
+                passed=(minimum>=SCREEN_MM and margin>=SHELL_SCREEN_MM and
+                        neck_min>=SHELL_SCREEN_MM and volume_min>0.))
 
 
 def report(reg,synthetic=False,step=2):
@@ -179,7 +189,9 @@ def report(reg,synthetic=False,step=2):
                 standing=stand,head=head,withinStudy=stand["passed"] and head["passed"],
                 limits="Helmet samples retain the fixed upper chest through the neutral chin plane. "
                 "Closed helmet neutral to the head, bench inserts removed. Rigid shells are checked separately. "
-                "This omits deforming tissue above the plane, the liner and real neck motion. "
+                "The sewn mock neck deforms with the preview at in-range stations. "
+                "Vertex determinants screen for local folding. Neither this nor a surface distance "
+                "models tissue above the plane, cloth strain, the liner or real neck motion. "
                 "Angles outside the target are separate stress cases and may make contact. "
                 "Never force a movement to reach a test angle. Use a card mock-up first. "
                 "The display body is for illustration only.")

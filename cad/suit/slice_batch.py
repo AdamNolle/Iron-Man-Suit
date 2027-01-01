@@ -66,7 +66,7 @@ def slicer_version(executable: Path) -> str:
 
 def profile_fingerprint(executable: Path, version: str, margin: float,
                         supports: bool, support_style: str, brim: float,
-                        preoriented: bool = False) -> str:
+                        preoriented: bool = False, support_blocker_hash: str = "") -> str:
     profile_files = [
         Path(os.environ.get("APPDATA", "")) / "PrusaSlicer" / "cache" / "PrusaResearch.ini",
         executable.parent / "resources" / "profiles" / "PrusaResearch.ini",
@@ -80,6 +80,8 @@ def profile_fingerprint(executable: Path, version: str, margin: float,
         "material": MATERIAL_PROFILE, "supports": supports,
         "support_style": support_style, "brim_mm": brim,
         "orientation": PREORIENTED_REV if preoriented else ORIENTATION_REV,
+        "support_blocker_revision": "c1-lace-support-blockers-v1" if support_blocker_hash else "disabled",
+        "support_blocker_input_sha256": support_blocker_hash,
         "preoriented": preoriented, "margin_mm_each_side": margin,
         "profile_sources": sources,
     }
@@ -171,7 +173,8 @@ def _load_mesh(path: Path) -> trimesh.Trimesh:
 def _slice_one(path: Path, relative: str, digest: str, executable: Path, version: str,
                profile_hash: str, margin: float, supports: bool, support_style: str, brim: float,
                threads: int, preoriented: bool = False,
-               keep_orientation: bool = False) -> dict[str, Any]:
+               keep_orientation: bool = False, support_context=None,
+               project_profile: bytes | None = None) -> dict[str, Any]:
     item: dict[str, Any] = {"id": path.stem, "path": relative, "stl_sha256": digest,
                             "profile_fingerprint": profile_hash, "status": "failed"}
     try:
@@ -184,12 +187,52 @@ def _slice_one(path: Path, relative: str, digest: str, executable: Path, version
             oriented_path = temp_dir / "oriented.stl"
             gcode_path = temp_dir / "estimate.gcode"
             oriented.export(oriented_path, file_type="stl")
+            slice_input = oriented_path
+            eye_records = []
+            blocker_record = None
+            if support_context and supports:
+                if not preoriented:
+                    raise ValueError("Registered eye blockers require the production --preoriented STL path")
+                try:
+                    from . import plates as plate_tools
+                    from . import support_blockers as blocker_tools
+                except ImportError:
+                    import plates as plate_tools
+                    import support_blockers as blocker_tools
+                manifest_row = next((row for row in support_context.manifest["parts"]
+                                     if row.get("id") == path.stem), None)
+                if manifest_row is None or manifest_row.get("sha256") != digest:
+                    raise ValueError("Per-part slice source does not match the support manifest: " + path.stem)
+                eyes = blocker_tools.port_rows(support_context, path.stem)
+                if eyes:
+                    part = plate_tools.read_part(path.stem, manifest_row["mark"], manifest_row["region"],
+                                                 path, expected=digest, filament=manifest_row["filament"])
+                    pose = next((row for row in part.poses if row.angle == 0), None)
+                    if pose is None:
+                        raise ValueError("Eye-blocked part has no zero-yaw preoriented pose: " + path.stem)
+                    placement = plate_tools.Position(part, pose, 125. - pose.width / 2.,
+                                                     105. - pose.depth / 2.)
+                    fixture = plate_tools.Plate(path.stem + "-eye-estimate", part.mark, part.region, 1,
+                                                True, part.filament, items=[placement])
+                    fixture.validate()
+                    source_project = temp_dir / "stock.3mf"
+                    slice_input = temp_dir / "eye-blocked.3mf"
+                    plate_tools.make_project(source_project, fixture, project_profile)
+                    blocker_record = blocker_tools.add_blockers(source_project, slice_input,
+                                                                 fixture, support_context)
+                    eye_records = blocker_tools.placed_eyes(fixture, support_context)
+                else:
+                    blocker_record = {"revision": "c1-lace-support-blockers-v1",
+                                      "inputSha256": support_context.support_sha256,
+                                      "blockedPartCount": 0, "eyeletCount": 0,
+                                      "blockerRadialAllowanceMm": .30,
+                                      "blockerEndExtensionMm": 2.0}
             command = [str(executable), "--printer-profile", PRINTER_PROFILE,
                        "--print-profile", PRINT_PROFILE, "--material-profile", MATERIAL_PROFILE,
                        f"--support-material={1 if supports else 0}", f"--brim-width={brim:g}",
                        f"--support-material-style={support_style}",
                        "--threads", str(threads), "--export-gcode", "--output", str(gcode_path),
-                       str(oriented_path)]
+                       str(slice_input)]
             completed = subprocess.run(command, text=True, capture_output=True, timeout=900,
                                        check=False, cwd=ROOT)
             log = (completed.stdout + "\n" + completed.stderr).strip()
@@ -198,6 +241,14 @@ def _slice_one(path: Path, relative: str, digest: str, executable: Path, version
                 item["slicer_log"] = log[-12000:]
             else:
                 metrics = parse_gcode(gcode_path, log)
+                if eye_records:
+                    clearance = blocker_tools.verify_support_clearance(gcode_path, eye_records)
+                    blocker_record.update(clearance)
+                    item["support_blockers"] = blocker_record
+                    if not clearance["passed"]:
+                        raise ValueError("Support extrusion crosses registered lace probes: " + path.stem)
+                if blocker_record is not None:
+                    item["support_blockers"] = blocker_record
                 if preoriented:
                     from toolpath import analyze
                     metrics["paths"]=analyze(gcode_path,digest)
@@ -240,7 +291,9 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
               margin: float = 7, supports: bool = True, support_style: str = SUPPORT_STYLE,
               brim: float = 3, preoriented: bool = False,
               limit: int | None = None, force: bool = False,
-              keep_orientation: bool = False, dry_run: bool = False) -> dict[str, Any]:
+              keep_orientation: bool = False, dry_run: bool = False,
+              manifest: Path | None = None, stitches: Path | None = None,
+              eye_blockers: bool = True) -> dict[str, Any]:
     source, output = source.resolve(), output.resolve()
     if not source.is_dir():
         raise FileNotFoundError(f"STL folder not found: {source}")
@@ -250,6 +303,15 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
         raise ValueError("margin and brim must be nonnegative millimeters.")
     if support_style not in {"grid", "snug", "organic"}:
         raise ValueError("support_style must be grid, snug, or organic.")
+    manifest = Path(manifest) if manifest is not None else source.parent / "manifest.json"
+    stitches = Path(stitches) if stitches is not None else source.parent / "Stitches.json"
+    support_context = None
+    if supports and eye_blockers:
+        try:
+            from .support_blockers import load_context
+        except ImportError:
+            from support_blockers import load_context
+        support_context = load_context(manifest, stitches)
     paths = [path for group in ("Common", "43", "46")
              for path in sorted((source / group).glob("*.stl")) if path.is_file()]
     if limit is not None:
@@ -263,10 +325,19 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
     if not dry_run and paths:
         executable = discover_slicer(slicer)
         version = slicer_version(executable)
+        project_profile = None
+        if support_context:
+            try:
+                from .plates import slicer_profile
+            except ImportError:
+                from plates import slicer_profile
+            project_profile = slicer_profile(executable)
     else:
         executable, version = Path(slicer or ""), "dry-run" if dry_run else "not-run"
+        project_profile = None
     profile_hash = profile_fingerprint(executable, version, margin, supports,
-                                       support_style, brim, preoriented)
+                                       support_style, brim, preoriented,
+                                       support_context.support_sha256 if support_context else "")
     pending, results = [], []
     for path in paths:
         relative = path.relative_to(source).as_posix()
@@ -290,18 +361,23 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
         SCRATCH.mkdir(parents=True, exist_ok=True)
         def work(entry, count=threads):
             return _slice_one(*entry, executable, version, profile_hash, margin, supports,
-                              support_style, brim, count, preoriented, keep_orientation)
+                              support_style, brim, count, preoriented, keep_orientation,
+                              support_context, project_profile)
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             futures = {pool.submit(work, entry): entry[1] for entry in pending}
             for future in as_completed(futures):
                 results.append(future.result())
-                completed = {row["path"] for row in results}
-                done = sorted(results, key=lambda row: row["path"])
-                _atomic_json(output, _report(done, source, executable, version, profile_hash,
-                                             margin, supports, brim, threads, jobs,
-                                             support_style, preoriented))
-                row = future.result()
-                print(f"[{len(completed)}/{len(paths)}] {row['path']}: {row['status']}", flush=True)
+        completed = {row["path"] for row in results}
+        done = sorted(results, key=lambda row: row["path"])
+        if support_context and (sha256_file(manifest) != support_context.manifest_sha256 or
+                                sha256_file(stitches) != support_context.stitches_sha256):
+            raise RuntimeError("The manifest or Stitches.json changed during per-part slicing; discard this run.")
+        _atomic_json(output, _report(done, source, executable, version, profile_hash,
+                                     margin, supports, brim, threads, jobs,
+                                     support_style, preoriented,
+                                     support_context.support_sha256 if support_context else ""))
+        for row in results:
+            print(f"[{len(completed)}/{len(paths)}] {row['path']}: {row['status']}", flush=True)
         # PrusaSlicer 2.9.8 can terminate abnormally on Windows after writing a file.
         # Never accept that file. Start one fresh, serial run in a new directory.
         if jobs > 1 or threads > 1:
@@ -313,7 +389,8 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
                     print(f"Serial retry {row['path']}: {second['status']}", flush=True)
     results.sort(key=lambda row: row["path"])
     report = _report(results, source, executable, version, profile_hash,
-                     margin, supports, brim, threads, jobs, support_style, preoriented)
+                         margin, supports, brim, threads, jobs, support_style, preoriented,
+                         support_context.support_sha256 if support_context else "")
     _atomic_json(output, report)
     return report
 
@@ -321,7 +398,7 @@ def run_batch(source: Path = SOURCE_DEFAULT, output: Path = OUTPUT_DEFAULT, *,
 def _report(parts: list[dict[str, Any]], source: Path, executable: Path, version: str,
             profile_hash: str, margin: float, supports: bool, brim: float,
             threads: int, jobs: int, support_style: str = SUPPORT_STYLE,
-            preoriented: bool = False) -> dict[str, Any]:
+            preoriented: bool = False, support_blocker_hash: str = "") -> dict[str, Any]:
     summary = {
         "parts": len(parts), "estimated": sum(row.get("status") == "estimated" for row in parts),
         "out_of_bed": sum(row.get("status") == "out_of_bed" for row in parts),
@@ -335,13 +412,22 @@ def _report(parts: list[dict[str, Any]], source: Path, executable: Path, version
         "support_filament_g_estimate": round(sum(
             row.get("slice", {}).get("support_filament_g_estimate") or 0 for row in parts), 3),
         "total_estimated_seconds": sum(row.get("slice", {}).get("estimated_seconds") or 0 for row in parts),
+        "support_blocked_parts": sum(bool(row.get("support_blockers", {}).get("eyeletCount"))
+                                      for row in parts),
+        "support_blocker_eyelets": sum(row.get("support_blockers", {}).get("eyeletCount", 0)
+                                        for row in parts),
+        "support_clearance_failures": sum(row.get("support_blockers", {}).get("passed") is False
+                                           for row in parts),
     }
     return {"schema": "mark46-slicing-estimates-v1",
             "updated_at": datetime.now(timezone.utc).isoformat(),
             "source_directory": str(source), "slicer": str(executable), "slicer_version": version,
             "profiles": {"printer": PRINTER_PROFILE, "print": PRINT_PROFILE,
                          "material": MATERIAL_PROFILE, "supports": supports,
-                         "support_style": support_style, "brim_mm": brim},
+                     "support_style": support_style, "brim_mm": brim,
+                     "eye_blockers": bool(supports and support_blocker_hash),
+                     "support_blocker_revision": "c1-lace-support-blockers-v1" if support_blocker_hash else "disabled",
+                     "support_blocker_input_sha256": support_blocker_hash},
             "profile_fingerprint": profile_hash,
             "orientation": {"margin_mm_each_side_xy": margin, "max_z_mm": 203,
                             "usable_xy_mm": [250 - 2*margin, 210 - 2*margin],
@@ -368,13 +454,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="ignore successful cache entries")
     parser.add_argument("--keep-oriented", action="store_true", help="retain oriented scratch STLs under build/printing")
     parser.add_argument("--dry-run", action="store_true", help="orient and report only; do not run slicer")
+    parser.add_argument("--manifest", type=Path, help="matching Workshop manifest (defaults beside Print/)")
+    parser.add_argument("--stitches", type=Path, help="matching Stitches.json (defaults beside Print/)")
+    parser.add_argument("--no-eye-blockers", action="store_true",
+                        help="explicit comparison run without registered lace-hole support blockers")
     args = parser.parse_args(argv)
     try:
         report = run_batch(args.source, args.output, slicer=args.slicer, jobs=args.jobs,
                            threads=args.threads, margin=args.margin, supports=not args.no_supports,
                            support_style=args.support_style, brim=args.brim, limit=args.limit, force=args.force,
                            preoriented=args.preoriented, keep_orientation=args.keep_oriented,
-                           dry_run=args.dry_run)
+            dry_run=args.dry_run, manifest=args.manifest, stitches=args.stitches,
+            eye_blockers=not args.no_eye_blockers)
     except Exception as exc:
         print(f"slicing failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

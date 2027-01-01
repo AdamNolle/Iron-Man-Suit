@@ -10,6 +10,37 @@ from liners import handle
 def build_shields(reg):
     f=reg.fit
     w=f.waist
+    # Each shoulder receives its own open, swept cowl on the shirt.
+    # Coordinates here already refer to the notch, after chest tailoring.
+    # They end lateral to the neck and forward of the rear-door hinge.
+    from scipy.interpolate import RectBivariateSpline
+    surface=RectBivariateSpline(
+        [-150,-127,-107,-88,-70,-50,-33,-15,2,25,45],
+        [29,56,80,104,126,151,174],[
+            [34,39,46,47,58,65,68],
+            [31,36,43,51,61,64,67],
+            [30,36,43,51,61,70,81],
+            [37,44,51,57,65,73,85],
+            [58,56,61,65,73,77,83],
+            [84,81,79,78,80,80,84],
+            [102,101,95,92,88,86,91],
+            [119,116,109,104,100,97,100],
+            [127,123,117,113,109,108,110],
+            [129,128,124,122,117,116,117],
+            [128,127,125,123,120,120,119]
+        ])
+    def cowl(u,v,t):
+        z=surface.ev(v,u)
+        dx=surface.ev(v,u,dy=1)
+        dy=surface.ev(v,u,dx=1)
+        thickness=t/np.sqrt(1.+dx*dx+dy*dy)
+        return np.column_stack((u-dx*thickness,v-dy*thickness,z+thickness))
+    for sign in SIDES:
+        reg.group("Chest",sign=sign,matrix=transform_matrix((0,0,f.notch),side=sign),mount="shirt-pad")
+        reg.panel("C44","Swept clavicle guard","Crimson",cowl,
+                  [(42,-131),(61,-138),(81,-141),(99,-133),(106,-126),(118,-123),(123,-108),(140,-88),(143,-61),(156,-33),(157,-13),(148,6),(135,25),(116,41),(102,35),(94,12),(89,-29),(79,-48),(61,-68),(53,-87),(39,-106),(34,-119)],
+                  area=8,wall=2.48,radius=2.75)
+
     # The underside of the jaw sweeps through the middle. Each clavicle
     # is carried on a single shoulder strap and ends beside that path.
     def collar(u,v,t):

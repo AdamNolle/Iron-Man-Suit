@@ -23,6 +23,7 @@ ARM={"Shoulders","Upper arms","Elbows","Forearms","Hands"}
 
 
 def section(p):
+    if p.id.startswith("C-NK"):return "stay"
     if p.id in WORN:return "bib"
     if p.region in ("Chest","Reactor") or p.id.startswith(("C-G53","C-G54","C-G55","C-G56")):return "chest"
     if p.region in ("Entry","Back"):return "side"

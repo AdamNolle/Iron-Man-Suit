@@ -21,7 +21,7 @@ REAR = ("C-H01-L", "C-H01-R")
 # rearward/up from horizontal, forward/up from horizontal. Extra
 # travel separates the two modules completely from the head form.
 PULLS = {"nape": ((0,180,84), (-5,180,60), (5,180,108)),
-         "cap": ((0,-280,334), (8,-325,293), (-8,-232,371))}
+         "cap": ((0,-280,334), (0,-285,330), (-8,-232,371))}
 LIMITS = {"nape": 1.5, "cap": 3.0}
 
 
