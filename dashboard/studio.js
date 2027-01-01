@@ -1,6 +1,6 @@
 // The reflected strip lights describe the shape of each panel. The stage
 // is independent of the shell and is never part of a print or measurement.
-import * as T from "./vendor/viewer.mjs";
+import * as T from "./vendor/viewer.js";
 
 export function studioLights(renderer,scene){
   const room=new T.Scene();

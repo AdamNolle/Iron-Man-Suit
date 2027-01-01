@@ -5,6 +5,7 @@ import numpy as np
 import trimesh
 
 from fitting import hand_frame, SIDES, transform_matrix
+from continuous_knit import pose_split_panel
 
 
 def turn(deg,axis,p):
@@ -74,7 +75,13 @@ def advanced(test):
         return mat
     def bath(p):
         return p.region=="Pelvis"
-    test.travel("seat transfer",legs,sit,range(0,91),mobility=True,skip=bath,link=leg_link)
+    def knit_pose(p,d):
+        if p.id.startswith(("C-KN01-","C-KN02-")):
+            return pose_split_panel(p,f,test.body,d,hip_degrees=-d,hip_center=hip_centers[p.side])
+        return None
+    test.travel("seat transfer",legs,sit,range(0,91),mobility=True,skip=bath,
+                link=lambda p:("textile",p.id) if p.id.startswith(("C-KN01-","C-KN02-")) else leg_link(p),
+                deform=knit_pose)
     def work(p,d):
         mat=pitch(-d*.6,shoulders[p.side])
         if p.region in ("Forearms","Hands"):
@@ -92,9 +99,16 @@ def advanced(test):
                 if p.region in ("Forearms","Hands"):
                     mat=mat@pitch(-.5*d,elbows[p.side])
             return mat
+        def knit_walk(p,d):
+            if p.id.startswith(("C-KN01-","C-KN02-")):
+                hip_deg=d*(-1 if p.side==lead else .50)
+                knee_deg=d*(.30 if p.side==lead else .90)
+                return pose_split_panel(p,f,test.body,knee_deg,hip_degrees=hip_deg,hip_center=hip_centers[p.side])
+            return None
         test.travel(lead+" step with arm swing",lambda p:legs(p) or arms(p),walk,
                     range(0,31),mobility=True,
-                    link=lambda p:("leg",leg_link(p)) if legs(p) else ("arm",arm_link(p)))
+                    link=lambda p:("textile",p.id) if p.id.startswith(("C-KN01-","C-KN02-")) else ("leg",leg_link(p)) if legs(p) else ("arm",arm_link(p)),
+                    deform=knit_walk)
     finger_flex(test)
     center=[0,f.head_y,f.eye-40]
     # Check turns at several chin elevations. The separate centerline

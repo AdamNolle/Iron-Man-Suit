@@ -16,6 +16,7 @@ from check_assembly import Check, matches, overlaps, solid, candidates
 from fitting import OUT, PRIVATE, SIDES, save_json, transform_matrix
 from geometry import BOTH, MARKS
 from mobility import pitch, turn
+from continuous_knit import pose_split_panel
 
 ANGLE=28
 DROP=12
@@ -161,6 +162,10 @@ def sitting(reg,quick):
     def sit(p,d):
         pose=pitch(-d,hips[p.side])
         return pose@pitch(d,knees[p.side]) if lower(p) else pose
+    def textile(p,d):
+        if p.id.startswith(("C-KN01-","C-KN02-")):
+            return pose_split_panel(p,f,f.body(),d,hip_degrees=-d,hip_center=hips[p.side])
+        return None
 
     # Use the same station checker and pair filtering as the assembly report.
     # Check the released state once, including the powered bib and all lower
@@ -169,10 +174,12 @@ def sitting(reg,quick):
     check=Check(reg,motion_only=True)
     angles=range(0,91,3 if quick else 1)
     check.travel("seated after release",leg,sit,angles,mobility=True,
-                 skip=lambda p:p.region=="Pelvis",link=lambda p:(p.side,lower(p)))
+                 skip=lambda p:p.region=="Pelvis",
+                 link=lambda p:("textile",p.id) if p.id.startswith(("C-KN01-","C-KN02-")) else (p.side,lower(p)),
+                 deform=textile)
     full=check.report["mobility"]["seated after release"]
     check.travel("added belt",leg,sit,angles,mobility=True,
-                 skip=lambda p:not leg(p) and p.region!="Pelvis")
+                 skip=lambda p:not leg(p) and p.region!="Pelvis",deform=textile)
     extra=check.report["mobility"]["added belt"]
     result={}
     for state in ("complete","apronOff","beltOff"):

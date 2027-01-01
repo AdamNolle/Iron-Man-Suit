@@ -11,3 +11,14 @@ __pycache__/
 /costs/.*.tmp.txt
 *.pyc
 *.blend1
+# Keep fitted exports and originals local, even if dragged next to this file.
+*.xlsm
+*.ply
+*.pcd
+*.blend
+cell-map.json
+fullbody*.*
+/Workshop/
+/*.xlsx
+/mark46-fit*
+/private-*/

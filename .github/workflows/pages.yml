@@ -3,7 +3,7 @@ name: Build dashboard
 on:
   push:
     branches: [main]
-    paths: [dashboard/**, .github/workflows/pages.yml]
+    paths: [dashboard/**, .github/workflows/pages.yml, tools/check_pages.py]
   workflow_dispatch:
 
 permissions:
@@ -17,29 +17,21 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate dashboard
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the independent display and site file list
         run: |
-          python -m json.tool dashboard/project.json > /dev/null
-          python -c "import json; data = json.load(open('dashboard/reference/catalog.json', encoding='utf-8')); assert data['demo'] is True and not any('bounds' in p or 'printPose' in p or 'file' in p for p in data['parts'])"
-          node --check dashboard/app.js
-          for file in assembly production scene photography studio; do node --input-type=module --check < dashboard/"$file".js; done
-          python - <<'PY'
-          import json, pathlib
-          root = pathlib.Path("dashboard/reference")
-          files = json.loads((root / "catalog.json").read_text())["meshFiles"]
-          assert set(files) == {file.name for file in root.glob("shells*.glb")}
-          assert files and all(0 < (root / f).stat().st_size < 48_000_000 for f in files)
-          assert not list(root.glob("*.blend*"))
-          PY
-          test -s dashboard/reference/stock.glb
-          test -s dashboard/assets/coupon.webp
-      - name: Upload dashboard files
-        uses: actions/upload-pages-artifact@v3
+          python tools/check_pages.py
+          for file in dashboard/*.js dashboard/vendor/*.js; do
+            node --input-type=module --check < "$file"
+          done
+      - name: Upload the checked site only
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dashboard
   deploy:
-    if: vars.DEPLOY_PAGES == 'true' && github.event.repository.private == true
+    if: github.repository == 'AdamNolle/Iron-Man-Suit' && github.event.repository.private == false && github.ref == 'refs/heads/main'
     needs: dashboard
     runs-on: ubuntu-latest
     permissions:
@@ -49,16 +41,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Require restricted site visibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          private_site="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.public == false')"
-          if [ "$private_site" != true ]; then
-            echo "This site requires private Pages access control. Publication is disabled."
-            exit 1
-          fi
-      - name: Deploy to GitHub Pages
+      - name: Deploy sample dashboard
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

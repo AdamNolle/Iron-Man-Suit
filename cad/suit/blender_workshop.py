@@ -31,7 +31,8 @@ opts=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv els
 home=ROOT/"dashboard"/"reference" if opts.demo else ROOT/"private"/opts.workshop
 draft_dir=ROOT/"build"/"studio"/("demo" if opts.demo else "fitted")
 draft_dir.mkdir(exist_ok=True,parents=True)
-catalog=json.loads((home/("catalog.json" if opts.demo else "manifest.json")).read_text(encoding="utf-8"))
+raw=draft_dir/"geometry" if opts.demo else home
+catalog=json.loads((raw/("catalog.json" if opts.demo else "manifest.json")).read_text(encoding="utf-8"))
 out=opts.output_dir.resolve() if opts.output_dir else (draft_dir if opts.draft else home)
 out.mkdir(exist_ok=True,parents=True)
 scene_path=(draft_dir/"Study.blend" if opts.demo else out/"Workshop.blend")
@@ -416,7 +417,7 @@ def tailor(ob,web=False):
 
 def load(file):
     original=set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(home/file),merge_vertices=False)
+    bpy.ops.import_scene.gltf(filepath=str(raw/file),merge_vertices=False)
     objects=[ob for ob in bpy.data.objects if ob not in original]
     result={}
     for ob in objects:
@@ -527,7 +528,7 @@ def dress_eyelets(objects):
     identity=guides.get("shapeId")
     if identity is not None and identity!=catalog.get("shapeId"):
         raise ValueError("Regenerate the current tie chart before dressing the panels")
-    if not identity and path.stat().st_mtime_ns<(home/("catalog.json" if opts.demo else "manifest.json")).stat().st_mtime_ns:
+    if not identity and path.stat().st_mtime_ns<(raw/("catalog.json" if opts.demo else "manifest.json")).stat().st_mtime_ns:
         raise ValueError("Older tie chart. Run the registration check again.")
     count=0
     shader={name:paint("Knit tie • "+name,c,.07,.56,bevel=False) for name,c in

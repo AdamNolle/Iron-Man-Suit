@@ -1,4 +1,4 @@
-"""Build a non-fitted display for the disabled-until-private Pages snapshot.
+"""Build a non-fitted display for the public Pages dashboard.
 
 This entry point uses the same garment solver with an independent layout.
 It never reads a fitted profile or scan. Do not substitute workshop exports.
@@ -72,8 +72,10 @@ def main():
     rig=Stance(form,reg.parts)
     garment_variants(forms,reg,rig,form.mesh())
     from build import open_cords
-    open_cords(reg,DEST)
-    scene_export(forms,DEST/"stock.glb")
+    raw=ROOT/"build"/"studio"/"demo"/"geometry"
+    raw.mkdir(parents=True,exist_ok=True)
+    open_cords(reg,raw)
+    scene_export(forms,raw/"stock.glb")
     light_armor(scene,reg)
     # Balance by the number of indexed bytes. A single high-detail GLB can
     # exceed the per-file limit even though the entire Pages site fits.
@@ -88,7 +90,7 @@ def main():
         sizes[i]+=geometry_cost(mesh)
     files=[]
     for i,chunk in enumerate(buckets,1):
-        file=DEST/f"shells-{i}.glb"
+        file=raw/f"shells-{i}.glb"
         scene_export(chunk,file)
         if file.stat().st_size>=48_000_000:
             raise ValueError(f"Rebalance reference meshes before check-in: {file.name}")
@@ -103,7 +105,7 @@ def main():
     preview.write_text(json.dumps(routes,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     from ribbon_tabs import chart
     data=dict(ribbonTabs=chart(reg),parts=items,meshFiles=files,shapeId=routes["shapeId"],belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1",fitMethod="tape")
-    (DEST/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
+    (raw/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     print(len(items),"mannequin items")
 
 

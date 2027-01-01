@@ -74,7 +74,7 @@ def read_source(mode: str) -> tuple[list[Path], list[dict]]:
         manifest = json.loads((DEMO / "catalog.json").read_text(encoding="utf-8"))
         if not manifest.get("demo") or manifest.get("revision") != "C1":
             raise RuntimeError("Dashboard source must be the synthetic C1 reference catalog")
-        glb = [DEMO / filename for filename in manifest.get("meshFiles", ["shells.glb"])]
+        glb = [ROOT / "build" / "studio" / "demo" / "geometry" / filename for filename in manifest.get("meshFiles", ["shells.glb"])]
     parts = manifest.get("parts")
     if not isinstance(parts, list) or not parts:
         raise RuntimeError(f"No parts are listed for {mode} source")

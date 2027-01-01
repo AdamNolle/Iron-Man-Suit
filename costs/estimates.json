@@ -1,20 +1,19 @@
 {
-  "schemaVersion": 2,
-  "updatedAt": "2027-01-01",
+  "schemaVersion": 3,
   "currency": "USD",
+  "updatedAt": "2027-01-01",
   "source": {
     "revision": "C1",
-    "printer": "Original Prusa i3 MK3S & MK3S+",
+    "preview": false,
+    "printer": "Original Prusa i3 MK3S+",
     "profile": "0.20mm QUALITY @MK3",
     "material": "Generic PETG",
     "supportStyle": "snug",
     "slicerVersion": "PrusaSlicer-2.9.8 based on Slic3r (with GUI support)",
     "plateCount": 328,
     "wearablePartCount": 601,
-    "verifiedWearablePlateCount": 328,
-    "extraPlateCount": 2,
     "warningCount": 0,
-    "extraDescription": "Hand-test fit kit (Black) plus finish coupon kit (Red); counted once per scenario."
+    "aggregateOnly": true
   },
   "groups": {
     "common": {
@@ -22,36 +21,21 @@
       "partCount": 320,
       "filamentGrams": 6709.07,
       "estimatedSeconds": 2455308,
-      "printHours": 682.03,
-      "verifiedPlateCount": 161,
-      "warningCount": 0
+      "printHours": 682.03
     },
     "mark43": {
       "plateCount": 80,
       "partCount": 126,
       "filamentGrams": 3024.88,
       "estimatedSeconds": 1128250,
-      "printHours": 313.402778,
-      "verifiedPlateCount": 80,
-      "warningCount": 0
+      "printHours": 313.40277777777777
     },
     "mark46": {
       "plateCount": 87,
       "partCount": 155,
       "filamentGrams": 3017.74,
       "estimatedSeconds": 1121222,
-      "printHours": 311.450556,
-      "verifiedPlateCount": 87,
-      "warningCount": 0
-    },
-    "extras": {
-      "plateCount": 2,
-      "partCount": 12,
-      "filamentGrams": 76.97,
-      "estimatedSeconds": 26037,
-      "printHours": 7.2325,
-      "verifiedPlateCount": 2,
-      "warningCount": 0
+      "printHours": 311.4505555555556
     }
   },
   "groupsByColor": {
@@ -61,36 +45,21 @@
         "partCount": 211,
         "filamentGrams": 5726.56,
         "estimatedSeconds": 2081708,
-        "printHours": 578.252222,
-        "verifiedPlateCount": 117,
-        "warningCount": 0
+        "printHours": 578.2522222222223
       },
       "mark43": {
         "plateCount": 38,
         "partCount": 44,
         "filamentGrams": 1605.7,
         "estimatedSeconds": 591204,
-        "printHours": 164.223333,
-        "verifiedPlateCount": 38,
-        "warningCount": 0
+        "printHours": 164.22333333333333
       },
       "mark46": {
         "plateCount": 51,
         "partCount": 64,
         "filamentGrams": 2378.34,
         "estimatedSeconds": 874317,
-        "printHours": 242.865833,
-        "verifiedPlateCount": 51,
-        "warningCount": 0
-      },
-      "extras": {
-        "plateCount": 1,
-        "partCount": 5,
-        "filamentGrams": 58.48,
-        "estimatedSeconds": 19021,
-        "printHours": 5.283611,
-        "verifiedPlateCount": 1,
-        "warningCount": 0
+        "printHours": 242.86583333333334
       }
     },
     "Gold": {
@@ -99,36 +68,21 @@
         "partCount": 25,
         "filamentGrams": 185.71,
         "estimatedSeconds": 68760,
-        "printHours": 19.1,
-        "verifiedPlateCount": 9,
-        "warningCount": 0
+        "printHours": 19.1
       },
       "mark43": {
         "plateCount": 28,
         "partCount": 41,
         "filamentGrams": 1193.3,
         "estimatedSeconds": 448456,
-        "printHours": 124.571111,
-        "verifiedPlateCount": 28,
-        "warningCount": 0
+        "printHours": 124.57111111111111
       },
       "mark46": {
         "plateCount": 13,
         "partCount": 27,
         "filamentGrams": 398.77,
         "estimatedSeconds": 156996,
-        "printHours": 43.61,
-        "verifiedPlateCount": 13,
-        "warningCount": 0
-      },
-      "extras": {
-        "plateCount": 0,
-        "partCount": 0,
-        "filamentGrams": 0,
-        "estimatedSeconds": 0,
-        "printHours": 0,
-        "verifiedPlateCount": 0,
-        "warningCount": 0
+        "printHours": 43.61
       }
     },
     "Silver": {
@@ -137,36 +91,21 @@
         "partCount": 67,
         "filamentGrams": 607.16,
         "estimatedSeconds": 240714,
-        "printHours": 66.865,
-        "verifiedPlateCount": 26,
-        "warningCount": 0
+        "printHours": 66.865
       },
       "mark43": {
         "plateCount": 14,
         "partCount": 41,
         "filamentGrams": 225.88,
         "estimatedSeconds": 88590,
-        "printHours": 24.608333,
-        "verifiedPlateCount": 14,
-        "warningCount": 0
+        "printHours": 24.608333333333334
       },
       "mark46": {
         "plateCount": 12,
         "partCount": 28,
         "filamentGrams": 227.82,
         "estimatedSeconds": 84977,
-        "printHours": 23.604722,
-        "verifiedPlateCount": 12,
-        "warningCount": 0
-      },
-      "extras": {
-        "plateCount": 0,
-        "partCount": 0,
-        "filamentGrams": 0,
-        "estimatedSeconds": 0,
-        "printHours": 0,
-        "verifiedPlateCount": 0,
-        "warningCount": 0
+        "printHours": 23.60472222222222
       }
     },
     "Black": {
@@ -175,36 +114,21 @@
         "partCount": 14,
         "filamentGrams": 181.84,
         "estimatedSeconds": 62221,
-        "printHours": 17.283611,
-        "verifiedPlateCount": 7,
-        "warningCount": 0
+        "printHours": 17.28361111111111
       },
       "mark43": {
         "plateCount": 0,
         "partCount": 0,
         "filamentGrams": 0,
         "estimatedSeconds": 0,
-        "printHours": 0,
-        "verifiedPlateCount": 0,
-        "warningCount": 0
+        "printHours": 0
       },
       "mark46": {
         "plateCount": 1,
         "partCount": 8,
         "filamentGrams": 1.92,
         "estimatedSeconds": 824,
-        "printHours": 0.228889,
-        "verifiedPlateCount": 1,
-        "warningCount": 0
-      },
-      "extras": {
-        "plateCount": 1,
-        "partCount": 7,
-        "filamentGrams": 18.49,
-        "estimatedSeconds": 7016,
-        "printHours": 1.948889,
-        "verifiedPlateCount": 1,
-        "warningCount": 0
+        "printHours": 0.2288888888888889
       }
     },
     "Translucent": {
@@ -213,39 +137,74 @@
         "partCount": 3,
         "filamentGrams": 7.8,
         "estimatedSeconds": 1905,
-        "printHours": 0.529167,
-        "verifiedPlateCount": 2,
-        "warningCount": 0
+        "printHours": 0.5291666666666667
       },
       "mark43": {
         "plateCount": 0,
         "partCount": 0,
         "filamentGrams": 0,
         "estimatedSeconds": 0,
-        "printHours": 0,
-        "verifiedPlateCount": 0,
-        "warningCount": 0
+        "printHours": 0
       },
       "mark46": {
         "plateCount": 10,
         "partCount": 28,
         "filamentGrams": 10.89,
         "estimatedSeconds": 4108,
-        "printHours": 1.141111,
-        "verifiedPlateCount": 10,
-        "warningCount": 0
-      },
-      "extras": {
-        "plateCount": 0,
-        "partCount": 0,
-        "filamentGrams": 0,
-        "estimatedSeconds": 0,
-        "printHours": 0,
-        "verifiedPlateCount": 0,
-        "warningCount": 0
+        "printHours": 1.1411111111111112
       }
     }
   },
+  "testTickets": [
+    {
+      "id": "fit-calibration-kit",
+      "name": "Hand-assembly gauge set",
+      "color": "Black",
+      "scope": "wearer",
+      "copies": 1,
+      "source": "Verified C1 auxiliary plate",
+      "plateCount": 1,
+      "partCount": 7,
+      "filamentGrams": 18.49,
+      "estimatedSeconds": 7016
+    },
+    {
+      "id": "finish-test-kit",
+      "name": "Color, fit and finish coupons",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Verified C1 auxiliary plate",
+      "plateCount": 1,
+      "partCount": 5,
+      "filamentGrams": 58.48,
+      "estimatedSeconds": 19021
+    },
+    {
+      "id": "engraving-coupon-mk3s",
+      "name": "Two detail and coating coupons",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Separate verified MK3S+ PETG coupon slice",
+      "plateCount": 1,
+      "partCount": 2,
+      "filamentGrams": 20.06,
+      "estimatedSeconds": 5353
+    },
+    {
+      "id": "dead-fit-gauges",
+      "name": "Inert electrical fit gauges",
+      "color": "Red",
+      "scope": "workshop",
+      "copies": 1,
+      "source": "Separate verified MK3S+ PETG dead-fit slice",
+      "plateCount": 1,
+      "partCount": 6,
+      "filamentGrams": 42.71,
+      "estimatedSeconds": 13587
+    }
+  ],
   "consumables": {
     "byMark": {
       "43": {
@@ -253,176 +212,50 @@
         "overlay1mmPieces": 112,
         "softTabSets": 114,
         "stitchFreeOverlayTabSets": 114,
-        "digitTabSets": 0,
-        "overlayCount": 38,
-        "digitCount": 0
+        "digitTabSets": 0
       },
       "46": {
         "primary2mmPieces": 156,
         "overlay1mmPieces": 110,
         "softTabSets": 201,
         "stitchFreeOverlayTabSets": 201,
-        "digitTabSets": 0,
-        "overlayCount": 67,
-        "digitCount": 0
+        "digitTabSets": 0
       },
       "Common": {
         "primary2mmPieces": 480,
         "overlay1mmPieces": 114,
         "softTabSets": 192,
         "stitchFreeOverlayTabSets": 108,
-        "digitTabSets": 84,
-        "overlayCount": 36,
-        "digitCount": 28
+        "digitTabSets": 84
       }
-    },
-    "rule": "Join each plate part ID to manifest.json; count details.eyeletPairs for 2 mm pieces, details.stitches.length for 1 mm pieces, and three pre-cut soft tabs per stitch-free overlay part and per digit part."
-  },
-  "assumptions": {
-    "salesTaxRate": 0.0825,
-    "spareAllowanceRate": 0.1,
-    "contingencyRate": 0.15,
-    "shippingUsd": {
-      "oneSuit": 35,
-      "sharedBaseBothPanels": 50,
-      "twoSuits": 65
-    },
-    "printerAverageDrawKw": 0.1,
-    "electricityUsdPerKwh": 0.18,
-    "petgRollKg": 1,
-    "colorFilamentUsdPerRoll": {
-      "low": {
-        "Red": 25.49,
-        "Gold": 25.49,
-        "Silver": 25.49,
-        "Black": 25.49,
-        "Translucent": 25.49
-      },
-      "budget": {
-        "Red": 25.49,
-        "Gold": 25.49,
-        "Silver": 25.49,
-        "Black": 25.49,
-        "Translucent": 25.49
-      },
-      "high": {
-        "Red": 32.29,
-        "Gold": 32.29,
-        "Silver": 32.29,
-        "Black": 32.29,
-        "Translucent": 32.29
-      }
-    },
-    "petgPriceUsdPerKg": {
-      "low": 25.49,
-      "budget": 25.49,
-      "high": 27.99
     }
   },
-  "scenarios": {
-    "mark43Alone": {
-      "printColor": {
-        "lowUsd": 1041.127330875,
-        "budgetUsd": 1520.7154246249997,
-        "highUsd": 2248.3710045
-      },
-      "fullyFinished": {
-        "lowUsd": 1436.873093375,
-        "budgetUsd": 2095.75181925,
-        "highUsd": 3239.7894544999995
-      },
-      "filamentKg": 9.81092,
-      "printHours": 1002.665278,
-      "rollsByColor": {
-        "Red": 9,
-        "Gold": 2,
-        "Silver": 1,
-        "Black": 1,
-        "Translucent": 1
-      },
-      "petgRolls": 14,
-      "printedEnergyUsd": 18.047975004,
-      "includesGenericTestsOnce": true
+  "optionalFootwear": {
+    "material": "OVERTURE TPU 95A matte black, 1.75 mm, 1 kg roll",
+    "rollPriceUsd": 22.99,
+    "reviewDate": "2027-01-01",
+    "optional": true,
+    "trainerIncludedOnce": true,
+    "shoePairAndLatchCoupon": {
+      "rawFilamentGrams": 828.94,
+      "printHours": 138.86,
+      "reserveRate": 0.15,
+      "reservedGrams": 953.28,
+      "wholeRolls": 1,
+      "printerEnergyUsd": 2.5
     },
-    "mark46Alone": {
-      "printColor": {
-        "lowUsd": 1066.973142125,
-        "budgetUsd": 1554.257053125,
-        "highUsd": 2297.6329144999995
-      },
-      "fullyFinished": {
-        "lowUsd": 1462.718904625,
-        "budgetUsd": 2129.29344775,
-        "highUsd": 3289.0513645
-      },
-      "filamentKg": 9.803779999999998,
-      "printHours": 1000.7130559999999,
-      "rollsByColor": {
-        "Red": 9,
-        "Gold": 1,
-        "Silver": 1,
-        "Black": 1,
-        "Translucent": 1
-      },
-      "petgRolls": 13,
-      "printedEnergyUsd": 18.012835008,
-      "includesGenericTestsOnce": true
+    "splitLastPair": {
+      "rawFilamentGrams": 339.56,
+      "printHours": 56.88,
+      "reserveRate": 0.15,
+      "reservedGrams": 390.49,
+      "wholeRolls": 1,
+      "printerEnergyUsd": 1.02,
+      "scope": "one reusable workshop pair for the selected size"
     },
-    "sharedBaseBothPanels": {
-      "printColor": {
-        "lowUsd": 1218.481375375,
-        "budgetUsd": 1786.221557625,
-        "highUsd": 2660.3790069999995
-      },
-      "fullyFinished": {
-        "lowUsd": 1625.1820378750003,
-        "budgetUsd": 2381.79838975,
-        "highUsd": 3686.0315195
-      },
-      "filamentKg": 12.828659999999998,
-      "printHours": 1314.1158340000002,
-      "rollsByColor": {
-        "Red": 11,
-        "Gold": 2,
-        "Silver": 2,
-        "Black": 1,
-        "Translucent": 1
-      },
-      "petgRolls": 17,
-      "printedEnergyUsd": 23.654085012000003,
-      "includesGenericTestsOnce": true
-    },
-    "twoCompleteSets": {
-      "printColor": {
-        "lowUsd": 2104.235663,
-        "budgetUsd": 3068.6179177499994,
-        "highUsd": 4535.2922965
-      },
-      "fullyFinished": {
-        "lowUsd": 2895.727188,
-        "budgetUsd": 4218.690706999999,
-        "highUsd": 6518.129196499999
-      },
-      "filamentKg": 19.53773,
-      "printHours": 1996.1458340000001,
-      "rollsByColor": {
-        "Red": 18,
-        "Gold": 3,
-        "Silver": 2,
-        "Black": 1,
-        "Translucent": 1
-      },
-      "petgRolls": 25,
-      "printedEnergyUsd": 35.930625012,
-      "includesGenericTestsOnce": true
+    "combinedWithLasts": {
+      "reservedGrams": 1343.77,
+      "wholeRolls": 2
     }
-  },
-  "budgetMethod": {
-    "printColorOnly": "raw PETG masses by color, 10% spare per color, rounded to whole 1 kg rolls",
-    "fullyFinished": "print-color baseline plus optional DIY 1K supplies and PPE",
-    "nonFilamentSpareAllowanceRate": 0.1,
-    "salesTaxRate": 0.0825,
-    "contingencyRate": 0.15,
-    "sourceDetailExcluded": true
   }
 }

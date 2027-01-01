@@ -1,4 +1,4 @@
-# Mark 46 Build Workbench
+# Armory · Mark 43 and Mark 46
 
 Run these commands from the repository root on Windows. The dashboard uses Python 3.11 or later and no Python web dependencies.
 
@@ -34,6 +34,8 @@ The dashboard uses Instrument Serif and Archivo under the SIL Open Font License.
 
 ## GitHub Pages
 
-The repository is private. GitHub returned HTTP 422 for Pages on the current plan, so the `Build dashboard` workflow uploads a static Pages artifact from `dashboard/` inside the private repository. Local reports, private fittings, and CAD downloads remain outside that artifact. The Pages version shows a committed snapshot and links to files in the private repository.
+[Open the sample dashboard](https://adamnolle.github.io/Iron-Man-Suit/). The public site uses the example in `cad/suit/display_form.py`. Every wearer-specific export and the editable master scene belong under a Git-ignored directory. The Pages version writes changes to the current browser only. Use the loopback workbench for the fitted model, shared local status and print files.
 
-If the GitHub plan later supports the intended Pages access, first confirm the site's audience in repository settings. Select **GitHub Actions** as the Pages source, set the repository Actions variable `DEPLOY_PAGES` to `true`, and run **Build dashboard**. GitHub will report the deployment URL in the workflow environment.
+The Build dashboard workflow checks a list of allowed site files, the identities embedded in the lightweight display meshes, the part and thumbnail names and all 19 camera views for each suit. GitHub Actions publishes only `dashboard/` on the public project's main branch. Run `python tools/check_pages.py` before a push. Check the full staged file list too. Keeping a file outside the Pages package does not make a tracked file private.
+
+Build the display with `cad/suit/display_form.py`, then `node tools/mesh-preview.mjs`. The original sample meshes stay in `build/studio/demo/geometry` for Blender and the manual illustrations. Use Blender's background mode to run `cad/suit/blender_workshop.py -- --demo` and `tools/render_parts.py -- --demo-only`. The sample preview encoder uses meshoptimizer 1.3.0 installed under `build/viewer`. Bundle `tools/viewer-entry.mjs` against Three.js 0.188.0 with esbuild for `dashboard/vendor/viewer.js`. No CDN or login is needed to use the viewer.

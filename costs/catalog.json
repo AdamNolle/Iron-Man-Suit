@@ -78,6 +78,58 @@
       "evidence": "Walmart listing example $30.99, in stock at review; product page describes mesh upper, lace closure and rubber outsole."
     },
     {
+      "id": "tpu-footwear-roll",
+      "name": "Optional TPU printed footwear pair + latch coupon \u00b7 1 kg Overture roll",
+      "scope": "per wearer; optional",
+      "unit": "whole 1 kg roll",
+      "low": 22.99,
+      "budget": 22.99,
+      "high": 22.99,
+      "defaultQty": 0,
+      "sourceStatus": "manufacturer retail listing; optional trial material",
+      "url": "https://overture3d.com/products/overture-tpu",
+      "evidence": "Optional TPU 95A material for the printed footwear pair and latch coupon. 822.32 g + 6.62 g; with 15% reserve, 953.28 g rounds to one roll. Uses the already-budgeted trainer pair once; no additional trainer purchase."
+    },
+    {
+      "id": "tpu-footwear-energy",
+      "name": "Optional TPU footwear pair + coupon printer electricity",
+      "scope": "per wearer; optional",
+      "unit": "print-energy allowance",
+      "low": 2.5,
+      "budget": 2.5,
+      "high": 2.5,
+      "defaultQty": 0,
+      "sourceStatus": "derived planning allowance",
+      "url": "",
+      "evidence": "138.86 cumulative printer hours \u00d7 0.10 kW \u00d7 $0.18/kWh. Added only when the optional TPU footwear roll is selected."
+    },
+    {
+      "id": "tpu-lasts-roll",
+      "name": "Optional split-lasting pair \u00b7 1 kg Overture TPU roll",
+      "scope": "one reusable workshop pair; optional",
+      "unit": "whole 1 kg roll",
+      "low": 22.99,
+      "budget": 22.99,
+      "high": 22.99,
+      "defaultQty": 0,
+      "sourceStatus": "manufacturer retail listing; optional trial material",
+      "url": "https://overture3d.com/products/overture-tpu",
+      "evidence": "One reusable split-last pair for the selected size. 339.56 g; with 15% reserve, 390.49 g rounds to one additional roll when selected."
+    },
+    {
+      "id": "tpu-lasts-energy",
+      "name": "Optional split-lasting pair printer electricity",
+      "scope": "one reusable workshop pair; optional",
+      "unit": "print-energy allowance",
+      "low": 1.02,
+      "budget": 1.02,
+      "high": 1.02,
+      "defaultQty": 0,
+      "sourceStatus": "derived planning allowance",
+      "url": "",
+      "evidence": "56.88 cumulative printer hours \u00d7 0.10 kW \u00d7 $0.18/kWh. Added only when the optional last roll is selected."
+    },
+    {
       "id": "gloves",
       "name": "Soft stretch knit touchscreen gloves",
       "scope": "per wearer",
@@ -273,5 +325,24 @@
         "plateCount": 1
       }
     }
-  ]
+  ],
+  "optionalFootwear": {
+    "sourceStatus": "C1 internal footwear aggregate; geometry and fitted dimensions stay private",
+    "material": "OVERTURE TPU 95A matte black, 1.75 mm, 1 kg roll",
+    "rollPriceUsd": 22.99,
+    "url": "https://overture3d.com/products/overture-tpu",
+    "reserveRate": 0.15,
+    "wearablePairAndLatchCoupon": {
+      "pairFilamentGrams": 822.32,
+      "pairPrintHours": 137.75,
+      "couponFilamentGrams": 6.62,
+      "couponPrintHours": 1.11
+    },
+    "splitLastPair": {
+      "filamentGrams": 339.56,
+      "printHours": 56.88
+    },
+    "lastsScope": "one reusable workshop pair for the selected size",
+    "trainerRule": "The existing trainer pair remains counted once per wearer; optional TPU adds no trainer purchase."
+  }
 }

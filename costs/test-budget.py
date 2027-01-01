@@ -11,7 +11,9 @@ ROOT=Path(__file__).resolve().parents[1]
 XML={"s":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 BANDS=("low","budget","high")
 GROUPS=("common","mark43","mark46")
-WEARABLE=("shirt","leggings","trainers","gloves","textile-kit","soft-hip-belt","carrier-cord","test-supplies")
+WEARABLE=("shirt","leggings","trainers","tpu-footwear-roll","tpu-footwear-energy",
+          "tpu-lasts-roll","tpu-lasts-energy","gloves","textile-kit","soft-hip-belt",
+          "carrier-cord","test-supplies")
 CASES=(
     ("sharedBaseBothPanels",(1,1,1),1,"sharedSkins"),
     ("mark43Alone",(1,1,0),1,"single"),
@@ -60,7 +62,11 @@ def cost_check(model, catalog, parts):
         options=[D(.9),D(1),D(1.3)]
         current=[]
         for i,band in enumerate(BANDS):
-            wearable=sum(D(data[item][band])*wearers for item in WEARABLE)
+            wearable=Decimal(0)
+            for item in WEARABLE:
+                line=data[item]
+                factor=wearers if line["scope"].lower().startswith("per wearer") else 1
+                wearable+=D(line[band])*factor*D(line.get("defaultQty",1))
             wearable+=sum(D(data[item][band])*count for item,count in counts.items())
             rolls_cost=sum(rolls.values())*D(rates["petgUsdPerRoll"][band])
             shipping=D(rates["shippingUsd"][ship])*[D(.6),D(1),D(1.7)][i]
@@ -75,6 +81,27 @@ def cost_check(model, catalog, parts):
             current.append((base,lig,audio,finish,finished))
         expected[key]=current
     return expected
+
+
+def optional_footwear_check(model,catalog):
+    option=model["optionalFootwear"]
+    source=catalog["optionalFootwear"]
+    assert option["trainerIncludedOnce"] is True
+    assert D(option["shoePairAndLatchCoupon"]["rawFilamentGrams"])==D("828.94")
+    assert D(option["shoePairAndLatchCoupon"]["reservedGrams"])==D("953.28")
+    assert option["shoePairAndLatchCoupon"]["wholeRolls"]==1
+    assert D(option["shoePairAndLatchCoupon"]["printHours"])==D("138.86")
+    assert D(option["shoePairAndLatchCoupon"]["printerEnergyUsd"])==D("2.50")
+    assert D(option["splitLastPair"]["reservedGrams"])==D("390.49")
+    assert option["splitLastPair"]["wholeRolls"]==1
+    assert D(option["splitLastPair"]["printHours"])==D("56.88")
+    assert D(option["splitLastPair"]["printerEnergyUsd"])==D("1.02")
+    assert option["combinedWithLasts"]["wholeRolls"]==2
+    assert D(source["rollPriceUsd"])==D("22.99")
+    rows={row["id"]:row for row in catalog["lines"]}
+    assert rows["trainers"].get("defaultQty",1)==1
+    assert all(rows[item]["defaultQty"]==0 for item in
+               ("tpu-footwear-roll","tpu-footwear-energy","tpu-lasts-roll","tpu-lasts-energy"))
 
 
 def workbook_check(workbook, expected, catalog_prices):
@@ -114,5 +141,6 @@ if __name__=="__main__":
     catalog=json.loads((ROOT/"costs/catalog.json").read_text(encoding="utf8"))
     lighting=json.loads((ROOT/"electronics/tool-free.json").read_text(encoding="utf8"))
     expected=cost_check(model,catalog,lighting)
+    optional_footwear_check(model,catalog)
     workbook_check(options.workbook,expected,lighting["partsSubtotalCents"])
     print("Four cases and three price bands reconciled from the saved workbook. No formula errors or fitted input paths.")

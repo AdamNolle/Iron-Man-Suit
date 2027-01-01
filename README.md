@@ -1,6 +1,12 @@
-# Mark 46 wearable suit
+# Armory · Mark 43 and Mark 46
 
-A custom-fit Iron Man costume for the Original Prusa i3 MK3S+. This repository starts with the wearer’s measurements. The armor, lift-up faceplate, lighting, electronics and local Jarvis voice system are planned work.
+[Open the interactive dashboard](https://adamnolle.github.io/Iron-Man-Suit/) · [Build references](docs/REFERENCE-MODELS.md) · [Printed footwear study](cad/footwear/README.md)
+
+Two wearable costume studies share an underlayer, mechanical interfaces and optional plug-in lighting. The outer panels change between the red and gold Mark 43 and the more heavily segmented Mark 46. Mechanical parts target the Original Prusa i3 MK3S+.
+
+**Prototype stage.** Start with paper templates and bench checks. A digital clearance calculation cannot establish fit, traction, sight, electrical safety or unaided escape. Whole-suit printing and wear remain on hold.
+
+The public viewer uses a separate sample figure. Pick either suit, drag it to turn, select a part or use **Fit** to compare the armor with its base. The build log you edit on Pages stays in that browser. Completed measurement sheets, scan data, wearer-specific CAD, camera studies and local service settings stay outside the repository.
 
 ## Resume the project
 
@@ -8,7 +14,7 @@ Read the [current handoff](docs/HANDOFF.md) for progress, decisions, open questi
 
 ## Build Workbench
 
-Open the [localhost dashboard](http://localhost:48046/) for build progress, activity, project files, and CAD and MCP reports. Start it from the repository root with `python tools/workbench.py serve`. The [workbench setup](docs/WORKBENCH.md) covers tool checks, CAD paths, and the private GitHub Pages workflow.
+Open the [localhost dashboard](http://localhost:48046/) for build progress, activity, project files, and CAD and MCP reports. Start it from the repository root with `python tools/workbench.py serve`. The [workbench setup](docs/WORKBENCH.md) covers tool checks, CAD paths, and the sample-only GitHub Pages build.
 
 ## Start with one sheet
 
@@ -47,6 +53,6 @@ Gather a flexible non-stretch tape, a rigid ruler, two flat books, a waist ribbo
 3. **Body.** Check inexpensive cardboard templates at the collar, shoulders, elbows, hips and knees while moving. Plan chest light depth outside the full-inhale envelope. Keep the original shoe soles on the ground.
 4. **Print layout.** The installed PrusaSlicer profile for Original Prusa i3 MK3S & MK3S+ uses a 250 × 210 mm bed and 210 mm maximum height. Check each oriented part with supports and brim in the slicer. Divide large shells along armor seams and test the joints on small prints.
 
-## Planned tools
+## Design tools
 
 Use Blender for the body reference and outer surfaces, Fusion 360 for panel interfaces and hinges, OpenSCAD for adjustable fit gauges and test pieces, and KiCad for lighting and audio electronics. Keep the server responsible for local Jarvis conversation. The faceplate must remain independently operable. No server credentials belong in this repository.

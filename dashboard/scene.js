@@ -1,4 +1,4 @@
-import * as T from "./vendor/viewer.mjs";
+import * as T from "./vendor/viewer.js";
 
 const orbit = (angle, pitch) => new T.Vector3(
   Math.sin(angle)*Math.cos(pitch), Math.sin(pitch), Math.cos(angle)*Math.cos(pitch)
@@ -21,7 +21,7 @@ export async function loadScene(host,data,callbacks) {
   const portrait=new T.PerspectiveCamera(34,1,.01,14);
   let camera=portrait, studio=true;
   studioLights(renderer,scene);
-  const loader=new T.GLTFLoader();
+  const loader=new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
   const base=data.demo?"reference/":"/workshop/";
   const names=data.demo&&data.meshFiles?.length?data.meshFiles:[data.demo?"shells.glb":"armor.glb"];
   const [assemblies,forms,cords]=await Promise.all([

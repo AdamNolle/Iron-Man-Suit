@@ -14,6 +14,7 @@ import trimesh
 
 from assembly import assembly, movement, shape_id
 from fitting import OUT, save_json, SIDES, transform_matrix
+from continuous_knit import pose_split_panel
 from geometry import BOTH, MARKS
 from mounts import survey
 from thickness import separation
@@ -233,8 +234,14 @@ class Check:
                         lambda p,d:turn(-d,[1,0,0],arm[:3,3]),range(0,91),mobility=True)
             self.travel(f"{side} elbow",lambda p:p.side==side and p.region in ("Forearms","Hands"),
                         lambda p,d:turn(-d,[1,0,0],elbow[:3]),range(0,126),mobility=True)
-            self.travel(f"{side} knee",lambda p:p.side==side and p.region in ("Shins","Boots"),
-                        lambda p,d:turn(d,[1,0,0],[s['cx']*sign,s['cy'],knee]),range(0,101),mobility=True)
+            def knit_knee(p,d):
+                if p.id.startswith(("C-KN01-","C-KN02-")):
+                    return pose_split_panel(p,f,self.reg.fit.body(),d)
+                return None
+            self.travel(f"{side} knee",lambda p:p.side==side and
+                        (p.region in ("Shins","Boots") or p.id in ("C-KN01-"+p.side[0].upper(),"C-KN02-"+p.side[0].upper())),
+                        lambda p,d:turn(d,[1,0,0],[s['cx']*sign,s['cy'],knee]),
+                        range(0,101),mobility=True,deform=knit_knee)
             self.travel(f"{side} stride",lambda p:p.side==side and p.region in ("Thighs","Knees","Shins","Boots"),
                         lambda p,d:turn(-d,[1,0,0],[s['cx']*sign,20,f.joint]),range(0,51),mobility=True)
 

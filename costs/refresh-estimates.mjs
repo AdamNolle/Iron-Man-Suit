@@ -123,6 +123,47 @@ const tidy = stats => ({ ...stats, filamentGrams: Math.round(stats.filamentGrams
 for (const key of Object.keys(groups)) groups[key] = tidy(groups[key]);
 for (const group of Object.values(groupsByColor)) for (const key of Object.keys(group)) group[key] = tidy(group[key]);
 
+const shoeOption = catalog.optionalFootwear;
+if (!shoeOption || !Number.isFinite(shoeOption.rollPriceUsd) || shoeOption.rollPriceUsd <= 0 ||
+    shoeOption.reserveRate < 0 || !shoeOption.wearablePairAndLatchCoupon || !shoeOption.splitLastPair) {
+  throw new Error('The optional TPU footwear aggregate is missing or invalid.');
+}
+const optionalFootwear = (() => {
+  const pairGrams = shoeOption.wearablePairAndLatchCoupon.pairFilamentGrams +
+                    shoeOption.wearablePairAndLatchCoupon.couponFilamentGrams;
+  const pairHours = shoeOption.wearablePairAndLatchCoupon.pairPrintHours +
+                    shoeOption.wearablePairAndLatchCoupon.couponPrintHours;
+  const lastsGrams = shoeOption.splitLastPair.filamentGrams;
+  const lastsHours = shoeOption.splitLastPair.printHours;
+  const reserve = shoeOption.reserveRate;
+  const rollKg = catalog.assumptions.petgRollKg;
+  const energy = hours => hours * catalog.assumptions.printAverageKw * catalog.assumptions.electricityUsdPerKwh;
+  const round2 = n => Math.round(n * 100) / 100;
+  return {
+    material: shoeOption.material, rollPriceUsd: shoeOption.rollPriceUsd,
+    reviewDate: catalog.reviewDate, optional: true,
+    trainerIncludedOnce: true,
+    shoePairAndLatchCoupon: {
+      rawFilamentGrams: round2(pairGrams), printHours: round2(pairHours),
+      reserveRate: reserve, reservedGrams: round2(pairGrams * (1 + reserve)),
+      wholeRolls: Math.ceil(pairGrams * (1 + reserve) / (rollKg * 1000)),
+      printerEnergyUsd: round2(energy(pairHours)),
+    },
+    splitLastPair: {
+      rawFilamentGrams: round2(lastsGrams), printHours: round2(lastsHours),
+      reserveRate: reserve, reservedGrams: round2(lastsGrams * (1 + reserve)),
+      wholeRolls: Math.ceil(lastsGrams * (1 + reserve) / (rollKg * 1000)),
+      printerEnergyUsd: round2(energy(lastsHours)),
+      scope: shoeOption.lastsScope,
+    },
+    combinedWithLasts: {
+      reservedGrams: round2(pairGrams * (1 + reserve)) + round2(lastsGrams * (1 + reserve)),
+      wholeRolls: Math.ceil((round2(pairGrams * (1 + reserve)) +
+                             round2(lastsGrams * (1 + reserve))) / (rollKg * 1000)),
+    },
+  };
+})();
+
 const snapshot = {
   schemaVersion: 3,
   currency: 'USD',
@@ -133,7 +174,7 @@ const snapshot = {
     slicerVersion: plates.profile.slicerVersion, plateCount: plates.plates.length, wearablePartCount: seen.size,
     warningCount: 0, aggregateOnly: true,
   },
-  groups, groupsByColor, testTickets, consumables: { byMark: consumables },
+  groups, groupsByColor, testTickets, consumables: { byMark: consumables }, optionalFootwear,
 };
 await fs.mkdir(scratch, { recursive: true });
 const temporary = await fs.mkdtemp(path.join(scratch, 'budget-'));

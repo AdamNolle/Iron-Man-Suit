@@ -11,6 +11,14 @@ The [editable Excel budget](../outputs/mark43-46-budget/Mark%2043%20and%2046%20S
 - The optional **$407.93** budget-band 1K finish package is a planning allowance before order charges. It covers four Specialty Plastic Primer #209460, two 2X gloss black #271903, four gloss red #271920, two Aluminum #314030, three Universal Metallic Pure Gold #245221, one Champagne Mist #261415, four 2X gloss clear #271913 and optional putty, abrasives, masking, cleaning supplies and PPE. Establish the full stack on a PETG coupon and use the product labels and SDS. Check the gold's clear-coat compatibility separately. Price commissioned, pre-cut specialty masks separately after reviewing an actual dry-fit sample.
 - Shipping, tax, contingencies and true energy consumption are editable planning inputs. The owned MK3S+, server and PC, labor, tools, custom soldering, metal hardware, stands and fans are outside the modeled spend.
 
+## Optional TPU footwear
+
+The default budget keeps the TPU option off: the four optional TPU BOM quantity factors start at zero, so the existing trainer pair is counted exactly once. The optional TPU footwear pair and latch coupon use a provisional 1 kg OVERTURE TPU 95A matte black roll at $22.99, with a 15% material reserve. The reviewed aggregate is 822.32 g for the pair plus 6.62 g for its coupon, or 953.28 g after reserve: one roll. At the current 0.10 kW and $0.18/kWh inputs, its 138.86 print hours add about $2.50 electricity.
+
+The split-last pair is a separate optional, reusable workshop item for the selected size. Its 339.56 g plus reserve rounds to one additional 1 kg roll ($22.99); 56.88 print hours add about $1.02 electricity. Selecting both means two rolls total. These TPU rows add only material and print energy; the regular trainer remains one pair per wearer and the ordinary O-series parts remain in the suit print totals. The last pair is a tooling option, not another shoe.
+
+To include the option in a rebuilt workbook, set the applicable highlighted `Qty factor` cells for the TPU roll and its electricity row to `1`. For a reusable split-last pair, also set its roll and electricity rows to `1`. Leave the option rows at `0` for the default PETG suit budget. The report in `estimates.json` carries only aggregate plate counts, grams, hours, reserve rolls and electricity; it contains no fitted geometry or personal dimensions. Verify the TPU coupon and latch, wear each printed shell over the actual trainer, and check flex, retention and sole contact before treating the estimate as a production cost.
+
 ## Refresh after the production slice
 
 Run from the repository root using the bundled Node.js runtime. On this Windows machine the selected runtime records its installed path here. The junction is only a local dependency reference.

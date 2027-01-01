@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T16:01:22Z",
+  "updated": "2027-01-01T16:34:55Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -27,6 +27,18 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T16:34:55Z",
+      "name": "Tested the sample figure on three screen sizes. Open Fit to compare the base with the shell."
+    },
+    {
+      "date": "2027-01-01T16:34:55Z",
+      "name": "Sliced the optional flexible shoe pair at 822 g and 138 hours. Physical fit, grip and retention are still untested."
+    },
+    {
+      "date": "2027-01-01T16:34:55Z",
+      "name": "Rechecked all 24 helmet removal paths after changing the second lift angle. The visor reach still needs shoulder clearance."
+    },
     {
       "date": "2027-01-01T16:01:22Z",
       "name": "Added a hooded fitting form with five fingers per hand and provisional feet. The scan no longer shapes any surface."
@@ -78,21 +90,21 @@
     {
       "date": "2027-01-01T14:49:20Z",
       "name": "The new figure will use measured loops and lengths. Conflicting waist and hip spans stay on the paper fitting list."
-    },
-    {
-      "date": "2027-01-01T14:49:20Z",
-      "name": "Six trial prints have revised supports. Both passes of the digital probe cleared 36 lace openings. Physical removal is untested."
-    },
-    {
-      "date": "2027-01-01T14:49:20Z",
-      "name": "A separate flexible print study is underway for the shoes. Existing shoe measurements describe the outside only."
-    },
-    {
-      "date": "2027-01-01T14:26:49Z",
-      "name": "Verified 459 paper outlines and 122 finish-placement cards. Check the scale on paper before using a template."
     }
   ],
   "files": [
+    {
+      "name": "Full-suit model references",
+      "category": "Design",
+      "format": "Guide",
+      "path": "docs/REFERENCE-MODELS.md"
+    },
+    {
+      "name": "Printed shoe prototype",
+      "category": "Design",
+      "format": "Guide",
+      "path": "cad/footwear/README.md"
+    },
     {
       "name": "Illustrated build guide",
       "category": "Guides",
@@ -488,6 +500,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Compare the new figure and both suits with Fit.",
+  "news": "Both suits now have 19 ray-traced views and a lighter 3D model.",
   "previewRevision": "figure-702-r1"
 }

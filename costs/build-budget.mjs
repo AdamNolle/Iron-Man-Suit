@@ -174,6 +174,10 @@ rows.push(
   row('shirt','Wearable','Wearer',1,'Pull-on soft shell base layer. Official listing snapshot. Fit soft garment before ordering armor.'),
   row('leggings','Wearable','Wearer',1,'Functional fly baseline. Confirm physical seated access before choosing size.'),
   row('trainers','Wearable','Wearer',1,'Mesh lace-up trainer example. Choose the actual stable sole, closure materials and fit.'),
+  row('tpu-footwear-roll','Wearable','Wearer',0,'Optional TPU 95A printed footwear trial. Uses the existing trainer pair once and adds no second trainer; TPU roll is a separate optional purchase.'),
+  row('tpu-footwear-energy','Wearable','Wearer',0,'Optional TPU shoe-pair and latch-coupon electricity; enable together with the TPU footwear roll.'),
+  row('tpu-lasts-roll','Wearable','Workshop',0,'Optional reusable split-last pair for the selected size. One additional TPU roll when selected; not worn and not a trainer.'),
+  row('tpu-lasts-energy','Wearable','Workshop',0,'Optional split-last print electricity; enable together with the split-last roll.'),
   row('gloves','Wearable','Wearer',1,'Knit glove option. Verify finger tabs, palm pod, and touch through intended costume glove.'),
   row('textile-kit','Wearable','Wearer',1,'Quote finished carrier, K4/K5 keepers, pads, red peels, stretch sleeves and hip textile. Allowance only.'),
   row('soft-hip-belt','Wearable','Wearer',1,'Quote two finished 50 mm sections per wearer. Retain both adjustment tails for standing and seated fit.'),
@@ -344,7 +348,7 @@ fmt(summary,'E15:J18','0');
 fmt(summary,'K15:K18',USD);
 fmt(summary,'C24:E27',USD);
 fmt(summary,'H24:J27',USD);
-note(summary,11,'K','Base includes wearable goods, standard printed tests and printer energy. The three add-on columns show budget-band loaded increments. All options combines the base, lighting, Jarvis and optional 1K finish.',34);
+note(summary,11,'K','Base includes wearable goods, standard printed tests and printer energy. Optional TPU shoe and last rows start at quantity zero; setting them adds their roll and separate print-energy allowances to the base. The existing trainer is counted once.',42);
 assign(summary,'B12','Stock lighting parts per wearer');
 const firstKit = start + rows.findIndex(r=>r.light);
 const lastKit = firstKit + lighting.parts.length - 1;
