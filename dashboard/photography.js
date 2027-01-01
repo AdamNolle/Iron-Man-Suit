@@ -109,10 +109,11 @@ export async function setupPhotography(model,state) {
       return;
     }
     const shot=cameras[angle];
-    const room=name==="Studio"&&shot?.room;
-    const stage=room && root.classList.contains("showroom") && available("Stage-"+state.mark+".webp")
+    const room=shot?.room;
+    const frame=name==="Studio"?"Stage":"Stage"+name;
+    const stage=room && root.classList.contains("showroom") && available(frame+"-"+state.mark+".webp")
       && Number.isFinite(room.overscan)&&room.overscan>=1&&room.overscan<=2&&room.aspect>1&&room.aspect<4;
-    const file=base+(stage?"Stage":name)+"-"+state.mark+".webp";
+    const file=base+(stage?frame:name)+"-"+state.mark+".webp";
     image.dataset.scene=stage?"stage":"paper";
     if(stage){
       image.style.setProperty("--set-over",String(room.overscan));

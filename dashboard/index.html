@@ -47,6 +47,10 @@
           <div id="viewport" class="viewport">
             <canvas tabindex="0" aria-label="Fitted assembly. Drag or use arrow keys to rotate. Use plus and minus to zoom and Home to reset. Select any piece or use the list."></canvas>
             <img id="still" alt="Ray-traced view of the digital assembly" draggable="false" fetchpriority="high" hidden>
+            <div id="drawing-lines" aria-hidden="true" hidden>
+              <div id="span-height"><span></span></div>
+              <div id="span-width"><span></span></div>
+            </div>
             <div id="fit-reveal" class="requires-3d" role="slider" tabindex="0" aria-label="Reveal armor over the base suit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal" hidden>
               <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></span>
             </div>
@@ -109,6 +113,10 @@
             <button data-fit="100" aria-pressed="false">Armor</button>
             <button data-fit="50" aria-pressed="true">Split</button>
             <button data-fit="0" aria-pressed="false">Base suit</button>
+            <button type="button" id="fit-dims" aria-controls="dimensions" aria-pressed="true" title="Show model dimensions">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 7h19v10h-19ZM7 7v5m5-5v3m5-3v5"/></svg>
+              <span>Size</span>
+            </button>
           </div>
           <div id="coverage-legend" class="pose-bar requires-3d" role="group" aria-label="Visible layers in neutral position" hidden>
             <span>Print</span><span>Soft parts</span><span>Base suit</span><span>Head form</span>
@@ -147,7 +155,25 @@
           <div id="view-alert" role="status" hidden></div>
         </section>
         <aside class="inspector" aria-label="Part inspector" aria-busy="true">
-          <div class="inspect-top">
+          <section class="inspect-top" id="dimensions" aria-labelledby="dimensions-heading" hidden>
+            <div class="topline">
+              <span id="dimensions-source" class="serial">Model dimensions</span>
+              <button type="button" id="inspect-in-fit" class="quiet">Inspect part ↗</button>
+            </div>
+            <h2 id="dimensions-heading">Outer dimensions</h2>
+            <p id="pose-source"></p>
+            <table aria-label="Dimensions in millimeters">
+              <thead><tr><th scope="col">mm</th><th scope="col">Height</th><th scope="col">Width</th><th scope="col">Depth</th></tr></thead>
+              <tbody>
+                <tr id="base-dim"><th scope="row">Base suit</th><td></td><td></td><td></td></tr>
+                <tr id="armor-dim"><th scope="row"></th><td></td><td></td><td></td></tr>
+                <tr id="part-dim"><th scope="row"></th><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+            <div id="measured-part"></div>
+            <p id="dimensions-guide">The spans include both hands and feet. The last row measures the selected part in place.</p>
+          </section>
+          <div class="inspect-top" id="part-inspector">
             <div class="topline"><span id="part-code" class="serial">Component</span><span id="compat"></span></div>
             <div class="part-heading">
               <div><h2 id="part-name">Loading parts…</h2>

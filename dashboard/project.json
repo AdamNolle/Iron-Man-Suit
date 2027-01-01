@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T17:47:18Z",
+  "updated": "2027-01-01T18:29:47Z",
   "next": {
     "title": "Start with the paper set",
     "detail": "Fit each paper outline to its layer. Check belt removal upright and keep the knee fold free. Use adult support and a head form for the helmet. Hold full printing."
@@ -32,6 +32,14 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T18:29:47Z",
+      "name": "Added millimeter rulers to straight-on Fit views and checked both sample suits against the exported meshes."
+    },
+    {
+      "date": "2027-01-01T18:29:47Z",
+      "name": "Reshaped the collar and checked helmet clearance during nods and turns. Raised-arm checks are still in progress."
+    },
     {
       "date": "2027-01-01T17:47:18Z",
       "name": "Added floor reflections, soft lighting and a shared camera for both suits."
@@ -87,14 +95,6 @@
     {
       "date": "2027-01-01T15:44:52Z",
       "name": "Checked the new split view at three sizes. Fit will appear with the tape-based assembly."
-    },
-    {
-      "date": "2027-01-01T15:44:52Z",
-      "name": "A foot-shaped insert now connects to each ankle. The original upper is tight over the instep. Flexible footwear remains a bench study."
-    },
-    {
-      "date": "2027-01-01T15:29:08Z",
-      "name": "Updated the helmet and shoulder surfaces in both marks, with 24 paths checked for removing the front cap and nape."
     }
   ],
   "files": [
@@ -505,6 +505,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "Select a plate in the new workshop render or switch to Live 3D to inspect the fit.",
+  "news": "Fit now shows the height, width and depth of the model and the selected part in place.",
   "previewRevision": "figure-702-room"
 }

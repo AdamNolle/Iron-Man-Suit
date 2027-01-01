@@ -51,14 +51,20 @@ export async function loadScene(host,data,callbacks) {
     if(!obj.isMesh)return;
     const part=lookup.get(obj.name);
     if(!part) throw Error("Unknown item in assembly "+obj.name);
-    if(part.mount!=="web-end"||!obj.material.map)obj.material=finish(part,data.colors);
+    if(["web-end","textile","toe-knit","rib-strap"].includes(part.mount)&&obj.material.map){
+      // Color, roughness and the open edge details come from the garment chart.
+      // Independent copies keep selection and isolation local to one glove.
+      obj.material=obj.material.clone();
+      obj.material.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      obj.material.side=T.DoubleSide;
+    }else obj.material=finish(part,data.colors);
     obj.userData.paint=obj.material;
     obj.userData.base=obj.material.emissive.getHex();
     obj.userData.part=part;
     obj.castShadow=part.finish!=="Ice";
     obj.receiveShadow=true;
     // The precomputed neutral light field has no physical correspondence on bent cloth.
-    if(!obj.name.startsWith("C-E") || part.printable)contactLight(obj);
+    if(part.mount!=="textile" || part.printable)contactLight(obj);
     obj.geometry.computeBoundingBox();
     obj.matrixAutoUpdate=false;
     obj.userData.closed=obj.matrix.clone();
@@ -191,10 +197,78 @@ export async function loadScene(host,data,callbacks) {
       renderer.setScissorTest(false);
     }
   }
+  // Read the assembled geometry in its active pose. Rotating each part's
+  // original box would overstate spans, particularly across the fingers.
+  const measured=new WeakMap();
+  const guides=host.querySelector("#drawing-lines");
+  const sheet=document.getElementById("dimensions");
+  let assemblyBox,formBox;
+  function exactBox(mesh){
+    const previous=measured.get(mesh);
+    if(previous?.geometry===mesh.geometry && previous.matrix.equals(mesh.matrixWorld))return previous.box;
+    const box=new T.Box3().setFromObject(mesh,true);
+    measured.set(mesh,{geometry:mesh.geometry,matrix:mesh.matrixWorld.clone(),box});
+    return box;
+  }
+  function dimensions(){
+    assemblyBox=formBox=null;
+    if(!sheet || sheet.hidden || !guides || view!=="compare" || isolated)return;
+    const body=bodies.get(usingStance?"Stance":"Neutral");
+    if(!body)return;
+    formBox=exactBox(body);
+    assemblyBox=formBox.clone();
+    for(const obj of visible)assemblyBox.union(exactBox(obj));
+    const mm=(row,label,box)=>{
+      const cells=sheet.querySelector("#"+row).cells;
+      cells[0].textContent=label;
+      const size=box.getSize(new T.Vector3());
+      [size.y,size.x,size.z].forEach((value,i)=>cells[i+1].textContent=String(Math.round(value*1000)));
+    };
+    const mode=usingStance?"Relaxed stance":"Fitting stance";
+    sheet.querySelector("#dimensions-source").textContent=data.demo?"Sample geometry":"Local fitting";
+    sheet.querySelector("#pose-source").textContent=mode+" · "+(lastState.hidden.size?"Visible parts only":"Assembled spans");
+    mm("base-dim","Base suit",formBox);
+    mm("armor-dim","Mk "+mark,assemblyBox);
+    const obj=focused();
+    sheet.querySelector("#part-dim").hidden=!obj?.visible;
+    if(obj?.visible)mm("part-dim",selected,exactBox(obj));
+    sheet.querySelector("#measured-part").textContent=obj?.visible?obj.userData.part.name+" · in place":"Selected part hidden";
+  }
+  function drawingLines(){
+    if(!guides)return;
+    guides.hidden=true;
+    if(!assemblyBox || sheet.hidden || camera!==flat || Math.abs(pitch)>.0001 || Math.abs(Math.sin(2*heading))>.0001)return;
+    const bodyOnly=split===0;
+    const box=bodyOnly?formBox:assemblyBox;
+    const a=box.min.clone().project(camera),b=box.max.clone().project(camera);
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    const y=h*(1-b.y)/2,boot=h*(1-a.y)/2;
+    const left=w*(1+Math.min(a.x,b.x))/2,right=w*(1+Math.max(a.x,b.x))/2;
+    const label=bodyOnly?"Base":"Mk "+mark;
+    const height=guides.querySelector("#span-height"),across=guides.querySelector("#span-width");
+    const size=box.getSize(new T.Vector3());
+    const side=Math.abs(Math.cos(heading))<.5;
+    const vertical=right+Math.min(55,(w-right)*.25);
+    const horizontal=y-20;
+    // Reserve the edges for camera controls and limit annotations to
+    // orthographic axis views. Free orbit still has the numeric table.
+    height.hidden=vertical>w-86 || y<10 || boot>h-14 || w<490;
+    across.hidden=y<(w<700?151:49) || left<84 || right>w-68;
+    if(height.hidden && across.hidden)return;
+    guides.hidden=false;
+    if(!height.hidden){
+      Object.assign(height.style,{left:vertical+"px",top:y+"px",height:(boot-y)+"px"});
+      height.firstElementChild.textContent=label+"   "+Math.round(1000*size.y)+" mm";
+    }
+    if(!across.hidden){
+      Object.assign(across.style,{left:left+"px",top:horizontal+"px",width:(right-left)+"px"});
+      across.firstElementChild.textContent=Math.round(1000*(side?size.z:size.x))+" mm";
+    }
+  }
   function draw(){
     pending=false;
     const half=span/(2*zoom);
-    camera=studio && !focusMode && !isolated && !["scan","coverage","entry","shoes","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
+    camera=studio && !focusMode && !isolated && !["scan","coverage","compare","entry","shoes","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
     let distance=4;
     if(camera===flat){
       camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
@@ -215,6 +289,7 @@ export async function loadScene(host,data,callbacks) {
     optics(camera,!isolated&&["suit","show","armor"].includes(view)&&!pivot.visor&&!pivot.off,showFloor&&bay);
     if(view==="compare"&&!isolated)drawComparison();
     else renderer.render(scene,camera);
+    drawingLines();
     if(isolated){
       const mmPerPixel=2*half*1000/Math.max(1,canvas.clientHeight);
       const goal=mmPerPixel*(canvas.clientWidth<560?64:90);
@@ -273,6 +348,12 @@ export async function loadScene(host,data,callbacks) {
     if(view==="belt"){
       target.fromArray(data.belt.center);
       span=Math.max(1.04,1.39/aspect);
+      focusMode=false;
+      return;
+    }
+    if(view==="compare" && !isolated){
+      target.set(0,.936,0);
+      span=Math.max(2.38,1.36/aspect);
       focusMode=false;
       return;
     }
@@ -405,6 +486,7 @@ export async function loadScene(host,data,callbacks) {
       obj.position.z=-(phase?.back??0)/1000;
     }
     scene.updateMatrixWorld(true);
+    dimensions();
     for(const dot of annotations)scene.remove(dot);
     if(annotations.length)annotations[0].geometry.dispose();
     annotations=[];
@@ -528,7 +610,9 @@ export async function loadScene(host,data,callbacks) {
       fitObject();
     }else if(which==="in" || which==="out")moveZoom(which==="in"?1.3:1/1.3);
     else{
-      preset(which==="home"?"hero":which);
+      if(view==="compare" && ["front","back","left","right"].includes(which)){
+        lens=null;heading=cameraHeadings[which];pitch=0;studio=false;
+      }else preset(which==="home"?"hero":which);
       if(lastState)change(lastState);
       if(isolated)fitObject();
       else reset();

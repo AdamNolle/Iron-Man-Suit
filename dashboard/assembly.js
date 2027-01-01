@@ -266,6 +266,10 @@ function refresh(ensure=true) {
   const comparing=s.view==="compare"&&!s.isolated;
   $("fit-reveal").hidden=$("fit-layers").hidden=!comparing;
   press($("fit-open"),comparing);
+  const measuring=comparing&&s.dimensions!==false&&!!scene;
+  $("dimensions").hidden=!measuring;
+  $("part-inspector").hidden=measuring;
+  press($("fit-dims"),measuring);
   $("coverage-legend").hidden=s.view!=="coverage"||s.isolated;
   $("surface-tools").hidden=!s.isolated;
   $("scale").hidden=!s.isolated;
@@ -616,6 +620,16 @@ function connectFit(){
     $("display").value="compare";
     $("display").dispatchEvent(new Event("change"));
   }
+  $("fit-dims").onclick=()=>{
+    s.dimensions=$("dimensions").hidden;
+    refresh(false);
+    if(s.dimensions)$("dimensions").parentElement.scrollTop=0;
+  };
+  $("inspect-in-fit").onclick=()=>{
+    s.dimensions=false;
+    refresh(false);
+    $("focus").focus({preventScroll:true});
+  };
   $("fit-open").onclick=()=>{
     if(s.view==="compare"){
       $("display").value="suit";
@@ -730,6 +744,7 @@ function connect(){
   });
   $("display").onchange=e=>{
     s.view=e.target.value;s.isolated=false;s.pads=false;
+    if(s.view==="compare")s.dimensions=true;
     if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
     if(isShoes()){
       s.step=0;s.selected="C-WF10-L";s.emphasize=false;s.pose={};s.hidden.clear();clearFilters();

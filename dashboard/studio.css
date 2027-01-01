@@ -428,3 +428,36 @@ body{font-family:Archivo,Arial,sans-serif}
     linear-gradient(90deg,#030913ba,#070e1300 22%,#070e1300 79%,#030913ab),
     linear-gradient(#080c10 12%,#050b12cb 27%,transparent 35%,transparent 78%,#060a10 91%)}
 }
+/* Orthographic fit comparison */
+#fit-dims{border-inline-start:1px solid #9da4b05c;border-radius:2rem}
+#fit-dims svg{width:1.05rem;height:1.05rem;fill:none;stroke:currentColor;stroke-width:1.6}
+#fit-dims[aria-pressed=true]{color:var(--accent);background:#39332c}
+#dimensions{font-variant-numeric:tabular-nums}
+#dimensions-heading{font-size:clamp(1.48rem,2.28vw,2.2rem);line-height:1.12;font-weight:480;margin:.86rem 0 .46rem;letter-spacing:-.032em}
+#dimensions p,#measured-part{font-size:.835rem;color:#c5cad0;margin:0;line-height:1.45}
+#dimensions table{border-collapse:collapse;width:100%;font-size:.87rem;margin:1.18rem 0 .58rem;line-height:1.3}
+#dimensions :is(th,td){text-align:right;padding:.65rem 0 .65rem .46rem;border-bottom:1px solid var(--line);font-weight:470}
+#dimensions th:first-child{text-align:left;padding-left:0;white-space:nowrap}
+#dimensions thead th{font-size:.78rem;color:#c4c9cd;padding-top:0}
+#dimensions #armor-dim>*{color:#f1ca8a;font-weight:620}
+#dimensions #dimensions-guide{margin:.58rem 0 .42rem;color:#a7aeb6;font-size:.78rem;line-height:1.46}
+#drawing-lines{position:absolute;inset:0;z-index:1;pointer-events:none;color:#ecc687;font-size:.72rem;letter-spacing:.028em;font-variant-numeric:tabular-nums;font-weight:560;line-height:1}
+#drawing-lines div{position:absolute;background:#ecc6879c}
+#drawing-lines div:before,#drawing-lines div:after{content:"";position:absolute;background:currentColor}
+#span-height{width:1px}
+#span-width{height:1px}
+#span-height:before,#span-height:after{left:-5px;width:11px;height:1px}
+#span-width:before,#span-width:after{top:-5px;height:11px;width:1px}
+#span-height:after{bottom:0}
+#span-width:after{right:0}
+#drawing-lines span{position:absolute;padding:.3rem .45rem;left:50%;top:50%;white-space:pre;transform:translate(-50%,-50%);color:#ffdda6;border-radius:.27rem;background:#24272b}
+#drawing-lines #span-height span{transform:translate(-50%,-50%) rotate(-90deg)}
+@media(max-width:550px){
+  #fit-layers{gap:0}
+  #fit-layers button{padding-inline:clamp(.44rem,2.3vw,.76rem)}
+  #fit-dims svg{display:none}
+}
+@media(max-width:390px),(min-width:941px) and (max-width:1200px){
+  #dimensions table{font-size:.77rem}
+  #dimensions thead th{font-size:.73rem}
+}
