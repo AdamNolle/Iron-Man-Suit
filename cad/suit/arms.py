@@ -9,6 +9,9 @@ from geometry import MARKS, Sweep, circle, rounded
 from fitting import SIDES, hand_frame, smoothstep, transform_matrix
 
 
+SHOULDER_SEAM = ((-95,-65,-28,7,25,60,92),(-.5,-1.5,8,5,-.5,6,15))
+
+
 def formed(sweep, axis, relief):
     """Make a sloping crest while keeping the shell and its keys on one surface."""
     center, half_width, height = np.asarray(relief).T
@@ -164,7 +167,7 @@ def build_arms(reg):
                     (188,-14),(181,-48),(165,-71),(157,-98),(116,-96),(81,-82),
                     (62,-61),(46,-53),(32,-40),(-10,-25),(-50,-18)])
             sculpted_split(reg,"S10","Sculpted pauldron","Crimson",cap,top,75,
-                            [-95,-65,-28,7,25,60,92],[-.5,-1.5,8,5,-.5,6,15],
+                            *SHOULDER_SEAM,
                             vertical=True,wall=2.45,area=19)
             bridge = ([(-48,18),(-18,54),(19,70),(50,75),(67,71),(45,57),(14,52),(-11,34),(-32,12)]
                       if classic else

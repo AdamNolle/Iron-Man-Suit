@@ -51,7 +51,7 @@
           </div>
           <div class="view-tools requires-3d" role="group" aria-label="Display mode">
             <label class="sr-only" for="display">Display mode</label>
-            <select id="display"><option value="show">Display</option><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Rear pickup</option><option value="belt">Belt removal</option><option value="helmet">Helmet removal</option><option value="grip-left">Left visor grip</option><option value="grip-right">Right visor grip</option><option value="scan">Fit reference</option></select>
+            <select id="display"><option value="show">Display</option><option value="suit">On body</option><option value="ghost">See through</option><option value="armor">Armor only</option><option value="entry">Rear pickup</option><option value="belt">Belt removal</option><option value="helmet">Helmet removal</option><option value="grip-left">Left visor grip</option><option value="grip-right">Right visor grip</option><option value="coverage">Coverage</option><option value="scan">Fit reference</option></select>
             <button id="home" data-camera="home" aria-label="Reset view" title="Reset view">
               <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>
             </button>
@@ -97,6 +97,9 @@
             <button data-step="1" aria-pressed="false">2 · Draw</button>
             <button data-step="2" aria-pressed="false">3 · Seat</button>
             <button data-step="3" aria-pressed="false">4 · Park</button>
+          </div>
+          <div id="coverage-legend" class="pose-bar requires-3d" role="group" aria-label="Visible layers in neutral position" hidden>
+            <span>Print</span><span>Soft parts</span><span>Base suit</span><span>Head form</span>
           </div>
           <div id="helmet-steps" class="pose-bar requires-3d" role="group" aria-label="Helmet removal positions" hidden>
             <button data-don="0" aria-pressed="true">Start</button>
@@ -246,6 +249,10 @@
         <details class="fit-results" id="fit-results" open hidden>
           <summary>Fit checks <span id="fit-tally"></span></summary>
           <p id="fit-caption"></p>
+          <div class="study-actions" id="layers">
+            <button id="show-layers" type="button">View coverage in 3D</button>
+            <a id="layer-map" target="_blank" rel="noopener" href="/workshop/Coverage.pdf" hidden>Compare 72 views ↗</a>
+          </div>
           <ul id="fit-tests"></ul>
         </details>
         <details class="activity">

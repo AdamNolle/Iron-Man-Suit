@@ -177,6 +177,14 @@ class WorkbenchContractTests(unittest.TestCase):
         check(shapeId="other")
         check(method="unchecked")
         check(views=dict(record["views"],frames=frames[::-1]))
+        front_frames = [dict(nape=shift(rear,a),cap=shift(front,b)) for a,b in
+                        [(0,0),(0,.18),(0,.56),(0,1),(.32,None),(1,None)]]
+        book = dict(record["views"],order="front-first",frames=front_frames)
+        check(True, method="front-first", views=book)
+        check(views=book)
+        check(method="front-first")
+        check(method="front-first", views=dict(book,frames=frames))
+        check(method="front-first", views=dict(book,frames=front_frames[:5]))
 
     def test_review_evidence_follows_the_checked_shape(self):
         import os

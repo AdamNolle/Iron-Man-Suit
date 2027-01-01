@@ -28,6 +28,7 @@ def log_path():
     return (WORKSHOP.with_name("Workshop") if REVIEW else WORKSHOP) / "progress.json"
 
 ASSETS = {
+    "Coverage.pdf", "Torso-Templates.pdf", "Torso-Templates.zip",
     "Cameras.json", "Belt.pdf", "Shoes.pdf", "Visor.pdf", "Chest-cutoff.pdf", "Hand-controls.pdf", "Helmet-entry.pdf",
     *(f"{view}-{mark}.webp" for view in ("Reactor","Yoke","Hinge","Cuff","Glove","Waist","Knee","Boot") for mark in ("43","46")),
     *(f"{view}-{mark}.webp" for view in ("Studio", "Portrait", "Helmet", "Rear", "ChestDetail", "BackDetail", "Side") for mark in ("43","46")),
@@ -42,13 +43,26 @@ ASSETS = {
 }
 # Offer only fitting documents from this review. Restrict manufacturing files
 # to the production workspace until the whole assembly has been re-sliced.
-def review_document(name):
-    if name not in {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf","Stitches.pdf","Hand-controls.pdf","Helmet-entry.pdf"}:
+def review_document(name, manifest=None):
+    paired={"Coverage.pdf", "Patterns.pdf", "Patterns.zip",
+            "Torso-Templates.pdf", "Torso-Templates.zip"}
+    if name not in paired | {"Belt.pdf","Shoes.pdf","Visor.pdf","Light-and-trim.pdf",
+                             "Stitches.pdf","Hand-controls.pdf","Helmet-entry.pdf"}:
         return False
     current=WORKSHOP/"manifest.json"
     document=WORKSHOP/name
-    return (current.is_file() and document.is_file()
-            and document.stat().st_mtime_ns>=current.stat().st_mtime_ns)
+    if not current.is_file() or not document.is_file():
+        return False
+    if document.stat().st_mtime_ns < current.stat().st_mtime_ns:
+        return False
+    if name in paired:
+        try:
+            shape=(manifest or load("manifest.json", {})).get("shapeId")
+            report=load(Path(name).stem+".json", {})
+        except (OSError, ValueError):
+            return False
+        return bool(shape and isinstance(report,dict) and report.get("shapeId")==shape)
+    return True
 
 
 STATES = ("pending", "made", "checked", "installed")
@@ -208,7 +222,7 @@ def public_view(manifest,report):
         available.difference_update(("Plates.zip","Parts.zip","Print-plan.pdf","Print-register.csv","Plate-queue.csv"))
     if REVIEW:
         payload["review"]=True
-        available={name for name in available if name=="Cameras.json" or name.endswith((".webp",".glb")) or review_document(name)}
+        available={name for name in available if name=="Cameras.json" or name.endswith((".webp",".glb")) or review_document(name,manifest)}
     payload["assets"]=sorted(available)
     return payload
 

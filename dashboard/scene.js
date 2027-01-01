@@ -96,9 +96,25 @@ export async function loadScene(host,data,callbacks) {
     }else{
       obj.material=new T.MeshStandardMaterial({color:obj.name==="Reference"?0x81796d:0x171922,metalness:.04,roughness:.78,side:T.DoubleSide});
     }
+    obj.userData.paint=obj.material;
     bodies.set(obj.name,obj);
   });
   if(pieces.size!==lookup.size)throw Error("Part count mismatch.");
+  // Match the ray survey's neutral classification. The head form extends up
+  // from the lowest helmet edge and is limited to the central 304 mm.
+  const flatInk=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide,toneMapped:false});
+  const layer={print:flatInk(0x952930),soft:flatInk(0x286c75),base:flatInk(0xe0a441)};
+  const chin={value:0};
+  layer.base.onBeforeCompile=shader=>{
+    shader.uniforms.chin=chin;
+    shader.uniforms.headInk={value:new T.Color(0x363d48)};
+    shader.vertexShader="varying vec2 layerXY;\n"+shader.vertexShader.replace(
+      "#include <project_vertex>",
+      "#include <project_vertex>\nlayerXY = (modelMatrix * vec4(transformed, 1.0)).xy;");
+    shader.fragmentShader="varying vec2 layerXY; uniform float chin; uniform vec3 headInk;\n"+shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      "#include <color_fragment>\nif(layerXY.y >= chin && abs(layerXY.x) < 0.152) diffuseColor.rgb = headInk;");
+  };
   const probe=new T.Raycaster(),target=new T.Vector3();
   let zoom=1, heading=cameraHeadings.hero, pitch=-.063, span=2.06, aspect=1;
   let lens=data.cameras?.hero;
@@ -136,7 +152,7 @@ export async function loadScene(host,data,callbacks) {
   function draw(){
     pending=false;
     const half=span/(2*zoom);
-    camera=studio && !focusMode && !isolated && !["scan","entry","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
+    camera=studio && !focusMode && !isolated && !["scan","coverage","entry","belt","helmet","grip-left","grip-right"].includes(view)?portrait:flat;
     let distance=4;
     if(camera===flat){
       camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;
@@ -171,7 +187,7 @@ export async function loadScene(host,data,callbacks) {
       pointer.classList.toggle("opposite",left>58);
       pointer.querySelector("span").textContent=selected;
     }
-    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" &&
+    host.classList.toggle("on-ground",!isolated && !focusMode && view!=="scan" && view!=="coverage" &&
         !["entry","belt","helmet","grip-left","grip-right"].includes(view) && zoom===1 && Math.abs(pitch)<.35);
   }
   function reset(){
@@ -271,22 +287,29 @@ export async function loadScene(host,data,callbacks) {
       else if(s.grip){lens=null;heading=view==="grip-left"?.47:-.47;pitch=.11;callbacks.camera(null);}
       else if(s.helmet){lens=null;heading=1.41;pitch=.07;callbacks.camera(null);}
       else if(s.belt){lens=null;heading=.84;pitch=.48;callbacks.camera(null);}
-      else if(one || ["entry","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
+      else if(view==="coverage"){lens=null;heading=0;pitch=0;callbacks.camera("front");}
+      else if(one || ["entry","coverage","scan","belt","helmet","grip-left","grip-right"].includes(previous)){preset("hero");callbacks.camera("hero");}
     }
     usingStance=!!lens?.stance && stance.size>0 && bodies.has("Stance") &&
       view==="show" && !isolated && !s.pads && !Object.values(pivot).some(Boolean);
+    const layers=view==="coverage"&&!isolated;
+    if(layers)chin.value=Infinity;
     visible=[];
     for(const obj of pieces.values()){
       const p=obj.userData.part,chosen=p.id===selected;
       obj.visible=(p.mark==="Common"||p.mark===mark) && view!=="scan" &&
         (p.mount!=="display" || view==="show") &&
-        (!s.helmet || s.helmet.nape || !data.helmet.rear.includes(p.id)) &&
+        (!s.helmet || p.region!=="Helmet" || (data.helmet.rear.includes(p.id)?s.helmet.nape:s.helmet.cap)) &&
         (!s.grip || p.printable) &&
         (!s.belt || (s.belt.regions.includes(p.region)&&!s.belt.hidden.includes(p.id))) &&
         (!entry || data.approach.regions.includes(p.region)) &&
         !(pivot.off && p.movement==="visor" && p.mount!=="lift-arm") &&
         (isolated?chosen:!s.hidden.has(p.id)&&!(p.movement==="access" && pivot.access));
       obj.material=obj.userData.paint;
+      if(layers && p.region==="Helmet" && (p.mark===mark||p.mark==="Common") && p.mount!=="display"){
+        const lowest=obj.geometry.boundingBox.clone().applyMatrix4(obj.userData.closed).min.y;
+        chin.value=Math.min(chin.value,lowest);
+      }
       if(!obj.visible)continue;
       orientPart(obj,s.step);
       const shaded=view==="show" && !isolated && !s.hidden.size && !pivot.wing && !pivot.access && !pivot.visor && !pivot.off;
@@ -294,15 +317,17 @@ export async function loadScene(host,data,callbacks) {
       if(obj.userData.trimMark)obj.userData.trimMark.value=Number(mark);
       visible.push(obj);
       const ghost=(view==="ghost" && !chosen && !isolated);
-      if(obj.userData.ribbon)obj.userData.ribbon.visible=!ghost&&!isolated;
+      if(obj.userData.ribbon)obj.userData.ribbon.visible=!layers&&!ghost&&!isolated;
       obj.material.opacity=ghost?.15:1;
       obj.material.transparent=ghost;
       obj.material.depthWrite=!ghost;
       obj.material.emissive.setHex(chosen&&emphasize&&!isolated?0x922908:obj.userData.base);
+      if(layers)obj.material=p.printable?layer.print:layer.soft;
       if(isolated&&s.rake)obj.material=gauging;
     }
     for(const [name,obj] of bodies){
       obj.visible=!isolated && name===(view==="scan"?"Reference":phase?.form??(usingStance?"Stance":"Neutral")) && s.body;
+      obj.material=layers?layer.base:obj.userData.paint;
       obj.position.z=-(phase?.back??0)/1000;
     }
     scene.updateMatrixWorld(true);

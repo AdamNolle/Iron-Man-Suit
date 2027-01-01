@@ -42,6 +42,10 @@ def build_chest(reg):
             # Use a quarter ellipse at every width. The constant-X rule avoids
             # folding the inside edge when the strap climbs over the shoulder.
             x = 22 + 1.19*u - np.clip((u-85)/71,0,1)*sn*4
+            # Give the cap's crown key a little room beside the top lip.
+            outer=np.clip((u-149.)/7.,0.,1.)
+            lip=np.clip((v-86.)/16.,0.,1.)
+            x-=1.45*outer*outer*(3.-2.*outer)*lip*lip*(3.-2.*lip)
             z = np.interp(u,[0,55,83,110,166],[106,120,148,165,122])
             y = np.interp(u,[0,55,83,110,166],[-158,-146,-129,-119,-89])
             ey = np.interp(u,[0,26,61,85,132,166],[-86,-86,-67,-33,-22,-52])
@@ -94,7 +98,12 @@ def build_chest(reg):
             ang=(v-356.)/110.
             h=np.interp(u,[197,209,220,234,254,270],[73,86,93,99,104,105])
             h+=np.maximum(0,1-abs(u-.13*(v-335)-226)/14)*3.1
-            return np.column_stack((u,-(h+t)*np.cos(ang),356+(h+t)*np.sin(ang)))
+            # Ease the upper inboard return where the fan passes the yoke.
+            rise=np.clip((v-395.)/30.,0.,1.)
+            width=np.clip((238.-u)/17.,0.,1.)
+            relief=rise*rise*(3.-2.*rise)*width*width*(3.-2.*width)
+            h-=2.15*relief
+            return np.column_stack((u+.76*relief,-(h+t)*np.cos(ang),356+(h+t)*np.sin(ang)))
         reg.panel("S42","Deltoid underlap","Garnet",root_fan,
                   [(209,330),(211,314),(226,282),(235,267),(245,275),
                    (248,289),(249,343),(245,372),(241,411),(227,439),

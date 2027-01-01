@@ -15,9 +15,9 @@ const regions=["Helmet","Chest","Reactor","Back","Entry","Shoulders","Upper arms
 const stateLabels={pending:"To make",made:"Made / sourced",checked:"Fit checked",installed:"Installed"};
 const finishLabels={raw:"Unfinished",smoothed:"Smoothed",primed:"Primed",color:"Color applied",cured:"Cured",skip:"Leave bare"};
 const books=[
-  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Belt.pdf":"Belt removal"}],
+  ["Paper fitting",{"Fit-check.pdf":"Full-size gauges","Fit-sources.pdf":"Fit sources & allowances","Sections.pdf":"Body sections","Patterns.pdf":"Paper patterns","Patterns.zip":"SVG patterns","Reach.pdf":"Release reach","Visor.pdf":"Visor grip","Helmet-entry.pdf":"Helmet removal","Hand-controls.pdf":"Gloved controls","Shoes.pdf":"Trainer checks","Belt.pdf":"Belt removal","Coverage.pdf":"Layer coverage"}],
   ["Assembly",{"Atlas.pdf":"Assembly atlas","Stitches.pdf":"Lacing diagrams","Mounting.pdf":"Attachment maps","Weighing.pdf":"Weight & balance","Carrier.pdf":"Straps & releases","Harness.pdf":"Wiring lengths","Chest-cutoff.pdf":"Power cutoff","Light-and-trim.pdf":"Lamp & reflectors","Finish.pdf":"Finish map","Labels.pdf":"Bin labels"}],
-  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Parts.zip":"All STLs"}],
+  ["Fabrication",{"catalog.csv":"Cut & print list","Carrier.csv":"Textile list","Clearances.csv":"Moving gaps","Mounting.csv":"Pad worksheet","Weighing.csv":"Weigh-in sheet","Print-register.csv":"Print register","Plate-queue.csv":"Plate queue","Reflectors.svg":"Reflector cuts","Torso-Templates.pdf":"Chest paint masks","Torso-Templates.zip":"Chest mask SVGs","Parts.zip":"All STLs"}],
   ["Design files",{"Workshop.blend":"Blender assembly","SuitAssembly.f3d":"Fusion assembly"}]
 ];
 const s={mark:"46",selected:"46-H10",view:"suit",body:true,isolated:false,emphasize:false,
@@ -37,13 +37,14 @@ function explain(message) {
   $("view-alert").textContent=message;
   $("view-alert").hidden=!message;
 }
-const helmetPart=()=>s.step<3?"C-H01-L":s.mark+"-H10";
+const capFirst=()=>model.helmet?.order==="front-first";
+const helmetPart=()=> (capFirst()?s.step>=4:s.step<3)?"C-H01-L":s.mark+"-H10";
 const beltParts=["C-P16-L","C-P01","C-P03","C-P05-L","C-P08-L","C-P07-L"];
 const beltRegions=["Pelvis","Thighs","Abdomen"];
 const isGrip=()=>s.view.startsWith("grip-");
 const gripPiece=()=>[s.mark+"-H10","C-D01","C-S02","C-E01","C-D21","C-D42",s.mark+"-H10"][s.step]+
   ([0,6].includes(s.step)?"":s.view==="grip-left"?"-L":"-R");
-const studyModes=["entry","scan","belt","helmet","grip-left","grip-right"];
+const studyModes=["entry","coverage","scan","belt","helmet","grip-left","grip-right"];
 function notice() {
   if(isGrip())return [
     "Printed parts only · start with display eyes removed",
@@ -53,6 +54,14 @@ function notice() {
     "Approach the pull with the thumb open",
     "Pinch the 24 mm fabric tab against the index finger",
     "First 9° only · support the visor and remove it before walking"
+  ][s.step];
+  if(s.view==="helmet"&&capFirst())return [
+    "Head form only · remove both display eye packs",
+    "Peel both sides · support the front cap with both hands",
+    "Guide the chin forward and up about 50°",
+    "Set the front cap aside · do not press on the jaw",
+    "Slide the soft nape pad back and up about 25°",
+    "Keep the neck free · rehearse in reverse on a fixture"
   ][s.step];
   if(s.view==="helmet")return [
     "Head form only · remove both sets of display lenses before fitting",
@@ -206,7 +215,8 @@ function refresh(ensure=true) {
     el.querySelector("span").textContent=({wing:s.pose.wing?"Close back":"Rear entry",visor:s.pose.visor?"Remove":s.pose.off?"Refit visor":"Lift visor",access:s.pose.access?"Fit apron":"Apron"})[a];
   });
   if(!s.isolated)s.rake=false;
-  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||s.view==="helmet"||isGrip();
+  $("poses").hidden=s.isolated||s.view==="entry"||s.view==="belt"||s.view==="helmet"||s.view==="coverage"||isGrip();
+  $("coverage-legend").hidden=s.view!=="coverage"||s.isolated;
   $("surface-tools").hidden=!s.isolated;
   $("scale").hidden=!s.isolated;
   root.classList.toggle("single-piece",s.isolated);
@@ -226,7 +236,7 @@ function refresh(ensure=true) {
   document.querySelectorAll("[data-belt]").forEach(el=>press(el,s.step===Number(el.dataset.belt)));
   $("steps").hidden=s.view!=="entry";
   document.querySelectorAll("[data-step]").forEach(el=>press(el,s.step===Number(el.dataset.step)));
-  $("model-mode").textContent=isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
+  $("model-mode").textContent=s.view==="coverage"?"Neutral · visible layers":isGrip()?"Printed parts · paper trial":model.review?"Shape review · Print on hold":s.view==="show"?"Display only · opal eyes":model.demo?"Display form":"Private fitting";
   photo?.update();
   renderInspector();
   renderList(ensure);
@@ -246,7 +256,7 @@ function select(id,fromScene=false,keyboard=false){
   if(fromScene&&!match(p))clearFilters();
   s.selected=id;
   if(s.view==="scan" || (isGrip()&&!p.printable) || (s.view==="entry" && !model.approach.regions.includes(p.region)) ||
-     (s.helmet && !s.helmet.nape && model.helmet.rear.includes(id)) ||
+     (s.helmet && !(model.helmet.rear.includes(id)?s.helmet.nape:s.helmet.cap) && p.region==="Helmet") ||
      (s.belt && (!beltRegions.includes(p.region)||s.belt.hidden.includes(id))))s.view="suit";
   if(p.mount==="display"){s.view="show";s.pose.visor=false;s.pose.off=false;}
   s.emphasize=true;
@@ -297,6 +307,14 @@ function showFitChecks(){
   const held=study.rows.filter(r=>r.state==="review").length;
   $("fit-tally").textContent=tested+" of "+study.rows.length+" clear in CAD"+(held?" · "+held+" to review":"");
   $("fit-caption").textContent="Local model "+study.model+" · These checks cover digital geometry. Each still needs a physical trial with an adult helper.";
+  $("layer-map").hidden=!model.assets.includes("Coverage.pdf");
+  $("show-layers").onclick=()=>{
+    $("display").value="coverage";
+    $("display").dispatchEvent(new Event("change"));
+    photo.live();
+    root.scrollIntoView({block:"start"});
+    $("display").focus({preventScroll:true});
+  };
   const tests=$("fit-tests");
   tests.replaceChildren();
   for(const row of study.rows){
@@ -577,12 +595,13 @@ function connect(){
     s.view=e.target.value;s.isolated=false;s.pads=false;
     if(s.view!=="show"&&selected().mount==="display"){s.selected=s.mark+"-H10";s.emphasize=false;clearFilters();}
     if(s.view==="show"){s.pose.off=false;s.pose.visor=false;}
+    if(s.view==="coverage"){s.pose={};s.hidden.clear();s.emphasize=false;clearFilters();}
     if(["entry","belt","helmet"].includes(s.view)||isGrip()){
       s.step=0;s.selected=s.view==="entry"?"C-G49-L":isGrip()?gripPiece():s.view==="helmet"?helmetPart():beltParts[0];s.emphasize=false;
       s.pose={};s.hidden.clear();clearFilters();
     }
     refresh();
-    if(s.view==="scan")scene?.viewAt("front");
+    if(s.view==="scan"||s.view==="coverage")scene?.viewAt("front");
   };
   $("focus").onclick=()=>{
     if(studyModes.includes(s.view))s.view="suit";
@@ -646,6 +665,9 @@ async function start(){
   photo.update();
   if(!model.grips)$("display").querySelectorAll('[value^="grip-"]').forEach(el=>el.remove());
   if(!model.helmet)$("display").querySelector('[value="helmet"]').remove();
+  if(capFirst())document.querySelectorAll("[data-don]").forEach(el=>{
+    el.textContent=["Start","Peel","Lift","Cap","Nape","Off"][Number(el.dataset.don)];
+  });
   if(!model.belt)$("display").querySelector('[value="belt"]').remove();
   if(!model.approach)$("display").querySelector('[value="entry"]').remove();
   if(model.demo){

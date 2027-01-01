@@ -123,7 +123,7 @@ body{font-family:Archivo,Arial,sans-serif}
   .header-inner nav a:first-child:before{bottom:0}
   .model-title{top:1rem}.workspace .model-title h1{font-size:2.6rem;margin:0}
   .switch button{min-height:2.18rem;padding:.45rem .84rem}
-  .view-tools{top:5.12rem;right:.75rem}
+  .view-tools{top:4.85rem;right:.75rem;flex-direction:column;align-items:flex-end}
   .angle-tools{left:.62rem;top:45%}.angle-tools button{padding-left:.65rem;font-size:.73rem}
   .angle-tools button[aria-pressed=true]:before{width:.45rem}
   .zoom-tools{right:.65rem}
@@ -231,11 +231,26 @@ body{font-family:Archivo,Arial,sans-serif}
   .angle-tools:has(.detail-menu:not([hidden])) button{min-height:1.8rem;padding-block:.18rem}
   .angle-tools:has(.detail-menu:not([hidden])) button[data-camera=front]{margin-top:.32rem}
 }
-.studio:has(#steps:not([hidden]),#helmet-steps:not([hidden]),#belt-steps:not([hidden]),#grip-steps:not([hidden])) :is(#platform,#view-hint){display:none}
+.studio:has(#coverage-legend:not([hidden]),#steps:not([hidden]),#helmet-steps:not([hidden]),#belt-steps:not([hidden]),#grip-steps:not([hidden])) :is(#platform,#view-hint){display:none}
 :is(#helmet-steps,#belt-steps,#grip-steps){max-width:calc(100% - 1rem);width:max-content}
 :is(#helmet-steps,#belt-steps,#grip-steps) button{justify-content:center;min-width:0;flex:auto;padding-inline:clamp(.34rem,1.05vw,1rem)}
 @media(max-width:380px){:is(#helmet-steps,#belt-steps,#grip-steps) button{font-size:.72rem;padding-inline:.27rem}}
 
+#coverage-legend{
+  display:flex;gap:clamp(.52rem,1.5vw,1.2rem);color:#f1f2f1;
+  background:#101417e6;max-width:calc(100% - .9rem);width:max-content;
+  padding:.67rem 1.05rem;font-size:.8rem;line-height:1.4;pointer-events:none
+}
+#coverage-legend span{display:flex;align-items:center;gap:.38rem;white-space:nowrap}
+#coverage-legend span::before{content:"";display:block;width:.75em;height:.75em;border-radius:.18em;box-shadow:0 0 0 1px #ffffff55;background:#952930}
+#coverage-legend span:nth-child(2)::before{background:#286c75}
+#coverage-legend span:nth-child(3)::before{background:#e0a441}
+#coverage-legend span:nth-child(4)::before{background:#363d48}
+#layers{margin:-.78rem 0 1.2rem}
+@media(max-width:500px){
+  #coverage-legend{font-size:clamp(.65rem,2.85vw,.78rem);padding:.65rem .68rem}
+  #coverage-legend span{gap:.26rem}
+}
 .fit-results{margin-top:2rem;border-block:1px solid var(--line);padding-block:.2rem}
 .fit-results summary{cursor:pointer;font-weight:560;font-size:1.18rem;padding-block:1rem}
 .fit-results summary span{float:right;color:var(--accent);font-size:.85rem;line-height:1.65rem;font-weight:480}

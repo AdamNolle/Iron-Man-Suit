@@ -1,19 +1,19 @@
 {
-  "updated": "2027-01-01T13:03:12Z",
+  "updated": "2027-01-01T13:38:46Z",
   "next": {
-    "title": "Try the visor grip on paper",
-    "detail": "Under Display, choose Left visor grip and step from Start to Lift. Repeat with Right visor grip. Practice on a padded form with the display inserts out, then check the paper glove with an adult helper."
+    "title": "Check the new glove and helmet templates",
+    "detail": "Start with paper. Use a supported head form for the two-section lift. Keep a helper available for later physical trials. Hold the full print queue until fit and release checks pass."
   },
   "workstreams": [
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "433 shared prints, 140 Mark 43 panels and 172 Mark 46 panels in this review. See the faceplate, chest lens, glove, and waist close-ups."
+      "detail": "402 shared prints, 115 Mark 43 parts and 140 Mark 46 parts. Use Coverage to see the soft panels between the plates."
     },
     {
       "name": "Rear entry & releases",
       "state": "fitting",
-      "detail": "The independent belt and apron paths are shown. Helmet removal remains unresolved. Keep fittings on paper and use a form for the helmet."
+      "detail": "Try Helmet removal, Rear pickup and Belt removal on screen. Practice the peels on a head form before any supervised fitting. Solo removal remains unproven."
     },
     {
       "name": "Prusa i3 MK3S+",
@@ -27,6 +27,22 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T13:38:46Z",
+      "name": "Tested both helmets through 24 removal paths per form. The illustrated sequence removes the nape first."
+    },
+    {
+      "date": "2027-01-01T13:38:46Z",
+      "name": "Checked 2,455 digital positions across 39 motions. The closest shoulder and collar edges need more room for finish."
+    },
+    {
+      "date": "2027-01-01T13:38:46Z",
+      "name": "Replaced 76 separate accents with details formed in their parent parts and added torso paint masks."
+    },
+    {
+      "date": "2027-01-01T13:38:46Z",
+      "name": "Added a layer map with 72 views of the two suits and an interactive neutral view."
+    },
     {
       "date": "2027-01-01T13:03:12Z",
       "name": "Both marks cleared 24 two-part helmet sweeps on each form. A one-piece lift still makes contact."
@@ -74,22 +90,6 @@
     {
       "date": "2027-01-01T11:49:32Z",
       "name": "Confirmed the helmet hold through 364 lift positions across two suits with the faceplate raised and removed."
-    },
-    {
-      "date": "2027-01-01T11:49:32Z",
-      "name": "Five printed grip designs passed slicing on the MK3S+ without supports. Checked the slots directly against each STL."
-    },
-    {
-      "date": "2027-01-01T11:45:44Z",
-      "name": "Added 38 Cycles views, nine fit checks and a gloved release guide. Review the helmet hold before any fitting."
-    },
-    {
-      "date": "2027-01-01T11:45:44Z",
-      "name": "Both aprons cleared the 485-position removal test. Remove both sections of the belt before sitting."
-    },
-    {
-      "date": "2027-01-01T11:45:44Z",
-      "name": "Checked 37 motions and 49 rear-door combinations. These tests start with the armor already on."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "The next fit review is testing a removable nape panel, full glove coverage and formed trim. Keep the helmets on a head form and hold the full print.",
-  "previewRevision": "atelier-879-r1"
+  "news": "New Cycles renders and a coverage map are live. Choose Coverage, then Back, to see where the base suit shows. Full printing remains on hold.",
+  "previewRevision": "lustre-793-r1"
 }

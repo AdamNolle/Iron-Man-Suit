@@ -35,6 +35,39 @@ class WovenReturn(unittest.TestCase):
                 self.assertGreater(solid(via).min_gap(solid(plate), 1.), .04)
                 self.assertAlmostEqual(np.linalg.norm(via.vertices[0]-via.vertices[3]), 4., places=3)
 
+    def test_each_knit_finger_reaches_its_backing_without_piercing_a_plate(self):
+        from fitting import SIDES
+        from glove_layer import finger
+        from stance import Stance
+        from trimesh.collision import CollisionManager
+
+        pilot=Registry(DisplayForm())
+        build_arms(pilot)
+        rig=Stance(pilot.fit,pilot.parts)
+        for sign,side in SIDES.items():
+            sleeves=[finger(pilot,sign,j) for j in range(5)]
+            for relaxed in (False,True):
+                body=CollisionManager()
+                form=pilot.fit.mesh()
+                body.add_object("palm",rig.model(form) if relaxed else form)
+                hard=CollisionManager()
+                foundation=CollisionManager()
+                for key,p in pilot.parts.items():
+                    if p.side!=side or p.region!="Hands":
+                        continue
+                    obj=p.mesh.copy().apply_transform(rig.moves[rig.links[key]]) if relaxed else p.mesh
+                    if p.printable:
+                        hard.add_object(key,obj)
+                    elif p.mesh.metadata.get("digitLink"):
+                        foundation.add_object(key,obj)
+                for j,sleeve in enumerate(sleeves):
+                    shell=rig.model(sleeve) if relaxed else sleeve
+                    with self.subTest(side=side,digit=j,relaxed=relaxed):
+                        self.assertTrue(sleeve.is_volume)
+                        self.assertTrue(body.in_collision_single(shell))
+                        self.assertTrue(foundation.in_collision_single(shell))
+                        self.assertGreater(hard.min_distance_single(shell),.25)
+
 
 class KneeAttachment(unittest.TestCase):
     def test_each_frame_and_shield_has_separate_clear_tie_stations(self):

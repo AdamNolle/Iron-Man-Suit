@@ -24,12 +24,12 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 import trimesh
 
-from assembly import assembly
+from assembly import assembly, shape_id
 from fitting import OUT, save_json
 
 PAGE_W, PAGE_H = 215.9, 279.4  # US Letter in mm
 mm = 72.0 / 25.4
-MARGIN_X, MARGIN_BOTTOM, MARGIN_TOP = 8.0, 16.0, 18.0
+MARGIN_X, MARGIN_BOTTOM, MARGIN_TOP = 8.0, 18.0, 18.0
 TILE_W = PAGE_W - 2 * MARGIN_X
 TILE_H = PAGE_H - MARGIN_BOTTOM - MARGIN_TOP
 TILE_OVERLAP = 10.0
@@ -200,6 +200,58 @@ def _lscm(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
             quality,i=updated
             best=current=choices[i]
             if quality[1]<.027:break
+    # Spread residual strain on small compound curves. The regularized
+    # Jacobian includes oriented area so nearly-collinear fan triangles
+    # cannot absorb the length error by shearing or folding in place.
+    if n<=1200 and not quality[0] and .045<quality[1]<.18:
+        i,j,k=faces.T
+        pairs=np.column_stack([2*u,2*u+1,2*v,2*v+1]).ravel()
+        tri=np.column_stack([2*i,2*i+1,2*j,2*j+1,2*k,2*k+1]).ravel()
+        cols=np.concatenate((pairs,tri))
+        rows=np.concatenate((np.repeat(np.arange(len(u)),4),
+                             np.repeat(len(u)+np.arange(nt),6)))
+        current=best.copy()
+        for step in range(48):
+            diff=current[u]-current[v]
+            sizes=np.linalg.norm(diff,axis=1)
+            if np.any(sizes<1.e-9):break
+            dx=current[j]-current[i]
+            dy=current[k]-current[i]
+            relative=sizes/original-1.
+            area=(dx[:,0]*dy[:,1]-dx[:,1]*dy[:,0])/area2-1.
+            coeff=.59
+            residual=np.concatenate((relative,coeff*area))
+            # Smooth approximation to the maximum of edge and area strain.
+            penalty=np.minimum(25.,np.maximum(.15,np.abs(residual)/.042)**min(3.,1+step*.25))
+            if step>=10:
+                limit=np.full_like(residual,.045)
+                # Permit a few isolated larger residuals within the same
+                # maximum limit, e.g. at the corner of a slot.
+                for a,b in ((0,len(u)),(len(u),len(penalty))):
+                    count=int(.039*(b-a))
+                    if count:
+                        peaks=np.argpartition(np.abs(residual[a:b]),-count)[-count:]
+                        limit[a+peaks]=.09
+                excess=np.clip(residual,-limit,limit)
+                active=np.abs(residual)>limit
+                penalty=np.where(active,1.,.045)
+                residual=np.where(active,residual-excess,.02*residual)
+            w=penalty[len(u):]*coeff/area2
+            b=w[:,None]*np.column_stack([dy[:,1],-dy[:,0]])
+            c=w[:,None]*np.column_stack([-dx[:,1],dx[:,0]])
+            e=diff*(penalty[:len(u)]/(original*sizes))[:,None]
+            values=np.concatenate((np.column_stack((e,-e)).ravel(),
+                                   np.column_stack((-b-c,b,c)).ravel()))
+            J=coo_matrix((values,(rows,cols)),shape=(len(residual),2*n)).tocsc()
+            normal=(J.T@J).tocsc()
+            normal.setdiag(normal.diagonal()+1.e-6)
+            delta=splu(normal).solve(-J.T@(penalty*residual)).reshape(-1,2)
+            current+=delta*(.67 if step>=10 else max(.16,.65/(1.+step*.45)))
+            candidate=score(current)
+            if candidate<quality:
+                best=current.copy()
+                quality=candidate
+            if quality[1]<.042:break
     return best
 
 
@@ -370,6 +422,13 @@ def _fit_pages(pat: FlatPattern) -> tuple[int, int]:
             max(1, math.ceil(max(0.0, height-TILE_OVERLAP) / TILE_STEP_Y)))
 
 
+def _tile_origin(pat: FlatPattern, ix: int, iy: int) -> tuple[float, float]:
+    """Center the full pattern in the assembled sheet grid with 10 mm overlaps."""
+    nx,ny=_fit_pages(pat)
+    return (ix*TILE_STEP_X - .5*(TILE_W+(nx-1)*TILE_STEP_X-pat.bounds[2]),
+            iy*TILE_STEP_Y - .5*(TILE_H+(ny-1)*TILE_STEP_Y-pat.bounds[3]))
+
+
 def _registration_mark(c, x: float, y: float) -> None:
     r = 2.0 * mm
     c.line(x-r, y, x+r, y)
@@ -385,9 +444,10 @@ def _pack_patterns(patterns: list[FlatPattern]):
     pages: list[list[tuple[FlatPattern, float, float]]] = []
     page: list[tuple[FlatPattern, float, float]] = []
     x = y = shelf_h = 0.0
-    gap, label_h = 4.0, 6.0
+    gap, label_h = 3.5, 7.0
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     for pat in small:
-        label_w = len(pat.part.id)*1.35 + 2.0
+        label_w = stringWidth(pat.part.id, "Helvetica-Bold", 7.4)/mm + 1.5
         w, h = max(pat.bounds[2], label_w), pat.bounds[3] + label_h
         if x + w > TILE_W and x > 0:
             x = 0.0
@@ -428,7 +488,8 @@ def make_pdf(patterns: list[FlatPattern], skipped: list[dict], dest: Path) -> di
     tiled_ids = {id(p) for p in tiled_patterns}
     dest.parent.mkdir(parents=True, exist_ok=True)
     c = canvas.Canvas(str(dest), pagesize=(PAGE_W*mm, PAGE_H*mm), pageCompression=1)
-    rows_per = 48
+    c.setTitle("Mark 43 and 46 | Full-size paper fitting")
+    rows_per = 46
     inventory_pages = max(1, math.ceil(len(patterns) / rows_per))
     pdf_pages_by_id: dict[str, list[int]] = {}
     for page_idx, page in enumerate(packed_pages):
@@ -448,16 +509,18 @@ def make_pdf(patterns: list[FlatPattern], skipped: list[dict], dest: Path) -> di
         page_text = str(page_list[0]) if len(page_list) == 1 else f"{page_list[0]}–{page_list[-1]}"
         rows.append((pat.part.id, pat.part.mark, _class(pat.part), page_text, layout))
     for inv_idx in range(inventory_pages):
+        c.bookmarkPage("idx"+str(inv_idx))
         c.setFont("Helvetica-Bold", 16)
         c.drawString(10*mm, (PAGE_H-14)*mm, "Suit practice patterns — full size")
         c.setFont("Helvetica", 8)
         c.drawString(10*mm, (PAGE_H-20)*mm, f"US Letter · millimeters · inventory {inv_idx+1}/{inventory_pages}")
         c.drawString(10*mm, (PAGE_H-25)*mm, "Print at 100% / Actual size. Disable fit-to-page. Verify the 100 mm scale bar.")
-        y = (PAGE_H-36)*mm
+        c.drawString(10*mm, (PAGE_H-30)*mm, "Select a row for its pattern. Printed side faces out. Join tiled sheets at both crosses in the 10 mm overlap.")
+        y = (PAGE_H-39)*mm
         c.setFont("Helvetica-Bold", 7)
         for x, title in ((10, "Part ID"), (51, "Suit"), (69, "Pattern use"), (151, "PDF pages"), (179, "Layout")):
             c.drawString(x*mm, y, title)
-        c.setFont("Helvetica", 7)
+        c.setFont("Helvetica", 8)
         for row in rows[inv_idx*rows_per:(inv_idx+1)*rows_per]:
             y -= 4.4*mm
             c.drawString(10*mm, y, row[0])
@@ -465,13 +528,17 @@ def make_pdf(patterns: list[FlatPattern], skipped: list[dict], dest: Path) -> di
             c.drawString(69*mm, y, row[2])
             c.drawString(151*mm, y, row[3])
             c.drawString(179*mm, y, row[4])
+            c.linkRect("", "paper"+str(pdf_pages_by_id[row[0]][0]),
+                       (9*mm,y-.8*mm,201*mm,y+3.2*mm), relative=0, thickness=0)
         c.setFont("Helvetica", 6.5)
-        c.drawString(10*mm, 8*mm, "Armor practice blanks do not replace compound-curved shells.")
+        c.drawString(10*mm, 11*mm, "Practice only. These charts approximate curved shells. Copy each ID onto the paper before cutting.")
+        c.drawString(10*mm, 7*mm, "Use the dimensions on the fitting sheets for sizing. Verify movement and removal with a helper before printing shells.")
         c.showPage()
 
     page_number = inventory_pages
     for packed_idx, page in enumerate(packed_pages, 1):
         page_number += 1
+        c.bookmarkPage("paper"+str(page_number))
         c.setFont("Helvetica-Bold", 9)
         c.drawString(8*mm, (PAGE_H-9)*mm, f"Packed practice patterns · sheet {packed_idx}/{len(packed_pages)}")
         c.setFont("Helvetica", 6.5)
@@ -483,8 +550,8 @@ def make_pdf(patterns: list[FlatPattern], skipped: list[dict], dest: Path) -> di
             c.clipPath(clip, stroke=0, fill=0)
             _path_for_canvas(c, pat, (MARGIN_X+px)*mm, (MARGIN_BOTTOM+py)*mm)
             c.restoreState()
-            c.setFont("Helvetica", 4.8)
-            c.drawString((MARGIN_X+px)*mm, (MARGIN_BOTTOM+py-2)*mm,
+            c.setFont("Helvetica-Bold", 7.4)
+            c.drawString((MARGIN_X+px)*mm, (MARGIN_BOTTOM+py-3.9)*mm,
                          pat.part.id)
         _draw_scale(c)
         c.showPage()
@@ -494,36 +561,39 @@ def make_pdf(patterns: list[FlatPattern], skipped: list[dict], dest: Path) -> di
         for iy in range(ny):
             for ix in range(nx):
                 page_number += 1
+                c.bookmarkPage("paper"+str(page_number))
+                u0,v0=_tile_origin(pat,ix,iy)
                 c.saveState()
                 c.setFont("Helvetica-Bold", 9)
                 c.drawString(8*mm, (PAGE_H-9)*mm, f"{pat.part.id}  ·  {pat.part.name}")
                 c.setFont("Helvetica", 6.5)
                 c.drawRightString((PAGE_W-8)*mm, (PAGE_H-9)*mm,
                                   f"{pat.part.mark} · tile {ix+1}/{nx} × {iy+1}/{ny} · "
-                                  f"origin {ix*TILE_STEP_X:.1f},{iy*TILE_STEP_Y:.1f} mm · page {page_number}")
+                                  f"column {ix+1} from left, row {iy+1} from base · page {page_number}")
+                c.drawString(8*mm, (PAGE_H-13.5)*mm, "Align crosses in the 10 mm overlap. Trim the paper margin first. Printed face outward.")
                 clip = c.beginPath()
                 clip.rect(MARGIN_X*mm, MARGIN_BOTTOM*mm, TILE_W*mm, TILE_H*mm)
                 c.clipPath(clip, stroke=0, fill=0)
                 c.setLineWidth(0.25*mm)
-                xoff = (MARGIN_X - ix*TILE_STEP_X)*mm
-                yoff = (MARGIN_BOTTOM - iy*TILE_STEP_Y)*mm
+                xoff = (MARGIN_X - u0)*mm
+                yoff = (MARGIN_BOTTOM - v0)*mm
                 _path_for_canvas(c, pat, xoff, yoff)
                 c.restoreState()
                 c.setLineWidth(0.25*mm)
                 if ix > 0:
                     for ry in (25.0, TILE_H-25.0):
-                        _registration_mark(c, MARGIN_X*mm, (MARGIN_BOTTOM+ry)*mm)
+                        _registration_mark(c, (MARGIN_X+.5*TILE_OVERLAP)*mm, (MARGIN_BOTTOM+ry)*mm)
                 if ix < nx-1:
                     for ry in (25.0, TILE_H-25.0):
-                        _registration_mark(c, (MARGIN_X+TILE_STEP_X)*mm, (MARGIN_BOTTOM+ry)*mm)
+                        _registration_mark(c, (MARGIN_X+TILE_STEP_X+.5*TILE_OVERLAP)*mm, (MARGIN_BOTTOM+ry)*mm)
                 if iy > 0:
                     for rx in (25.0, TILE_W-25.0):
-                        _registration_mark(c, (MARGIN_X+rx)*mm, MARGIN_BOTTOM*mm)
+                        _registration_mark(c, (MARGIN_X+rx)*mm, (MARGIN_BOTTOM+.5*TILE_OVERLAP)*mm)
                 if iy < ny-1:
                     for rx in (25.0, TILE_W-25.0):
-                        _registration_mark(c, (MARGIN_X+rx)*mm, (MARGIN_BOTTOM+TILE_STEP_Y)*mm)
+                        _registration_mark(c, (MARGIN_X+rx)*mm, (MARGIN_BOTTOM+TILE_STEP_Y+.5*TILE_OVERLAP)*mm)
                 _draw_scale(c)
-                c.setFont("Helvetica", 5.7)
+                c.setFont("Helvetica", 6.7)
                 c.drawString(8*mm, 13*mm,
                     f"{_class(pat.part)} · edge p95 {pat.metrics['edge_abs_p95_pct']:.2f}% · "
                     f"area p95 {pat.metrics['area_abs_p95_pct']:.2f}% · compound curves need forming")
@@ -572,6 +642,7 @@ def build(reg, pdf: Path, zip_dest: Path | None = None, *, edge_p95=None,
     page_info = make_pdf(included, skipped, pdf)
     pdf_pages_by_id = page_info.pop("pdf_pages_by_id")
     index = {
+        "shapeId": shape_id(reg),
         "title": "Private suit practice patterns", "units": "mm", "paper": "US Letter",
         "scale": "1:1; print at 100% / Actual size", "distortion_limits": {
             use: {"edge_abs_p95_pct": limits[0] if edge_p95 is None else edge_p95*100,

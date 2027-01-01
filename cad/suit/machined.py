@@ -344,6 +344,8 @@ def plan(reg):
         plan_panel(p,pierced(p.mesh.metadata["outline"],feature),feature)
     from integral_trim import transfer
     transfer(reg,design,pierced)
+    from upper_relief import transfer_upper
+    transfer_upper(reg,design,pierced)
     from torso_relief import staged_plan
     staged_plan(reg,design,pierced)
     return design

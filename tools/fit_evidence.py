@@ -7,7 +7,8 @@ def helmet_path(report):
     """Allow only both marks, both stop angles and the complete pair of sweeps."""
     import math
 
-    if not (report.get("method") == "separate-nape" and report.get("passed") is True
+    front_first=report.get("method")=="front-first"
+    if not (report.get("method") in ("separate-nape","front-first") and report.get("passed") is True
             and report.get("bodyTested") is True and report.get("synthetic") is False
             and report.get("physicalTrial") == "hold" and report.get("units") == "mm"):
         return None
@@ -37,6 +38,8 @@ def helmet_path(report):
     views = report.get("views")
     if not isinstance(views,dict) or views.get("rear") != ["C-H01-L","C-H01-R"]:
         return None
+    if views.get("order","separate-nape")!=report["method"]:
+        return None
     frames = views.get("frames")
     if not isinstance(frames,list) or len(frames)!=6:
         return None
@@ -53,7 +56,10 @@ def helmet_path(report):
             return None
         if x or (y<=0 if stage=="nape" else y>=0) or z<=0:
             return None
-        scale = [0,.32,1,None,None,None] if stage=="nape" else [0,0,0,.18,.56,1]
+        if front_first:
+            scale = [0,0,0,0,.32,1] if stage=="nape" else [0,.18,.56,1,None,None]
+        else:
+            scale = [0,.32,1,None,None,None] if stage=="nape" else [0,0,0,.18,.56,1]
         for f,amount in zip(frames,scale):
             target = None if amount is None else [round(k*amount*.001,7) for k in (x,z,-y)]
             if not isinstance(f,dict) or stage not in f or f[stage]!=target:
@@ -124,7 +130,8 @@ def summarize(manifest, read):
     reviewed = (helmet.get("revision") == manifest.get("revision") and bool(helmet_path(helmet)))
     if reviewed:
         tight = min(t["minimum"] for t in helmet["tests"])
-        description = f"24 swept paths · {tight:.2f} mm minimum · nape first, cap second"
+        order="front cap first, nape second" if helmet["method"]=="front-first" else "nape first, cap second"
+        description = f"24 swept paths · {tight:.2f} mm minimum · {order}"
     elif helmet.get("method") == "vertical":
         description = "The shell catches on a straight lift. Leave it on the fixture."
     else:
