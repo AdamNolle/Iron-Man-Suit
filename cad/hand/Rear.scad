@@ -80,55 +80,89 @@ module pin_body(){
         port(0,28.6,3.6,0.1);
     }
 }
+// Ease the exposed shoulder into the face without moving the rear datum,
+// changing the two slot centers or reducing web capacity. All outlines convex.
+module beveled_tab(points,h,r,lip=.64) {
+    hull(){
+        linear_extrude(height=h-lip)
+        offset(r=r) offset(delta=-r) polygon(points);
+        translate([0,0,h-.08]) linear_extrude(height=.08)
+        offset(r=r-.24) offset(delta=-r-lip+.24) polygon(points);
+    }
+}
 module return_tab(ribbed){
+    h=ribbed?3.2:2.45;
     difference(){
-    linear_extrude(height=(ribbed?3.2:2.45),convexity=4)
-offset(r=1.2)offset(delta=-1.2)
-polygon(points=[[-7.2,-30],[7.2,-30],[10.5,-24],[10.5,13],
-                [8.5,30],[-8.5,30],[-10.5,13],[-10.5,-24]]);
+        beveled_tab([[-6.5,-30],[6.5,-30],[10.5,-22],[10.5,11],
+            [8.5,27],[6.3,30],[-6.3,30],[-8.5,27],[-10.5,11],[-10.5,-22]], h,1.35);
         for(y=[18,24])translate([0,y,-1])cylinder(d=3.8,h=7);
+        // A pair of slanted recesses flanks the lead return. No raised
+        // texture on the smooth close grip and no obstruction at its eyes.
+        for(s=[-1,1]) scale([s,1,1])
+            translate([0,0,h-.42])linear_extrude(height=.58)
+            polygon([[4.4,24.9],[6.25,13.8],[6.25,6.6],[8.25,4.0],
+                     [8.25,12.8],[6.25,22.1]]);
+        // Matching inboard and outboard arrowheads on the polished land.
+        translate([0,ribbed?7:-24.65,h-.39])
+        scale([1,ribbed?1:-1,1])linear_extrude(height=.64)
+            polygon([[-5,-2.6],[0,1.4],[5,-2.6],[5,-.6],[0,3.4],[-5,-.6]]);
     }
-if(ribbed){
-    // Three swept, rounded ribs mark the OPEN pull by touch.
-    for(i=[0:2])hull()for(side=[-1,1])
-        translate([side*7,-6-i*7+side*1.4,3.0])cylinder(d=3.8,h=1.8);
-    // Fine end lines stop before either keeper eye.
-    for(x=[-7.5,7.5])hull()for(y=[-26,-22])
-        translate([x+(y+26)*.18,y,3.0])cylinder(d=1.7,h=.55);
-}else{
-    // Smooth CLOSE pad follows the thumb in one continuous direction.
-    hull()for(y=[-20,11])translate([0,y,2.45])cylinder(d=(y<0?7.0:8.5),h=.75);
+    if(ribbed){
+        // Three full-width rakes mark the opening side under a glove.
+        for(i=[0:2])hull()for(side=[-1,1]) {
+            translate([side*7,-6-i*7+side*1.4,3.0])cylinder(d=3.8,h=1.09);
+            translate([side*6.65,-6-i*7+side*1.4,4.05])cylinder(d=2.52,h=.75);
+        }
+    }else{
+        // Smooth CLOSE pad follows the thumb in one continuous direction.
+        hull()for(y=[-18,10]){
+            translate([0,y,2.34])cylinder(d=(y<0?7.0:8.5),h=.35);
+            translate([0,y,2.61])cylinder(d=(y<0?5.6:7.1),h=.59);
+        }
+    }
 }
-}
+
 module pull_tab(width){
+    half=width/2;
     difference(){
-linear_extrude(height=3.2,convexity=4)
-offset(r=1.25)offset(delta=-1.25)
-polygon(points=[[-width/2+5,-16],[width/2-5,-16],[width/2-1,-12],
-                [width/2, -6],[width/2,8],[width/2-4,16],
-                [-width/2+4,16],[-width/2,8],[-width/2,-6],[-width/2+1,-12]]);
-        for(y=[1,9])hull()for(x=[-width/2+6,width/2-6])
-            translate([x,y,-1])cylinder(d=4.1,h=7);
-        // Shallow side armor cuts sit above both web slots and outside the
-        // thumb lanes. They change only the exposed face, not the web path.
-        if(width>30)translate([0,0,2.75])linear_extrude(height=.50)
-            for(side=[-1,1])polygon(points=[
-                [side*(width/2-1.8),13.0],
-                [side*(width/2-4.6),15.15],
-                [side*(width/2-4.6),14.15],
-                [side*(width/2-2.9),12.95]]);
-        // A short center chevron gives the narrower lower peel a distinct
-        // visual face without copying the tactile open/close tab ribs.
-        if(width>30 && width<40)translate([0,0,2.75])linear_extrude(height=.50)
-            polygon(points=[[-5.1,14.9],[0,12.45],[5.1,14.9],[4.2,15.45],
-                            [0,13.55],[-4.2,15.45]]);
+        beveled_tab([[-half+5,-16],[half-5,-16],[half-1,-12],[half,-6],
+                [half,8],[half-4,16],[-half+4,16],[-half,8],[-half,-6],[-half+1,-12]],
+                3.2,1.25);
+        for(y=[1,9]) {
+            // Leave the original 4.1 mm throat through the straight land.
+            hull()for(x=[-half+6,half-6])
+                translate([x,y,-1])cylinder(d=4.1,h=7);
+            hull()for(x=[-half+6,half-6])
+                translate([x,y,2.77])cylinder(d1=4.1,d2=5.25,h=.58);
+        }
+        // One chevron for the broad upper grip, two for its lower mate.
+        // A contrasting rub of paint is confined to these recessed marks.
+        if(width>30){
+            for(i=[0:(width>40?0:1)])
+            translate([width>40?0:9*i-4.5,13.46,2.75])
+            linear_extrude(height=.65)
+                polygon([[-3.6,1.25],[0,.05],[3.6,1.25],[3.6,-.03],
+                         [0,-1.26],[-3.6,-.03]]);
+            for(s=[-1,1])scale([s,1,1])
+                translate([0,0,2.78])linear_extrude(height=.62)
+                polygon([[half-3.15,-4.0],[half-1.55,-5.6],[half-1.55,7.9],
+                         [half-3.15,10.7],[half-3.15,3.5],[half-2.6,2.2],
+                         [half-2.6,-.4],[half-3.15,-1.35]]);
+        }
+        if(width>40)for(s=[-1,1])scale([s,1,1])
+            translate([0,0,2.76])linear_extrude(height=.65)
+            polygon([[5,12.8],[17.7,12.8],[20.4,14.3],[7.8,14.3]]);
     }
-// Raised transverse stop is angled into the plate and softly rounded at both ends.
-hull()for(side=[-1,1])
-translate([side*(width/2-6),-8.8+side*.15,3.0])cylinder(d=6,h=1.55);
-// Two low swept finger lands give the peel tab grip without sharp edges.
-for(i=[0:1])hull()for(x=[-width/2+8,width/2-8])
-    translate([x,-5.2-i*3.0+(x<0?0.25:-0.25),3.0])cylinder(d=2.4,h=0.75);
+    // Broad rolled lip with a flat upper land. Its ridges are lower than
+    // the main stop so the finger always meets the stop first on release.
+    hull()for(side=[-1,1]){
+        translate([side*(half-6),-8.8+side*.15,3.0])cylinder(d=6,h=.84);
+        translate([side*(half-7),-8.8+side*.15,3.80])cylinder(d=4.42,h=.75);
+    }
+    for(x=[-1,1])hull(){
+        translate([0,-4.0,3.0])cylinder(d=2.4,h=.75);
+        translate([x*(half-7.75),-5.4,3.0])cylinder(d=2.4,h=.75);
+    }
 }
 if(part==1){stile(false,false);guide(true);guide(false);}
 if(part==2){mirror([1,0,0])stile(false,true);horn();}

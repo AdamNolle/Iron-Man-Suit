@@ -19,7 +19,7 @@ else:
 
 # Explicit local review mode keeps in-progress geometry separate from the
 # verified print package. A single local build log survives every export.
-REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
+REVIEW_ROOT = {"1": "SurfaceReview", "detail": "MicroReview", "studio": "UpdatedReview", "coverage": "CoverageReview", "contour": "ContourReview", "precision": "PrecisionReview", "flex": "FlexReview", "bench": "BenchReview", "returns": "ReturnReview", "fascia": "FasciaReview", "exit": "ExitReview", "support": "SupportReview", "contourfit": "ContourFitReview", "atelier": "AtelierReview", "detail2": "DetailReview"}.get(os.environ.get("SUIT_REVIEW_MODE"))
 REVIEW = bool(REVIEW_ROOT)
 WORKSHOP = Path(__file__).resolve().parents[1] / "private" / (REVIEW_ROOT or "Workshop")
 
@@ -78,8 +78,9 @@ def plate_index():
 def public_view(manifest,report):
     metrics = {p["id"]:p for p in report.get("parts", []) if p.get("status")=="estimated"}
     payload = {k:manifest[k] for k in ("version","revision","colors","installation","poses","opening","visor")}
-    if "presentation" in manifest:
-        payload["presentation"]=manifest["presentation"]
+    for key in ("presentation", "ribbonTabs"):
+        if key in manifest:
+            payload[key]=manifest[key]
     safe=[]
     # A draft can change under the same revision label during a rebuild.
     history = {}

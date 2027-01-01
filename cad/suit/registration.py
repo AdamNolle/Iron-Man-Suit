@@ -11,6 +11,7 @@ import trimesh
 
 from machined import Surface, available, port_candidates, eyes
 from mounts import interface
+from geometry import BOTH
 
 # Keep the front of the visor clean. Do not put any new openings beside the
 # eyes, on the removable jaw liner, or by the finger and reactor lens seats.
@@ -32,7 +33,7 @@ def receiver(s,xyz,inv):
     points=sh.points(uv)
     room=sh.distance(s.free.boundary,points)*width[:,1]
     ok=(sh.contains(s.free,points)&(room>4.1)&(width[:,1]>.62)&(width[:,0]<1.8)
-        &(delta>=1.4)&(delta<=(6.2 if s.feature["code"]=="C31" else 4.6)))
+        &(delta>=1.4)&(delta<=(6.2 if s.feature["code"] in ("C31", "K01") else 4.6)))
     ok=ok.reshape(-1,2).all(axis=1)&(spacing>7)&(spacing<9.3)
     return ok,uv.reshape(-1,2,2),pos.reshape(-1,2,3),back.reshape(-1,2,3,2),room.reshape(-1,2).min(axis=1)
 
@@ -49,6 +50,7 @@ def attach(s,targets,items):
     if choices is None or not len(choices[0]):return
     centers,pairs,xyz,inverses,rims=choices
     proposals=[]
+    active=[p for p in items if s.p.mark==BOTH or p.mark in (BOTH,s.p.mark)]
     for target in targets:
         ok,uv,pos,back,room=receiver(target,xyz,inverses)
         # Avoid the double-walled removable fly and the crease at the
@@ -59,8 +61,10 @@ def attach(s,targets,items):
         keys=np.flatnonzero(ok)
         # The outside bridge is exposed on the trim only. Leave a tying
         # route behind its backing, including clearance to another trim.
-        gap=available(s,items,xyz[keys],skip=[target.p.id])
-        free=available(target,items,pos[keys],skip=[s.p.id])
+        # A common base never carries both paint sets together. Its unused
+        # landing cuts stay reserved, but the alternate overlay is absent.
+        gap=available(s,active,xyz[keys],skip=[target.p.id])
+        free=available(target,active,pos[keys],skip=[s.p.id])
         for index,g,b in zip(keys,gap,free):
             if min(g,b)<2.15:continue
             proposals.append((index,target,uv[index],pos[index],back[index],

@@ -104,7 +104,7 @@ def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44, fea
     outer = patch(u, v, offset + wall + np.zeros(n))
     if feature is not None:
         from machined import facets
-        outer = facets(inner,outer,uv,faces,p,feature,wall)
+        outer, wash = facets(inner,outer,uv,faces,p,feature,wall)
     edges = trimesh.geometry.faces_to_edges(faces)
     boundary = edges[trimesh.grouping.group_rows(np.sort(edges, axis=1), require_count=1)].reshape(-1, 2)
     a, b = boundary.T
@@ -118,6 +118,8 @@ def skin(patch, outline, offset=0, wall=2, *, holes=(), radius=1.5, area=44, fea
     mesh.metadata["outline"] = p
     mesh.metadata["inner_count"] = n
     mesh.metadata["uv_faces"] = faces
+    if feature is not None and wash.max(initial=0)>0:
+        mesh.metadata["wash"] = wash
     mesh.metadata["edge_vertices"] = np.unique(boundary)
 
     return mesh

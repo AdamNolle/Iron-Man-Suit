@@ -61,6 +61,13 @@ def cradle(size, *, bank):
             toe.apply_translation((0, 0, FLOOR - 0.15))
             sole = trimesh.boolean.union([sole, toe], engine='manifold')
     tray = trimesh.boolean.union([sole, stops], engine='manifold')
+    if bank:
+        # Open the upper edge beside the USB grip while retaining the low
+        # end stops and both soft keeper slots.
+        cheek = box(-x-3, y-3.8, x+3, y+3.5).buffer(-.5).buffer(.5)
+        clearance = trimesh.creation.extrude_polygon(cheek, 3., engine="earcut")
+        clearance.apply_translation((0, 0, FLOOR+2.45))
+        tray = trimesh.boolean.difference([tray,clearance], engine="manifold")
     if not bank:
         # Two open grips begin beyond the dock case face. Retain the
         # full base beneath the module and the strap slots.

@@ -57,7 +57,7 @@ def build_hardware(reg):
     mount=transform_matrix((0,reg.reactor_y,f.reactor)) @ face
     reg.group("Reactor",matrix=mount,mount="reactor")
     layered(reg,"R03","Translucent chest lens · Ø56.8","Ice","disc",13.2,invert=True,mount="diffuser")
-    for mark,key,name,part in [("43","R02","Round twist bezel","round"),("46","R10","Trapezoid twist bezel","trap")]:
+    for mark,key,name,part in [("43","R02","Round twist bezel","round"),("46","R10","Round port · trapezoidal twist bezel","trap")]:
         reg.group("Reactor",mark,matrix=mount,mount="reactor")
         layered(reg,key,name,"Pewter",part,15.15)
     # Independent shirt and glove lighting. The passive chest still comes away

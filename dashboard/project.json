@@ -1,5 +1,5 @@
 {
-  "updated": "2027-01-01T11:45:44Z",
+  "updated": "2027-01-01T12:38:45Z",
   "next": {
     "title": "Try the visor grip on paper",
     "detail": "Under Display, choose Left visor grip and step from Start to Lift. Repeat with Right visor grip. Practice on a padded form with the display inserts out, then check the paper glove with an adult helper."
@@ -8,12 +8,12 @@
     {
       "name": "Mark 43 & Mark 46",
       "state": "model",
-      "detail": "433 shared prints, 140 Mark 43 panels and 172 Mark 46 panels. See the new hip folds, waist, wrist and back details in Cycles."
+      "detail": "433 shared prints, 140 Mark 43 panels and 172 Mark 46 panels in this review. See the faceplate, chest lens, glove, and waist close-ups."
     },
     {
       "name": "Rear entry & releases",
       "state": "fitting",
-      "detail": "The front apron, belt and torso have independent releases. The fixed helmet catches during removal. Keep both versions on the bench."
+      "detail": "The independent belt and apron paths are shown. Helmet removal remains unresolved. Keep fittings on paper and use a form for the helmet."
     },
     {
       "name": "Prusa i3 MK3S+",
@@ -27,6 +27,46 @@
     }
   ],
   "activity": [
+    {
+      "date": "2027-01-01T12:38:45Z",
+      "name": "The 879-piece review includes 38 Cycles stills. Its 37 motion tests cover 2,421 sampled positions."
+    },
+    {
+      "date": "2027-01-01T12:38:45Z",
+      "name": "Checked all 18 fit links, both gloved grip sequences and the removable belt on desktop and phone."
+    },
+    {
+      "date": "2027-01-01T12:29:34Z",
+      "name": "Integrated the knee louvers into the printed face and checked the fasteners through each frame."
+    },
+    {
+      "date": "2027-01-01T12:29:34Z",
+      "name": "All 28 finger plate ribbons fit through both slots in each model. The revised hands cleared the control study."
+    },
+    {
+      "date": "2027-01-01T12:29:34Z",
+      "name": "Lowered the edge of the battery cradle beside the USB plug. Larger glove and plug gauges cleared in the bench model."
+    },
+    {
+      "date": "2027-01-01T12:11:40Z",
+      "name": "Each faceplate cleared 103 hinge positions on both forms. The narrow display inserts come out before wear."
+    },
+    {
+      "date": "2027-01-01T12:11:40Z",
+      "name": "Widened the stretch backing over the knuckles and rolled the fabric along the finger plates."
+    },
+    {
+      "date": "2027-01-01T12:11:40Z",
+      "name": "The sample neck and thighs now clear the rigid shells in both the relaxed and straight poses."
+    },
+    {
+      "date": "2027-01-01T11:49:32Z",
+      "name": "Confirmed the helmet hold through 364 lift positions across two suits with the faceplate raised and removed."
+    },
+    {
+      "date": "2027-01-01T11:49:32Z",
+      "name": "Five printed grip designs passed slicing on the MK3S+ without supports. Checked the slots directly against each STL."
+    },
     {
       "date": "2027-01-01T11:45:44Z",
       "name": "Added 38 Cycles views, nine fit checks and a gloved release guide. Review the helmet hold before any fitting."
@@ -50,46 +90,6 @@
     {
       "date": "2027-01-01T11:12:43Z",
       "name": "Tested nine MK3S+ plate layouts for all 58 glove prints. No slicer warnings in the trial."
-    },
-    {
-      "date": "2027-01-01T11:12:43Z",
-      "name": "Added 22 soft hip folds across the two legs. Screened the belt against both standing and seated thigh loops."
-    },
-    {
-      "date": "2027-01-01T11:02:45Z",
-      "name": "Backup release checked at seven stalls per door with an independent outward pull. Physical trial pending."
-    },
-    {
-      "date": "2027-01-01T11:02:45Z",
-      "name": "The thigh model needs additional clearance below the front belt during a high step. Keep the lower kit on fitting hold."
-    },
-    {
-      "date": "2027-01-01T10:55:13Z",
-      "name": "The shoulder return passed a 1 mm horizontal sweep with the rear door closed."
-    },
-    {
-      "date": "2027-01-01T10:55:13Z",
-      "name": "The knee blades now clear the detailed backing in both the fitted model and the sample. Keep those lands paint-free."
-    },
-    {
-      "date": "2027-01-01T10:46:39Z",
-      "name": "Checked the new knee caps through 100° of bend on screen."
-    },
-    {
-      "date": "2027-01-01T10:46:39Z",
-      "name": "Compared the hip, shoulder and waist coverage in front, rear and close-up Cycles views."
-    },
-    {
-      "date": "2027-01-01T10:38:59Z",
-      "name": "New arm study • Check the C-U01A2 to C-S02 seam after primer. The closest visor approach left 1.13 mm between those plates."
-    },
-    {
-      "date": "2027-01-01T10:38:59Z",
-      "name": "Recovered the original 505.5 mm rear passage in the model. Repeat pickup and every release with the fitted garment and an adult helper."
-    },
-    {
-      "date": "2027-01-01T10:36:03Z",
-      "name": "Re-routed the edge of each shoulder return to preserve rear opening width at full travel. The cap now clears the panel in the visor study."
     }
   ],
   "files": [
@@ -488,6 +488,6 @@
       "includesGenericTestsOnce": true
     }
   },
-  "news": "The helmet catches during a straight lift. Both shells are on hold for a removable back or side opening.",
-  "previewRevision": "contourfit-879-r1"
+  "news": "Faceplates, lenses and glove ribbons are live. Helmet removal remains on hold. Use the paper trials only.",
+  "previewRevision": "atelier-879-r1"
 }

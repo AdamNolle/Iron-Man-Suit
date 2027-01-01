@@ -61,6 +61,7 @@ export function contactLight(obj){
   const attr=obj.geometry.getAttribute("_access");
   if(!attr || attr.itemSize!==4 || obj.userData.part.movement==="cord" || obj.userData.part.finish==="Ice")return;
   const mix={value:new T.Vector2(0,0)};
+  const wash=obj.geometry.getAttribute("_wash")?.itemSize===1;
   obj.userData.light=mix;
   obj.material.onBeforeCompile=shader=>{
     shader.uniforms.visibilityMix=mix;
@@ -71,8 +72,17 @@ export function contactLight(obj){
       "#include <opaque_fragment>",`
       outgoingLight *= mix(.14, 1., pow(clamp(ambientAccess,0.,1.),1.38));
       #include <opaque_fragment>`);
+    // The dark wash belongs to the engraved floors, including when the
+    // helmet lifts. Never bake the ambient field into this pigment.
+    if(wash){
+      shader.vertexShader="attribute float _wash; varying float floorWash;\n"+shader.vertexShader.replace(
+        "#include <begin_vertex>", "#include <begin_vertex>\n floorWash=clamp(_wash,0.,1.);");
+      shader.fragmentShader="varying float floorWash;\n"+shader.fragmentShader.replace(
+        "#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0152,.013,.0185),floorWash);`);
+    }
   };
-  obj.material.customProgramCacheKey=()=>"closed-contact-v1";
+  obj.material.customProgramCacheKey=()=>wash?"engraving-wash-v1":"closed-contact-v1";
 }
 
 // Raking inspection uses the actual face normals of the isolated object.

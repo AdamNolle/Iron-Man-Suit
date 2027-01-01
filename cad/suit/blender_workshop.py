@@ -16,7 +16,7 @@ from mathutils import Vector,Matrix
 ROOT=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--demo",action="store_true")
-parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","UpdatedReview","CoverageReview","DetailReview"))
+parser.add_argument("--workshop",default="Workshop",choices=("Workshop","C1-trial","C1-fit","SurfaceReview","MicroReview","ContourReview","PrecisionReview","FlexReview","BenchReview","ReturnReview","FasciaReview","ExitReview","SupportReview","ContourFitReview","AtelierReview","UpdatedReview","CoverageReview","DetailReview"))
 parser.add_argument("--draft",action="store_true")
 parser.add_argument("--cpu",action="store_true",help="Leave the GPU free for interactive apps")
 parser.add_argument("--check",action="store_true")
@@ -43,6 +43,10 @@ def check():
     bpy.ops.wm.open_mainfile(filepath=str(scene_path),load_ui=False)
     meshes={ob.get("Inventory"):ob for ob in bpy.data.objects if ob.get("Inventory")}
     assert set(meshes)==set(parts)
+    if catalog.get("ribbonTabs"):
+        ribbons={ob["Ribbon on"]:ob for ob in bpy.data.objects if ob.get("Ribbon on")}
+        assert set(ribbons)==set(catalog["ribbonTabs"]["bridges"])
+        assert all(ob.parent==meshes[k] and ob.data.uv_layers for k,ob in ribbons.items())
     assert all(ob.type=="MESH" and len(ob.data.polygons) and len(ob.data.materials) for ob in meshes.values())
     for key in ("C-R03","C-D12-L","C-D12-R"):
         assert "Frost" in meshes[key].data.materials[0].name
@@ -185,6 +189,28 @@ def paint(name,code,metal,rough,coat=0.,glow=0.,bevel=True):
             b.inputs["Radius"].default_value=.00040
             b.samples=3
             links.new(b.outputs["Normal"],bump.inputs["Normal"])
+        if lacquered or precious or coolmetal:
+            # This FLOAT attribute comes from the actual machined floor
+            # vertices. It is absent on the backs, webs and flat pieces.
+            source=nodes.new("ShaderNodeAttribute")
+            source.location=(-440,600)
+            source.attribute_name="_WASH"
+            source.label="Optional recess wash"
+            mask=nodes.new("ShaderNodeMixRGB")
+            mask.location=(-180,510)
+            mask.label="Satin graphite"
+            mask.inputs[1].default_value=rgba
+            mask.inputs[2].default_value=rgb("211e25")
+            if bsdf.inputs["Base Color"].is_linked:
+                links.new(bsdf.inputs["Base Color"].links[0].from_socket,mask.inputs[1])
+            links.new(source.outputs["Fac"],mask.inputs[0])
+            links.new(mask.outputs["Color"],bsdf.inputs["Base Color"])
+            dry=nodes.new("ShaderNodeMapRange")
+            dry.location=(-160,790)
+            dry.inputs["To Min"].default_value=coat
+            dry.inputs["To Max"].default_value=.06
+            links.new(source.outputs["Fac"],dry.inputs["Value"])
+            links.new(dry.outputs["Result"],bsdf.inputs["Coat Weight"])
     return material
 def measured_relief(lens, nodes, links, coord):
     """Map the imported rear cut geometry onto the lens in local space.
@@ -306,7 +332,7 @@ def diffuser(lens, emitters):
     return material
 
 
-def tailor(ob):
+def tailor(ob,web=False):
     # Use the embedded joint pattern and its seam coordinates in both viewers.
     cloth=ob.data.materials[0] if ob.data.materials else None
     if cloth is None or not cloth.use_nodes:
@@ -322,12 +348,15 @@ def tailor(ob):
     shader.inputs["Sheen Roughness"].default_value=.63
     shader.inputs["Roughness"].default_value=.49
     bump=nodes.new("ShaderNodeBump")
-    bump.inputs["Distance"].default_value=.00072
+    bump.inputs["Distance"].default_value=.00013 if web else .00072
     bump.inputs["Strength"].default_value=.55
     bump.location=(-170,-390)
     cloth.node_tree.links.new(tex.outputs["Color"],bump.inputs["Height"])
     cloth.node_tree.links.new(bump.outputs["Normal"],shader.inputs["Normal"])
-    ob["Base garment"]="Two overlapping stretch garments. Illustrative joint folds only."
+    if web:
+        ob["Pull web"]="Premade textile. Illustrative edge seams and finish."
+    else:
+        ob["Base garment"]="Two overlapping stretch garments. Illustrative joint folds only."
     return True
 
 
@@ -509,6 +538,77 @@ def dress_eyelets(objects):
     print("Dressed",count,"registered outer spans",flush=True)
 
 
+def webbing_shader(name, tint):
+    """Fine crossed yarns. Web coordinates are actual millimeters along each strip."""
+    mat=paint("Knit "+name,tint,.05,.65,bevel=False)
+    nodes,links=mat.node_tree.nodes,mat.node_tree.links
+    coord=nodes.new("ShaderNodeTexCoord")
+    coord.location=(-1510,-380)
+    split=nodes.new("ShaderNodeSeparateXYZ")
+    split.location=(-1310,-380)
+    links.new(coord.outputs["UV"],split.inputs[0])
+    courses=[]
+    for i,pitch in enumerate((.34,.41)):
+        repeat=nodes.new("ShaderNodeMath")
+        repeat.location=(-1100,-350-i*190)
+        repeat.operation='MULTIPLY'
+        repeat.inputs[1].default_value=math.tau/pitch
+        links.new(split.outputs[i],repeat.inputs[0])
+        arc=nodes.new("ShaderNodeMath")
+        arc.location=(-900,-350-i*190)
+        arc.operation="SINE"
+        links.new(repeat.outputs[0],arc.inputs[0])
+        courses.append(arc.outputs[0])
+    cross=nodes.new("ShaderNodeMath")
+    cross.label="Alternating warp and weft"
+    cross.location=(-675,-435)
+    cross.operation="MULTIPLY"
+    for i,socket in enumerate(courses):
+        links.new(socket,cross.inputs[i])
+    bump=next(node for node in nodes if node.type=="BUMP")
+    bump.inputs["Strength"].default_value=.41
+    bump.inputs["Distance"].default_value=.000042
+    links.new(cross.outputs[0],bump.inputs["Height"])
+    return mat
+
+
+def dress_ribbons(objects):
+    tabs=catalog.get("ribbonTabs",{})
+    if not tabs:
+        return
+    owners={key for key,p in parts.items() if p["mount"]=="digit"}
+    if set(tabs["bridges"])!=owners:
+        raise ValueError("Check the two as-built slots on every digit scale")
+    shader=webbing_shader("glove tab","731929")
+    for key,row in tabs["bridges"].items():
+        owner=objects[key]
+        data=bpy.data.meshes.new("Ribbon • "+key)
+        path=[Vector(p) for p in row["verticesMm"]]
+        data.from_pydata([point*.001 for point in path],[],tabs["triangles"])
+        data.update()
+        strip=bpy.data.objects.new(data.name,data)
+        owner.users_collection[0].objects.link(strip)
+        strip.parent=owner
+        strip.matrix_parent_inverse=owner.matrix_world.inverted()
+        strip["Ribbon on"]=key
+        strip["Gap (mm)"]=row["gapMm"]
+        strip["Design note"]="Ribbon bridge through both slots. Soft tails continue onto a removable glove tab."
+        selvedge=8
+        centers=[sum(path[n:n+selvedge],Vector())/selvedge for n in range(0,len(path),selvedge)]
+        lengths=[0.]
+        for start,end in zip(centers,centers[1:]):
+            lengths.append(lengths[-1]+(end-start).length)
+        u=(0,.14,3.86,4,4,3.86,.14,0)
+        uv=data.uv_layers.new(name="Woven mm")
+        for loop in data.loops:
+            section,edge=divmod(loop.vertex_index,selvedge)
+            uv.data[loop.index].uv=(u[edge],lengths[section])
+        for poly in data.polygons:
+            poly.use_smooth=True
+        data.materials.append(shader)
+    print("Glove ribbons",len(owners),flush=True)
+
+
 def create_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
@@ -556,17 +656,19 @@ def create_scene():
         obj["Process"]="Print" if p["printable"] else "Soft good or lamp module"
         obj["Mount"]=catalog["installation"][p["mount"]]
         obj.data.name=key+"  •  "+p["name"]
-        obj.data.materials.clear()
-        surface=p["finish"]
-        if surface=="Ice" and p["mount"]=="display":surface="Opal"
         cloth=p.get("mount") in ("textile","toe-knit","rib-strap","web-end") and not p["printable"]
-        obj.data.materials.append(knit[surface] if cloth and surface in knit else finishes[surface])
+        if p["mount"]!="web-end" or not tailor(obj,web=True):
+            obj.data.materials.clear()
+            surface=p["finish"]
+            if surface=="Ice" and p["mount"]=="display":surface="Opal"
+            obj.data.materials.append(knit[surface] if cloth and surface in knit else finishes[surface])
         if p["movement"] in ("wing","visor"):
             pivot=controls["wing-"+p["side"] if p["movement"]=="wing" else "visor"]
             obj.parent=pivot
             obj.matrix_parent_inverse=pivot.matrix_world.inverted()
     bpy.context.view_layer.update()
     dress_eyelets(objects)
+    dress_ribbons(objects)
     for k,lamps in (("C-R03",("C-R04","C-R08")),("C-D12-L",("C-D13-L",)),("C-D12-R",("C-D13-R",))):
         lens=objects[k]
         lens.data.materials[0]=diffuser(lens,[objects[lamp] for lamp in lamps])

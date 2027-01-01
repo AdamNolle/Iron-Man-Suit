@@ -80,7 +80,17 @@ def stance(reg, out):
     return report["withinStudy"]
 
 
-GROUPS = dict(kit=kit, visor=visor, entry=entry, blocks=blocks, release=release, stance=stance)
+def hand(reg, out):
+    import hand_controls
+    import hand_controls_book
+    _, report = hand_controls.make_report(reg)
+    path = out / hand_controls.FILENAME
+    save_json(path.with_suffix(".json"), report)
+    hand_controls_book.build(reg, report, path.with_suffix(".pdf"))
+    return report["passed"]
+
+
+GROUPS = dict(kit=kit, hand=hand, visor=visor, entry=entry, blocks=blocks, release=release, stance=stance)
 
 
 def main():

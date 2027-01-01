@@ -123,8 +123,19 @@ def biceps(pen):
         if classic:
             pen.line([(90,-104),(95,-128),(94,-145),(101,-171),(100,-188)],1.46,.35,"Biceps keel ridge")
         else:
-            pen.line([(-42,low+9),(-20,low+33),(13,high-11),
-                      (40,high-17),(82,low+13)],1.45,.34,"Lower biceps collar break")
+            pen.line([(-42,low+10),(-17,low+32),(14,high-12),
+                      (38,high-20),(75,low+17)],1.58,.39,"Lower biceps collar break")
+            pen.line([(66,high-16),(83,high-15),(96,high-31),(97,high-51)],2.0,.43,"Collar shoulder")
+            pen.bolt(82,high-26,3.8)
+    elif code == "U12" and not classic:
+        pen.line([(39,-103),(56,-98),(73,-101),(93,-110)],1.75,.39,"Arm shoulder line")
+        pen.line([(79,-152),(73,-167),(54,low+32),(42,low+38)],2.15,.46,"Arm outer tendon")
+        pen.line([(88,-157),(81,-175),(67,low+18),(66,low+9)],1.47,.34,"Tendon offset")
+        pen.slots(83,-178,14,3,pitch=4.3,angle=-43,width=1.8)
+        pen.bolt(55,-129,3.65)
+    elif code == "U13" and not classic:
+        pen.slots(72,-131,19.5,4,pitch=4.8,angle=63,width=2.72)
+
 
 def elbow(pen):
     if pen.code == "E01":

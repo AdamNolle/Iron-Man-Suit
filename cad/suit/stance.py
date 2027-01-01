@@ -42,11 +42,15 @@ def pose(f,sign,settings):
         caps=[]
         axis=sign*root[:3,0]
         loads=((0.,.87),(.43,1.),(.74,.5))
-        amount=fingers
+        # A resting hand closes in a cascade toward its little finger.
+        # Each dorsal bend is across the digit's measured palm plane.
+        amount=fingers*(1.,.69,.83,.94,1.)[i]
         if i==0:
             loads=((0.,.66),(.55,.82))
             amount=thumb
             axis=sign*(.9*root[:3,0]+.42*root[:3,1])
+        else:
+            axis=sign*(root[:3,0]+width*(tip-x)/length*root[:3,2])
         current=np.eye(4)
         for j,(frac,gain) in enumerate(loads,1):
             origin=root @ [width*(x+frac*(tip-x)),6.,-palm*start-frac*length,1.]

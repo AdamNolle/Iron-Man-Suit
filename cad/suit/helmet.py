@@ -92,29 +92,30 @@ def build_helmet(reg):
         # A moving brow escutcheon shrouds the twin journals in the closed
         # position. It bears only on H10, never on the fixed crown or H33.
         reg.trim("H15","Brow pivot cover","Crimson",mask,
-                 ([(-23,50),(23,50),(29,62),(37,91),(34,99),(-34,99),(-37,91),(-29,62)] if classic else
-                 [(-20,56),(20,56),(37,94),(32,100),(-32,100),(-37,94)]),offset=3.76,wall=2.32,radius=1.65,area=6)
+                 ([(-14,38),(14,38),(16,42),(19,77),(34,99),
+                   (-34,99),(-19,77),(-16,42)] if classic else
+                 [(-21,56),(21,56),(37,94),(32,100),(-32,100),(-37,94)]),offset=3.76,wall=2.32,radius=1.65,area=6)
         for sign in SIDES:
             reg.group("Helmet",mark,sign,move="visor",matrix=transform_matrix((0,0,eye),side=sign),mount="brow")
-            blade=([(14,24),(15,30),(39,45),(43,70),(39,99),(51,99),
-                    (68,92),(78,80),(82,43),(76,36),(62,32)]
+            blade=([(7,22.8),(9,28.9),(19,43),(22,76),(37.7,99),(50,99),
+                    (69,92),(78,80),(82,43),(76,36),(62,32)]
                    if classic else
-                   [(20,24),(21,32),(53,58),(60,95),(70,91),(82,80),
-                    (86,36),(76,32),(57,30)])
+                   [(16,23),(16.3,29),(47,57),(55.5,95),(51,99.3),(69,93),
+                    (81,82),(86,36),(76,33),(58,30.5)])
             reg.trim("H11","Swept brow facet","Gold",mask,blade,
                      offset=3.68,radius=1.6,area=5.5,wall=2.38)
             reg.trim("H12","Temple keyline","Gold",mask,
                      [(hw-14,20),(hw-7,17),(hw-2,11),(hw+.5,5),(hw,-12),
                       (hw-2,-15),(hw-10,-5),(hw-8,0)],
                      offset=3.88,radius=.8,area=4.5,wall=2.15)
-            sweep=([(outer-17,-20),(outer-1,-10),(hw-7,-14),(hw-11,-29),
-                    (73,-48),(60,-68),(51,-94),(46,-100),(49,-75),
+            sweep=([(outer-17,-20),(outer-1,-10),(hw-8,-14),(hw-12,-29),
+                    (72,-48),(60,-68),(51,-94),(46,-100),(49,-75),
                     (56,-61),(73,-28),(71,-21)] if classic else
                    [(outer-17,-20),(outer-1,-10),(hw-7,-15),(hw-10,-30),
                     (77,-47),(63,-66),(54,-90),(49,-102),(52,-78),(64,-47),
                     (77,-25),(72,-19)])
             reg.trim("H13","Cheek bevel","Gold",mask,sweep,
-                     offset=3.55,radius=1.3,wall=2.01,area=5)
+                     offset=3.55,radius=1.3,wall=2.19,area=4.5)
             reg.trim("H14","Recessed eye rim","Gold",mask,
                      [(inner+1,17.5),(outer-10,top_eye+2.),(outer+.5,14.5),(outer-9,top_eye+5.25),
                       (inner+3,20.55)],offset=3.61,radius=.65,area=3.5,wall=1.7)
@@ -125,8 +126,10 @@ def build_helmet(reg):
     for sign in SIDES:
         reg.group("Helmet",sign=sign,move="visor",mount="display",
                   matrix=transform_matrix((0,0,eye),side=sign))
-        slit=[(16.5,-4.2),(17.5,1.5),(25,3.4),(64,11.4),(71.5,5.3),(66.3,-3.3),(35,-6.1),(22,-5.65)]
-        window=[(14.3,-6),(15.3,3.3),(24,5.45),(64.5,13.5),(74,5.7),(67,-5),(35,-8),(21,-7.6)]
+        slit=[(21.7,-5.9),(22.5,-2.1),(28.5,-.45),(67.9,6.35),
+              (73.3,1.8),(66.2,-5.6),(32,-7.45),(24.6,-7.55)]
+        window=[(19.96,-6.5),(20.85,-.64),(27.9,1.2),(68.3,8.2),
+                (75.55,1.87),(66.9,-7.46),(31.9,-9.15),(24.1,-9.32)]
         # Keep the thin shadow line inside the detachable window itself.
         # The rigid display inserts come out together before any fitting.
 
@@ -135,9 +138,9 @@ def build_helmet(reg):
         # The smaller opening governs both masks.
         aperture = Polygon([(inner,-20),(inner,16.2),(outer-10,24),(outer,13.5),
                             (outer-4,-5),(outer-20,-18),(inner+12,-23.5)])
-        lip = aperture.buffer(-.93, join_style=2).buffer(-1).buffer(1, quad_segs=3)
+        lip = aperture.buffer(-.76, join_style=2).buffer(-1).buffer(1, quad_segs=3)
         reg.panel("H16","Display eye bezel","Gold",mask,lip,holes=[window],
-                  offset=-.33,wall=2.79,area=2.5)
+                  offset=-.02,wall=3.02,area=2.5)
         reg.panel("H18","Display aperture carrier","Carbon",mask,
                   [(1.7,-22),(2,22),(44,30),(69,31),(83,19),(91,0),
                    (80,-15),(63,-25),(15,-30)],holes=[slit],
@@ -234,13 +237,13 @@ def build_helmet(reg):
     reg.group("Helmet",matrix=transform_matrix((0,0,eye)),mount="cap")
     # Match the different anterior and posterior return radii of H03/H04.
     # Keep the top rim tucked in at the nape instead of a shelf above H03.
-    width = np.interp(top-10,[top-13,top],[half-27,64])+2.1
+    width = np.interp(top-10,[top-13,top],[half-27,64])+2.1 # seat at crown root
     aft = np.interp(top-10,[96,top],[119,60])+2.25
     def summit(u,v,t):
         v0 = np.where(v<0,100.,aft)
         r2 = (u/width)**2 + (v/v0)**2
         roll = r2*(.73+.27*r2)
-        contour=top+13.7-22.8*(.22*r2+.78*roll)+.35*np.clip(-v/35,0,1)
+        contour=top+14.27-22.8*(.22*r2+.78*roll)+.35*np.clip(-v/35,0,1)
         return np.column_stack([u,v+fit.head_y,contour+t])
     reg.panel("H09","Crown cap","Crimson",summit,
               [(math.cos(t)*width,math.sin(t)*(100 if math.sin(t)<0 else aft))

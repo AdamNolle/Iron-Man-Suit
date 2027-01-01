@@ -117,23 +117,26 @@ def check_sweep(label, reg):
     moving = [p for p in reg.parts.values() if p.movement == "visor"]
     fixed = [p for p in reg.parts.values() if p.movement!="visor" and p.region=="Helmet" and p.printable]
     fixed_m = {p.id: manifold(p.mesh) for p in fixed}
+    moving_m = {p.id: manifold(p.mesh) for p in moving}
+    fixed_bounds = {key: np.asarray(m.bounding_box()).reshape(2, 3) for key, m in fixed_m.items()}
     worst = {"volume": 0.0, "pair": None, "degrees": None}
     nearest = {"gap": float("inf"), "pair": None, "degrees": None}
     intended = {"maxVolume": 0.0, "pair": None, "degrees": None}
     steps = range(103)
     for angle in steps:
         for p in moving:
-            posed = p.mesh.copy()
-            posed.apply_transform(movement(reg, p, deg=angle))
-            bounds = posed.bounds
-            posed_m = manifold(posed)
+            posed_m = moving_m[p.id].transform(movement(reg, p, deg=angle)[:3])
+            bounds = np.asarray(posed_m.bounding_box()).reshape(2, 3)
             for q in fixed:
                 if not same_mark(p, q):
                     continue
-                if np.any(np.minimum(bounds[1], q.mesh.bounds[1]) <
-                          np.maximum(bounds[0], q.mesh.bounds[0]) - 1.e-5):
+                other = fixed_bounds[q.id]
+                separation = np.maximum(bounds[0] - other[1], other[0] - bounds[1]).max()
+                # Disjoint boxes can still hold the closest two surfaces.
+                radius = min(40., nearest["gap"] + .01)
+                if separation > radius:
                     continue
-                volume = abs((posed_m ^ fixed_m[q.id]).volume())
+                volume = 0.0 if separation > 0 else abs((posed_m ^ fixed_m[q.id]).volume())
                 pair = f"{p.id} / {q.id}"
                 # Measure interfaces separately. Every intersection fails, including the axle.
                 is_pivot_contact = p.id.startswith("C-H32-") and q.id.startswith(("C-H31-", "C-H33-", "C-H34-"))
@@ -144,8 +147,8 @@ def check_sweep(label, reg):
                 if volume > worst["volume"]:
                     worst = {"volume": float(volume), "pair": pair, "degrees": angle}
                 if volume <= 1e-4:
-                    gap = float(posed_m.min_gap(fixed_m[q.id], 20.0))
-                    if gap < nearest["gap"]:
+                    gap = float(posed_m.min_gap(fixed_m[q.id], radius))
+                    if gap < min(radius, nearest["gap"]):
                         nearest = {"gap": gap, "pair": pair, "degrees": angle}
     pivot_pairs=[]
     for sign in ("L", "R"):

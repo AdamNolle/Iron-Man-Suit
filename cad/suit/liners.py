@@ -39,11 +39,18 @@ def woven_end(reg, code, center, yaw):
            (8,4.52),(2,4.52),(1,3.52),(1,-.55),
            (0,-1.55),(-15,-1.55)]
     if end<-15:
-        route.extend([(-19,1.5),(-25,3.9),(end,3.9)])
+        route.extend([(-19,1.5),(-25,3.9),(-32,3.9),(-36,4.04),(-39,4.48),(end,4.63)])
     profile=LineString(route).buffer(.6,cap_style=2,quad_segs=6)
     web=trimesh.creation.extrude_polygon(profile,width,engine="earcut")
     # Map local length and stand-off onto the same OpenSCAD grip datum.
     web.vertices=np.column_stack([web.vertices[:,2]-width/2,web.vertices[:,0],web.vertices[:,1]])
+    x,y,_=web.vertices.T.copy()
+    # The full width goes through the grip. Only the final loose corners
+    # turn under on the long pull ends. Keep the central grip target flat.
+    if end<-15:
+        web.vertices[:,0] *= 1.-.15*np.clip((-y-33.)/8.,0.,1.)**1.6
+    web.metadata.update(webCode=key,webWidth=width,
+                        webUV=np.column_stack((.5+x/width,np.clip((y-end)/60.,.002,.998))))
     pose=transform_matrix(center) @ rotate(yaw,[0,0,1]) @ rotate(90,[1,0,0])
     reg.add(key,label,finish,web.apply_transform(pose),mount="web-end",printable=False)
 

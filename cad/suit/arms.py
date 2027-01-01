@@ -147,9 +147,10 @@ def build_arms(reg):
         reg.panel("S03","Crown saddle","Garnet",cap,
                   [(-65,39),(-33,68),(22,84),(76,88),(101,87),(133,82),(167,80),(211,82),(238,81),(250,77),
                    (171,56),(97,61),(26,55),(-35,29)],offset=-8.3,wall=2.45)
-        reg.trim("S04","Shoulder skirt lip","Steel",cap,
-                 [(-43,-54),(-26,-60),(-3,-59),(27,-69),(52,-84),(32,-86),(6,-79),
-                  (-18,-72),(-35,-72)],offset=-3.7,wall=1.75,area=9)
+        reg.trim("S04","Shoulder skirt lip","Steel",skirt,
+                 [(-45,-40),(-27,-46),(-6,-51),(19,-61),(45,-73),(68,-79),(91,-91),(120,-93),
+                  (151,-98),(143,-103),(95,-101),(70,-97),
+                  (26,-87),(0,-77),(-23,-70),(-39,-64)],offset=-3.56,wall=1.85,area=6)
         reg.trim("S05","Rear deltoid key","Garnet",cap,
                  [(219,-60),(237,-56),(265,-58),(286,-49),(310,-24),
                   (305,-49),(279,-77),(258,-88),(233,-83)],offset=-.19,wall=1.78,area=10)
@@ -189,7 +190,7 @@ def build_arms(reg):
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Upper arms",mark,sign,matrix=root,mount="cuff")
-            def biceps_face(u,v,t):
+            def muscle_map(u,v,t):
                 # Keep relief on the thick belly and taper it before the
                 # proximal saddle, elbow fold and lateral attachment eyes.
                 axis=[-.74,-.64,-.51,-.37,-.27,-.21]
@@ -211,7 +212,19 @@ def build_arms(reg):
                                    [0.,.60,1.95,2.25,.98,0.],
                                    [107.,104.,106.,111.,111.,108.],
                                    [10.,15.,17.,16.,13.,8.],upper)
-                return upper_sweep(u,v,t+body+tendon-hollow-corner)
+                return upper_sweep(u,v,t+.78*body+.68*tendon-.66*hollow-corner)
+
+            def biceps_face(u,v,t):
+                # Fair the belly and upper insertion. Keep the fold, rail
+                # landings and cuff seams on their original surface.
+                mid=muscle_map(u,v,t)
+                influence=(smoothstep((u+76)/31)*smoothstep((113-u)/30)
+                           *smoothstep((-v-65)/25)*smoothstep((v+upper-108)/42))
+                even=np.zeros_like(mid)
+                for a,b,w in ((0,0,.18),(0,12,.14),(0,-12,.14),(6,0,.13),(-6,0,.13),
+                              (8,9,.07),(-8,9,.07),(8,-9,.07),(-8,-9,.07)):
+                    even+=w*muscle_map(u+a,v+b,t)
+                return mid+(even-mid)*influence[:,None]
 
             upper_outline=([(-81,-86),(-53,-68),(-16,-59),(11,-53),(41,-54),(62,-59),(106,-76),(110,-145),
                             (136,-upper+44),(113,-upper+37),(96,-upper+76),(73,-upper+103),
@@ -233,13 +246,23 @@ def build_arms(reg):
                           (74,-217),(61,-203),(53,-189)],offset=2.55)
             else:
                 reg.trim("U11","Lower biceps collar","Gold",biceps_face,
-                         [(-58,-upper+104),(-25,-upper+134),(12,-upper+145),(43,-upper+138),
-                          (84,-upper+115),(103,-upper+100),(111,-upper+74),(86,-upper+85),
-                          (56,-upper+114),(15,-upper+125),(-20,-upper+119),(-47,-upper+99)],offset=2.55)
-                reg.trim("U12","Biceps side key","Steel",biceps_face,
-                         [(77,-92),(94,-92),(99,-111),(102,-132),(104,-153),(97,-171),
-                          (88,-180),(81,-162),(81,-142),(75,-116)],offset=2.54)
-                reg.trim("U13","Upper arm inset","Pewter",biceps_face,circle(88,-130,5),offset=4.48,radius=0)
+                         [(-61,-upper+116),(-33,-upper+138),(-5,-upper+146),
+                          (19,-upper+149),(34,-upper+145),(67,-upper+138),
+                          (90,-upper+141),(104,-upper+118),(110,-upper+81),
+                          (92,-upper+78),(76,-upper+93),(53,-upper+110),
+                          (43,-upper+114),(15,-upper+122),(-15,-upper+118),
+                          (-41,-upper+95),(-51,-upper+93)],offset=2.98,wall=1.98,area=6)
+                g=-min(230,upper-149)
+                # The side inset carries through the outer half of the flexor
+                # to the lower shell seam. The front red point stays exposed.
+                reg.trim("U12","Swept biceps insert","Gold",biceps_face,
+                         [(29,-98),(57,-89),(83,-93),(100,-108),(105,-134),
+                          (102,g+22),(86,g+10),(70,g+7),(51,g+3),(24,g+5),
+                          (0,g+21),(-10,g+38),(6,-171),(20,-142),(25,-115)],
+                         offset=2.87,area=6,wall=1.87,radius=2.)
+                reg.trim("U13","Louvered upper arm medallion","Steel",biceps_face,
+                         [(54,-130),(61,-117),(77,-114),(87,-120),(90,-133),
+                          (80,-148),(67,-149),(57,-143)],offset=5.39,area=3,wall=1.9,radius=2.1)
         reg.group("Elbows",sign=sign,matrix=at_elbow,mount="float")
         def elbow_cop(u,v,t):
             slope = np.interp(u,[-35,-14,8,25,64],[0.,0.,-.65,-.95,-1.0])
@@ -551,6 +574,81 @@ def dorsal_seat(patch, outline, body, matrix, *, maximum, clearance=4.35, face=1
     return seated
 
 
+def cuff_lining(surface, outline, body, matrix):
+    """Shape the glove rib hem around its local wrist sections."""
+    bounds=Polygon(outline)
+    x0,y0,x1,y1=bounds.bounds
+    grid_u,grid_v=np.meshgrid(np.linspace(x0,x1,57),np.linspace(y0,y1,21))
+    keep=contains_xy(bounds,grid_u,grid_v)
+    u,v=grid_u[keep],grid_v[keep]
+    xyz=surface(u,v,0.)
+    points=xyz@matrix[:3,:3].T+matrix[:3,3]
+    outward=(surface(u,v,1.)-xyz)@matrix[:3,:3].T
+    hits,rays,_=body.ray.intersects_location(points+34.*outward,-outward,multiple_hits=False)
+    asked=np.sum((hits-points[rays])*outward[rays],axis=1)+1.9
+    valid=(asked>-10.)&(asked<17.)
+    rays,asked=rays[valid],asked[valid]
+
+    def basis(u,v):
+        x=u/80.
+        y=(v-3.)/13.
+        return np.column_stack((np.ones_like(x),x,x*x,x*x*x,y,x*y,x*x*y,y*y))
+
+    # A smooth field across the cuff avoids copying individual scan facets.
+    # Include a margin for examples that protrude through the least-squares fit.
+    observed=basis(u[rays],v[rays])
+    damping=np.diag([.55,3.,3.4,5.3,2.5,4.7,6.1,4.2])
+    profile=np.linalg.lstsq(np.vstack((observed,damping)),
+                           np.r_[asked,np.zeros(8)],rcond=None)[0]
+    extra=float(np.max(asked-observed@profile,initial=0.))
+
+    def place(u,v,t):
+        raise_by=np.clip(basis(u,v)@profile+extra,-4.,12.)
+        # Two offset, flattened ribs on one flexible cuff. Their chevron
+        # disappears toward the open sides and lies low over the hand crease.
+        slope=.073*np.abs(u)-1.25
+        envelope=np.clip((75.-np.abs(u))/29.,0.,1.)
+        rib=0.95*np.exp(-((v-1.5+slope)/1.9)**2)
+        rib+=.74*np.exp(-((v-7.9+slope)/2.15)**2)
+        taper=.35*smoothstep((v+3.)/11.)*envelope
+        return surface(u,v,t+raise_by+envelope*rib+taper)
+
+    return place
+
+
+def inward_crown(surface, outline, body, matrix, half_width, length, limit):
+    """Seat a dorsal crown without drawing the edges around the finger."""
+    chart=Polygon(outline)
+    x0,y0,x1,y1=chart.bounds
+    grid_u,grid_v=np.meshgrid(np.linspace(x0,x1,27),np.linspace(y0,y1,24))
+    keep=contains_xy(chart,grid_u,grid_v)
+    u,v=grid_u[keep],grid_v[keep]
+
+    def central(u,v):
+        cross=np.maximum(0.,1.-(u/(half_width*.90))**2)**1.7
+        axial=.65+.35*np.maximum(0.,1.-(v/(length*.62))**2)
+        return cross*axial
+
+    xyz=surface(u,v,np.zeros_like(v))
+    points=xyz@matrix[:3,:3].T+matrix[:3,3]
+    dorsal=matrix[:3,1]
+    hits,rays,_=body.ray.intersects_location(points+40.*dorsal,
+                           np.broadcast_to(-dorsal,points.shape).copy(),multiple_hits=False)
+    sample=central(u[rays],v[rays])
+    valid=sample>.075
+    if np.count_nonzero(valid)<len(u)*.25:
+        return surface
+    free=(points[rays[valid]]-hits[valid])@dorsal
+    amount=float(np.clip(np.min((free-3.9)/sample[valid]),0.,limit))
+
+    def seat(u,v,t):
+        coords=surface(u,v,t)
+        coords[:,1]-=amount*central(u,v)
+        return coords
+
+    return seat
+
+
 def radial_shell(chart,weight=0.76,span=2.4):
     """Tilt the outer wall towards the curved panel's surface normal.
 
@@ -752,22 +850,11 @@ def build_hands(reg, sign, matrix, measure, body=None):
     cuff=Sweep([(-10,wrist_width+3.4,wrist_depth+4.1,0,0),
                 (-4,wrist_width+3.0,wrist_depth+3.4,0,0),
                 (16,wrist_width+3.9,wrist_depth+4.1,0,0)],42,start=180)
-    cuff_outline=[(-83,1),(-67,5),(-56,4),(-46,10),(-22,16),(23,16),(42,13),(66,7),(83,1),
-                  (87,-7),(65,-9),(28,-9),(-24,-9),(-61,-8),(-86,-6)]
+    cuff_outline=[(-78,1),(-63,5),(-52,4),(-41,9),(-19,13),(3,15),(24,13),
+                  (41,10),(62,5),(78,2),(82,-5),(66,-7),(43,-7),(26,-5),
+                  (7,-8),(-11,-8),(-27,-5),(-46,-7),(-66,-7),(-79,-5)]
     cuff_body=body if body is not None else reg.fit.mesh()
-    cu,cv=np.meshgrid(np.arange(-84.,85.,3),np.arange(-9.,17.,2))
-    valid=contains_xy(Polygon(cuff_outline),cu,cv)
-    cu,cv=cu[valid],cv[valid]
-    places=cuff(cu,cv,0.)
-    outward=(cuff(cu,cv,1.)-places) @ matrix[:3,:3].T
-    points=places @ matrix[:3,:3].T + matrix[:3,3]
-    found,rays,_=cuff_body.ray.intersects_location(points + 30.*outward,-outward,multiple_hits=False)
-    required=np.sum((found-points[rays])*outward[rays],axis=1)+.9
-    crown=float(np.clip(np.max(required,initial=0.),0.,13.))
-
-    def binding(u,v,t):
-        fold = .95 * np.maximum(0,np.cos((v-.06*u)*2*np.pi/11.))**4
-        return cuff(u,v,t+fold+crown)
+    binding=cuff_lining(cuff,cuff_outline,cuff_body,matrix)
 
     def glove_panel(code,name,patch,outline,**options):
         mesh=reg.panel(code,name,"Garnet",patch,outline,mount="textile",printable=False,**options)
@@ -775,7 +862,7 @@ def build_hands(reg, sign, matrix, measure, body=None):
         return mesh
 
     glove_panel("D26","Folded dorsal glove cuff",binding,cuff_outline,
-                radius=1.5,area=13,wall=1.35)
+                radius=1.75,area=5.5,wall=1.20)
     cuff_under=Sweep([(-32,wrist_width+12.,wrist_depth+10.,0.,0.),
                       (-16,wrist_width+5.5,wrist_depth+6.4,0.,0.),
                       (4,wrist_width+4.,wrist_depth+4.2,0.,0.)],42)
@@ -798,13 +885,23 @@ def build_hands(reg, sign, matrix, measure, body=None):
     glove_panel("D29","Stretch glove · palm cuff facing",palm_binding,palm_cuff,
                 radius=1.65,area=11,wall=1.0)
 
-    hem=[(-47,-29),(-39,-21),(-30,-17),(-26,-19),(-34,-23),(-42,-33),
-         (-44,-46),(-41,-58),(-44,-63),(-48,-56),(-51,-45)]
-    glove_dorsum=glove_surface(lambda u,v,t:hand(u,v,t-1.65),cuff_body,matrix)
-    glove_panel("D27","Stretch glove · dorsal hem",glove_dorsum,hem,wall=.9,area=5,radius=1.15)
-    web=[(-39,-palm+16),(-28,-palm+11),(-8,-palm+8),(3,-palm+5),(3,-palm-5),
-         (-3,-palm+1),(-12,-palm+2.5),(-22,-palm-4),(-30,-palm-4),(-40,-palm+3)]
-    glove_panel("D28","Stretch glove · knuckle web",glove_dorsum,web,wall=.8,area=5,radius=1.4)
+    hem=[(-37,-22),(-25,-13),(-17,-13),(-13,-16),(-26,-21),(-33,-31),
+         (-34,-44),(-30,-56),(-33,-62),(-41,-56),(-42,-42)]
+    web=[(-32,-palm+28),(-27,-palm+24),(-19,-palm+21),(-5,-palm+21),
+         (10,-palm+27),(22,-palm+31),(32,-palm+36),(37,-palm+32),
+         (32,-palm+25),(23,-palm+20),(17,-palm+16),(10,-palm+14),
+         (5,-palm+10),(6,-palm+5),(1,-palm+4),(-7,-palm+4),
+         (-14,-palm+3),(-21,-palm-1),(-26,-palm+1),(-32,-palm+6),(-36,-palm+13)]
+
+    def backing(cloth):
+        soft=lambda u,v,t: hand(u,v,t-1.35)
+        fitted=dorsal_seat(soft,cloth,cuff_body,matrix,maximum=18.,clearance=1.65)
+        return glove_surface(fitted,cuff_body,matrix)
+
+    glove_panel("D27","Stretch glove · tapered dorsal hem",backing(hem),hem,
+                wall=.92,area=3.7,radius=1.3)
+    glove_panel("D28","Stretch glove · scalloped knuckle web",backing(web),web,
+                wall=.85,area=3.2,radius=1.2)
 
     # Tape defines length. The width, flex fractions and splay need a paper glove.
     depth_limit={"thumb":(18,17),"index":(7,3,4),"middle":(5,8,5),"ring":(7,7,5),"little":(19,17,16)}
@@ -825,14 +922,31 @@ def build_hands(reg, sign, matrix, measure, body=None):
             if digit=="little" and sign>0 and j<2:
                 x-=.045*width
             z=-palm*start-length*center
+            offset_tip=False
             if digit=="little" and j==2:
                 # Preserve the measured digit, with the rigid tip behind the tape endpoint.
                 z+=.070*length
                 size=max(8,size-.075*length)
+                if body is not None:
+                    # If the scanned tip ends inside the tape-defined card,
+                    # check for tissue at the same station and just proximal.
+                    # Set the scale back on the existing terminal segment.
+                    check=np.array([[x+dx,60.,z+dz] for dz in (0.,4.5,8.5)
+                                    for dx in (-3.,0.,3.)])
+                    test=check@matrix[:3,:3].T+matrix[:3,3]
+                    _,seen,_=cuff_body.ray.intersects_location(test,
+                           np.broadcast_to(-matrix[:3,1],test.shape).copy(),multiple_hits=False)
+                    count=np.bincount(seen//3,minlength=3)
+                    if count[0]<2 and count[2]==3:
+                        offset_tip=True
+                        z+=1.7
+                        size-=1.25
             slope=-(x1-x0)*width/length
             distal = b == 1.
             toe = min({"thumb":5.5,"index":5.3,"middle":5.5,"ring":2.4,"little":5.0}[digit],
                       max(0., length*(b-center) - size*.5 - 1.4)) if distal else 0.
+            if offset_tip:
+                toe-=1.0
             outline=[(-.88*half_width,size*.36),(-.45*half_width,size*.5),(.44*half_width,size*.5),
                      (.89*half_width,size*.36),(half_width,size*.05),(.90*half_width,-size*.28),
                       (.60*half_width,-size*.44-.52*toe),(.23*half_width,-size*.5-toe),
@@ -882,17 +996,31 @@ def build_hands(reg, sign, matrix, measure, body=None):
                 front=.9
             if digit=="ring" and j==0:
                 front*=.53
-            pad=cuff_chart(.96*half_width,front,tail)
+            if j==0 and digit in ("index","middle"):
+                front+=.9
+            across={"thumb":1.07,"index":1.09,"middle":1.10,"ring":1.10,"little":1.02}[digit]
+            if distal:
+                across=min(across,.99 if digit=="middle" else 1.055)
+            pad=cuff_chart(across*half_width,front,tail)
+            if distal:
+                # The backing tapers into the glove before the padded touch
+                # face. Leave the ribbon seat and the two rigid edges exposed.
+                tip=min(tail,.5*size+toe+.45)
+                pad=[(u*(1.-.19*smoothstep((-v-tail*.48)/(tail*.52))),
+                      v if v>=0 else v*tip/tail) for u,v in pad]
             limit=depth_limit[digit][j]
             depth_base=dorsal_fit(saddle,outline,cuff_body,matrix,4.45,limit,upward=16,coverage=.08)
             depth_pad=dorsal_fit(saddle,fit_chart,cuff_body,matrix,3.25,limit,upward=16,coverage=.08)
             setback=min(depth_base,depth_pad)
 
             def scale_base(u,v,t):
-                return saddle(u,v,t)-[0,setback,0]
+                return saddle(u,v,t)-[0,setback-(1.2 if offset_tip else 0.),0]
 
             clearance=6.6 if digit=="little" and j==1 else 4.35
             scale=dorsal_seat(scale_base,fit_chart,cuff_body,matrix,maximum=10.,clearance=clearance)
+            if j==0 and digit in ("thumb","index","middle","ring"):
+                scale=inward_crown(scale,outline,cuff_body,matrix,half_width,size,
+                                   limit=6. if digit!="thumb" else 3.4)
 
             normal_shell=radial_shell(scale)
             def fingertip(u,v,t):
@@ -910,9 +1038,24 @@ def build_hands(reg, sign, matrix, measure, body=None):
                 shell.metadata["ribbonPass"]=[np.asarray(slot.exterior.coords)[:-1].round(5).tolist()
                                               for slot in windows]
             def sleeve_skin(u,v,t):
-                return scale(u,v,t-2.4)+np.c_[u*.055,np.zeros(len(u)),np.zeros(len(u))]
+                skin=t
+                if distal:
+                    roll=smoothstep((-v-tail*.43)/(tail*.57))
+                    skin=t*(1.-.32*roll)
+                return scale(u,v,skin-(1.75 if offset_tip else 2.4)) + np.c_[u*.055,np.zeros(len(u)),np.zeros(len(u))]
 
-            textile=glove_surface(sleeve_skin,cuff_body,matrix)
+            def turned_backing(u,v,t):
+                # Turn the outer soft extensions over the dorsal sides.
+                # The part stays open where the wearer pinches or grips.
+                bound=.96*half_width
+                original=np.clip(u,-bound,bound)
+                xyz=sleeve_skin(original,v,t)
+                free=u-original
+                xyz[:,0]+=free
+                xyz[:,1]-=1.45*np.abs(free)
+                return xyz
+
+            textile=glove_surface(turned_backing,cuff_body,matrix)
             sample=glove_panel(cloth_id,f"Stretch glove · {digit} section {j+1}",textile,
                                pad,wall=1.05,area=2.9,radius=.75)
             sample.metadata["digitLink"]=segment

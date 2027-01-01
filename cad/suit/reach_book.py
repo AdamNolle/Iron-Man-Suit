@@ -56,26 +56,32 @@ def layout(book,reg,checks):
 
 def templates(book):
     book.start("02  /  Paper   /   1:1","Match the four front grips",
-        "Print at actual size. Match the scale line below and place the raw prints over the outlines. Thread only finished soft webbing. Check the two raised lips with gloves.",scale=True)
-    for i,(w,key,label,web) in enumerate(((59,"G53","Upper peel",50),(34,"G54","Lower peel",25),
-                                         (22,"P16","Apron",12),(34,"P17","Belt",25))):
+        "Print at actual size. Match the scale line below and place the raw prints over the outlines. Thread only finished soft webbing. Check the raised lip with gloves.",scale=True)
+    from hardware import hand
+    for i,(name,key,label,web) in enumerate((("peel-50","G53","Upper peel",50),("peel-25","G54","Lower peel",25),
+                                              ("peel-12","P16","Apron",12),("peel-25","P17","Belt",25))):
         x=60+94*(i%2)
         y=79+60*(i//2)
-        book.rect(x-w/2+4,y-16,w-8,32,MIST)
-        book.rect(x-w/2,y-12,w,24,MIST)
-        for xx in (x-w*.5+4,x+w*.5-4):
-            for yy in (y-12,y+12):book.circle(xx,yy,4,MIST,MIST)
-        for j in (1,9):
-            book.line(x-w*.5+6,y-j,x+w*.5-6,y-j,4.1,WHITE)
-            for sx in (x-w*.5+6,x+w*.5-6):book.circle(sx,y-j,2.05,WHITE,WHITE)
-        for sx in (x-w*.5+6,x+w*.5-6):book.circle(sx,y+9,3,RED,RED)
-        book.line(x-w*.5+6,y+9,x+w*.5-6,y+9,6,RED)
+        grip=hand(name)
+        w=int(round(grip.extents[0]))
+        def rings(level):
+            cut=grip.section(plane_origin=[0,0,level],plane_normal=[0,0,1])
+            points=[np.c_[x+a[:,0],y-a[:,1]] for a in cut.discrete]
+            return sorted(points,key=lambda path:-abs(np.sum(np.diff(path[:,1])*path[:-1,0])))
+        # Actual STL sections through the base and the raised finger stop.
+        # Preserve both real slot profiles and the shallow chevrons.
+        for j,path in enumerate(rings(1.25)):
+            book.poly(path,RULE,.15,True,WHITE if j else MIST)
+        for path in rings(3.05):
+            book.poly(path,SOFT,.12,True)
+        for path in rings(3.44):
+            book.poly(path,RED,.14,True,RED)
         book.txt(x,y-21,key+"  /  "+label,11,BOLD,INK,"center")
         book.txt(x,y+22,f"{w} × 32     •     {web} mm web",9.5,BOOK,SOFT,"center")
     book.txt(13,178,"WEAR THE TAIL FLAT",10,BOLD,RED)
     book.para(13,185,"Bring the end up through one slot and down the other. Leave a flat 25 mm grip beyond the raised lip on the shoulder, lower and belt releases. Keep the apron pull short and accessible at its bottom edge. Cover stiff edges with the soft backing.",W-26,10,4.7)
     book.note(211,"Feel the difference",
-              "The red emergency pairs sit above and outside the door pulls. The two-tone door controls stay on the side modules. Neither cord nor either web end belongs around a wrist, finger or neck. Replace a frayed tab before reuse.",34)
+              "G53 has one chevron. G54 and P17 share a two-chevron print. Both red pulls free the chest. The black P17 is at the belt. Never wrap a cord or web end around a wrist, finger or neck. Replace frayed tabs.",34)
 
 
 def audit(book,mark,data):

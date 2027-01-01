@@ -42,20 +42,29 @@ module bridge(){
             capsule([x*47,i*20],[x*51,i*10],2,3,2.65);
     }
 }
+// Mark 46, round white aperture inside a clipped trapezoidal surround.
+// Under the front land the register, rim, bayonet and keepers are shared.
 module trap_face(){
-    polygon([[-24.6,16.3],[-24.6,18.9],[-22.6,21.7],[-20.5,22],
-             [20.5,22],[22.6,21.7],[24.6,18.9],[24.6,16.3],
-             [21.9,7.2],[15.9,-16.4],[9.1,-23.5],[6.8,-24.6],
-             [-6.8,-24.6],[-9.1,-23.5],[-15.9,-16.4],[-21.9,7.2]]);
-}
-module trap_window(){
-    scale([.88,.88])offset(r=1.1)offset(delta=-1.1)
-        polygon([[-23,20],[23,20],[24,16],[14,-15],[8,-21],[-8,-21],[-14,-15],[-24,16]]);
+    // The shoulders follow the inverted C20 plate. Remain inside the
+    // circular bearing except above the 5.06 mm front seat.
+    offset(r=1.35)offset(delta=-1.35)polygon([
+        [-18.55,27.84],[18.55,27.84],[22.1,25.7],[29.7,16.25],
+        [31.6,9.4],[28.45,-5.1],[19.2,-22.5],[15,-28.45],
+        [-15,-28.45],[-19.2,-22.5],[-28.45,-5.1],
+        [-31.6,9.4],[-29.7,16.25],[-22.1,25.7]]);
 }
 module trap_reveal(){
-    polygon([[-16.65,18.45],[16.65,18.45],[15.91,19.84],[-15.91,19.84]]);
-    for(s=[-1,1])scale([s,1])polygon([[22.47,11.65],[18.65,-.72],[14.97,-12.7],
-                                     [13.79,-11.91],[17.46,-.35],[21.16,12.17]]);
+    // A second ring of milled seats continues the pattern on the diffuser.
+    for(a=[14,34,146,166])
+        panel_arc(26.90,28.18,a,6.55,6.37,1.10,7);
+    for(s=[-1,1])scale([s,1,1]){
+        translate([0,0,6.35])linear_extrude(1.1)
+            polygon([[11.9,25.7],[18.3,25.7],[22.3,21.2],[21.45,20.35],
+                     [17.63,24.32],[12.64,24.32]]);
+        translate([0,0,6.35])linear_extrude(1.1)
+            polygon([[9.35,-25.9],[13.65,-25.9],[17.05,-20.55],
+                     [15.4,-21.1],[12.94,-24.65],[10.8,-24.65]]);
+    }
 }
 module panel_arc(r0,r1,at,span,z,h,steps){
     a=at-span;
@@ -80,11 +89,6 @@ module mask(trap){
             else{
                 rotate_extrude()polygon([[0,0],[34,0],[34,5.06],[33.52,5.6],[0,5.6]]);
                 translate([0,0,5.38])linear_extrude(1.62,scale=.975)trap_face();
-                // Faceted side rails follow the trapezoid without encroaching on its opening.
-                for(side=[-1,1])scale([side,1,1])
-                    translate([0,0,5.32])linear_extrude(1.27,scale=.982)
-                        polygon([[25.6,14.1],[27.3,10.7],[25.9,6.2],[20.2,-11.3],
-                                 [16.8,-14.9],[18.4,-9.1],[22.4,5.5],[24.5,12.7]]);
             }
             // The mounting lugs, seated height and indexing holes are shared.
             for(a=[90,210,330])rotate([0,0,a])arc(32,37.2,-6,6,0,2.4);
@@ -99,14 +103,12 @@ module mask(trap){
                     panel_arc(30.17,31.28,a+offset,2.6,5.16,.75,3);
             }
         }else{
-            translate([0,0,-1])linear_extrude(10)trap_window();
-            translate([0,0,6.42])linear_extrude(1.0)trap_reveal();
-            for(a=[0,180,270])panel_arc(30.44,32.68,a,11,4.91,1.15,6);
-            for(a=[25,155,222,318])
-                panel_arc(28.18,29.28,a,7.5,5.15,1.05,4);
-            for(x=[-1,1])scale([x,1,1])translate([0,0,5.95])
-                linear_extrude(.85) polygon([[24.80,10.0],[25.57,8.05],
-                    [23.68,2.12],[22.55,2.29],[24.44,8.15]]);
+            // A stepped annulus captures the same disc. Only the outside
+            // edge opens out. The rear aperture keeps a 3.6 mm bearing.
+            rotate_extrude()polygon([[0,-.1],[24.8,-.1],[24.8,5.52],
+                                    [25.14,5.94],[25.14,6.51],[25.95,7.21],[0,7.21]]);
+            trap_reveal();
+            for(a=[197,221,319,343])panel_arc(30.6,32.21,a,6.5,4.99,1.00,7);
         }
         mask_keepers();
     }

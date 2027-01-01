@@ -113,8 +113,9 @@ def build_legs(reg):
                 reg.trim("T16","Knee return reflector","Ice",quad,circle(48,135,6),offset=5.15,radius=0)
         reg.group("Knees",sign=sign,matrix=center,mount="float")
         reg.panel("K01","Floating knee cup","Crimson",joint,
-                  [(-83,22),(-45,59),(0,66),(49,59),(89,26),(92,-11),
-                   (52,-57),(28,-76),(-23,-76),(-75,-41)],radius=4)
+                  [(-78,14),(-53,50),(-32,58),(0,66),(33,58),(55,48),
+                   (86,19),(90,-9),(56,-35),(30,-67),(17,-74),
+                   (-16,-74),(-32,-65),(-54,-40),(-73,-28)],radius=3,area=9)
         reg.panel("K04","Knee hinge bridge","Steel",joint,
                   [(96,39),(116,42),(126,20),(146,6),(153,-28),(142,-51),
                    (115,-65),(96,-48),(102,-20),(102,20)],offset=-3,area=18)
@@ -123,44 +124,26 @@ def build_legs(reg):
         for mark in MARKS:
             classic = mark=="43"
             reg.group("Knees",mark,sign,matrix=center,mount="float")
-            # Low, broad socket bezel follows the common floating cup.
-            # The smaller crown exposes a variant-colored shoulder instead
-            # of one large flat block across the front of the knee.
-            bezel = [(-72,16),(-56,39),(-31,52),(0,58),(31,52),(56,39),
-                     (73,16),(65,-5),(49,-34),(24,-53),(-3,-58),
-                     (-31,-47),(-55,-27),(-68,-5)]
-            bezel_opening = [(-65,14),(-51,33),(-28,45),(0,51),(28,45),(51,33),
-                             (66,14),(58,-4),(43,-29),(21,-47),(-3,-52),
-                             (-28,-42),(-50,-24),(-62,-5)]
-            reg.trim("K10", "Knee socket bezel", "Gold" if classic else "Pewter",
-                     joint, bezel, offset=2.6, holes=[bezel_opening], radius=2.0, area=18)
+            # The two faces share a curved cup. The colored perimeter is
+            # a real receiving plate with a short mounting path to K01.
             if classic:
-                crown = [(-37,12),(-28,25),(-14,31),(1,33),(18,30),(31,22),
-                         (38,9),(32,-4),(23,-19),(11,-27),(-5,-29),
-                         (-20,-24),(-31,-14),(-36,-3)]
-                vents = [[(-12,13),(12,13),(12,10),(-12,10)],
-                         [(-10,2),(10,2),(10,-1),(-10,-1)],
-                         [(-8,-9),(8,-9),(8,-12),(-8,-12)]]
-                blades = ((18, 23), (20, 6), (16, -22))
+                bezel=[(-58,15),(-49,45),(-37,50),(-21,55),(19,55),(36,51),
+                       (48,44),(60,14),(55,-20),(42,-41),(23,-60),
+                       (-22,-60),(-43,-40),(-56,-20)]
+                crown=[(-42,-3),(-36,22),(-28,31),(28,31),(37,22),(43,-2),
+                       (35,-27),(19,-48),(-19,-48),(-35,-27)]
             else:
-                crown = [(-32,23),(-22,37),(0,43),(22,37),(34,22),
-                         (32,-5),(24,-27),(9,-41),(-9,-41),(-25,-27),(-33,-6)]
-                vents = [[(-17,16),(17,16),(17,12),(-17,12)],
-                         [(-15,3),(15,3),(15,-1),(-15,-1)],
-                         [(-12,-10),(12,-10),(12,-14),(-12,-14)]]
-                blades = ((20, 31), (21, -5), (18, -28))
-            reg.trim("K11", "Inset patella shield", "Steel" if classic else "Garnet",
-                     joint, crown, offset=4.55, holes=vents, radius=2.0, area=12)
-
-            # Three short blades sit inside the recessed scoring.
-            for i, (width, v) in enumerate(blades, 1):
-                half = width / 2
-                reg.trim("K2" + str(i), "Knee vent blade",
-                         "Gold" if classic else "Steel", joint,
-                         [(-half + 2, v + 1.5), (half - 2, v + 1.5),
-                          (half, v), (half - 2, v - 1.5),
-                          (-half + 2, v - 1.5), (-half, v)],
-                         offset=6.65, radius=0.55, area=5)
+                bezel=[(-58,7),(-42,41),(-27,50),(0,60),(27,50),(43,41),
+                       (59,8),(50,-14),(27,-54),(14,-61),(-13,-61),
+                       (-28,-54),(-49,-17)]
+                crown=[(-37,9),(-29,35),(-16,45),(2,51),(18,44),(30,34),
+                       (37,8),(29,-20),(18,-45),(0,-52),(-18,-45),(-29,-19)]
+            window=([(-35,2),(-29,23),(29,23),(35,2),(21,-24),(13,-36),(-13,-36),(-21,-24)]
+                    if classic else [(-31,-1),(-25,32),(25,32),(31,-1),(23,-22),(13,-36),(-13,-36),(-23,-23)])
+            reg.trim("K10","Knee shoulder frame","Steel" if classic else "Garnet",joint,
+                     bezel,offset=2.74,wall=1.94,holes=[window],radius=2.4,area=8)
+            reg.trim("K11","Fluted patella shield","Crimson" if classic else "Scarlet",
+                     joint,crown,offset=5.33,wall=2.08,radius=2.4,area=5.)
             if not classic:
                 reg.trim("K12", "Knee reflector", "Ice", joint,
                          circle(121,0,7), offset=4.6, radius=0)
@@ -208,25 +191,27 @@ def build_legs(reg):
                      [(-90,-89),(-60,-53),(-26,-73),(24,-79),(64,-45),(93,-44),
                       (81,-183),(66,bottom+24),(38,bottom),(-17,bottom+9),(-74,bottom+4),(-76,-217)])
             reg.split("L10","Shin guard","Crimson",shin,front,horizontal=[-196])
-            crest = reg.trim("L11","Tibial ridge","Scarlet",shin,
-                             [(-39,-99),(-5,-95),(35,-88),(36,-158),(13,-249),(-7,-241),(-28,-190)])
-            emboss_outer(crest,[(-249,2,15,2),(-170,0,20,5),(-88,-2,15,2)])
+            crest=([(-41,-98),(-24,-96),(-5,-99),(18,-96),(35,-85),(36,-125),
+                    (18,-196),(-6,-252),(-18,-219),(-32,-173)] if classic else
+                   [(-39,-98),(-13,-94),(10,-98),(34,-88),(40,-92),
+                    (34,-121),(15,-179),(10,-220),(-6,-264),(-14,-260),
+                    (-25,-197),(-32,-160)])
+            reg.trim("L11","Tibial ridge","Scarlet" if classic else "Crimson",shin,crest,
+                     offset=2.77,wall=2.,area=7,radius=3.)
             if classic:
-                blade=reg.panel("L12","Outer greave blade","Gold",shin,
-                                [(43,-77),(62,-58),(89,-75),(83,-151),(75,-209),
-                                 (57,-239),(42,-218),(50,-153)],
-                                offset=3.4,wall=2.4,area=18,mount="overlay")
-                emboss_outer(blade,[(-241,60,18,2),(-157,65,22,5),(-58,65,18,2)])
+                reg.panel("L12","Outer greave blade","Gold",shin,
+                          [(44,-76),(64,-58),(89,-75),(83,-151),(73,-198),
+                           (51,-236),(34,-226),(42,-180),(51,-149),(48,-114)],
+                          offset=3.4,wall=2.4,area=6,mount="overlay")
                 reg.trim("L13","Ankle hinge return","Pewter",shin,
                          [(-38,bottom+10),(-27,bottom+20),(0,bottom+22),
                           (27,bottom+20),(38,bottom+10),(28,bottom+15),
                           (0,bottom+17),(-28,bottom+15)],offset=6.0)
             else:
-                blade=reg.panel("L12","Outer greave blade","Pewter",shin,
-                                [(43,-82),(64,-59),(91,-78),(86,-156),(77,-220),
-                                 (58,-246),(42,-223),(50,-159)],
-                                offset=3.4,wall=2.4,area=18,mount="overlay")
-                emboss_outer(blade,[(-248,61,18,2),(-162,66,22,5),(-62,66,18,2)])
+                reg.panel("L12","Swept greave blade","Steel",shin,
+                          [(51,-77),(63,-57),(75,-69),(71,-107),(50,-175),
+                           (36,-213),(30,-250),(14,-273),(10,-248),(17,-208),
+                           (26,-172),(46,-106)],offset=3.35,wall=2.25,area=5.5,mount="overlay")
                 reg.trim("L13","Ankle hinge return","Garnet",shin,
                          [(-38,bottom+11),(-27,bottom+21),(0,bottom+23),
                           (27,bottom+21),(38,bottom+11),(28,bottom+16),

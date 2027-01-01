@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 import trimesh
 
-from fitting import SIDES, smoothstep
+from fitting import SIDES, hand_frame, smoothstep
 
 
 def fabric_uv(vertices, f):
@@ -49,11 +49,24 @@ def fabric_uv(vertices, f):
         zone=.69+.14*np.tanh(1.4*(inner+12)/37)
         zone-=.14*smoothstep((front-18)/22)
         zone+=.09*np.sin(length*.018)
-        gloved=smoothstep((length-wrist-3)/42)
-        grip=.59+.18*np.tanh((inner+front)/23)
-        zone=zone*(1-gloved)+grip*gloved
-        u[forearm]=zone[forearm]
         ribs=-length-.1*front+.22*np.abs(inner)
+        # The cuff follows the forearm. The glove's continuous dorsal
+        # stretch knit and palmar grip run around the rolled hand instead.
+        palm_width=f.mm["palm_width_"+name]
+        hand=hand_frame(f,sign)
+        across,back,along=((vertices-hand[:3,3])@hand[:3,:3]).T
+        depth=-along-wrist
+        glove=smoothstep((depth+3.)/28.)
+        thumb=smoothstep((across-.39*palm_width)/(.22*palm_width))
+        median=np.clip(.16*across,-10.,7.)*(1.-.86*thumb)
+        dorsal=smoothstep((back-median+8.)/13.)
+        edge=smoothstep((np.abs(across)-.13*palm_width)/(.38*palm_width))
+        burgundy=.778+.078*edge
+        grip=.443+.012*smoothstep((back+27.)/14.)
+        zone=zone*(1.-glove)+glove*((1.-dorsal)*grip+dorsal*burgundy)
+        hand_ribs=-depth+.21*np.sqrt(across**2+6.**2)+.045*back
+        ribs=ribs*(1.-glove)+(-wrist+hand_ribs)*glove
+        u[forearm]=zone[forearm]
         phase[forearm]=ribs[forearm]
         leg=positive & ~forearm & (z<f.joint+115)
         # The seat yoke and the upper knee reinforcement are integral
@@ -108,6 +121,50 @@ def ribbed_weave():
     brightness=1+strength*(-.43*furrow+.16*bead+.055*stripe+.075*twill)
     rgb=np.clip(color*brightness[:,:,None],0,255)
     return Image.fromarray(rgb.astype(np.uint8))
+
+
+@lru_cache(maxsize=4)
+def strap_swatch(name, width):
+    """Finished selvedges, short bar tacks and contrasting release indicators."""
+    size=448
+    dark=name=="P20"
+    j,i=np.mgrid[:size,:size]
+    x=((i+.5)/size-.5)*width
+    # Y runs from the free edge upward on the outer surface, in mm.
+    y=60.-(j+.5)*60./size
+    edge=width*.5-np.abs(x)
+    warp=2*np.pi*(x/.57)
+    weft=2*np.pi*(y/.67)
+    weave=.92+.087*np.sin(warp)*np.cos(weft)+.056*np.cos(2*weft+.43*warp)
+    weave+=.047*np.cos(2*np.pi*(np.abs(x)/1.38+y/2.36))
+    border=np.clip((edge-.28)/.80,0,1)
+    sew=(.43+.57*border)*(.88+.12*np.sin(3.1*x)**2)
+    stripe=(np.abs(edge-1.52)<.25) & ((y/3.4)%1.<.69)
+    tacks=((np.abs(y-2.25)<.65)|(np.abs(y-15.1)<.54)) & (edge>1.3)
+    stitch=(.92+.19*np.cos(warp))*tacks+.86*stripe
+    tone=(44,44,51) if dark else (164,29,38)
+    rgb=np.array(tone)*(weave*sew)[:,:,None]
+    rgb+=stitch[:,:,None]*np.array([33,29,22] if dark else [59,51,36])
+    # The small apron end is flush. The two chest ends echo the molded
+    # chevrons without changing their tactile difference.
+    if name in ("G55","G56","P20"):
+        levels=(5.55,) if name=="G55" else (4.55,8.65)
+        for start in levels:
+            length=width*(.306 if len(levels)==1 else .318)
+            chevron=start+np.abs(x)*(5.75 if len(levels)==1 else 2.8)/length
+            on=(np.abs(x)<length) & (np.abs(y-chevron)<(1.26 if len(levels)==1 else .98))
+            accent=np.array([102,95,91] if dark else [236,128,80])
+            rgb[on]=accent*weave[on,None]
+    return Image.fromarray(np.clip(rgb,0,255).astype(np.uint8))
+
+
+def web_dressing(mesh):
+    key=mesh.metadata.pop("webCode")
+    width=float(mesh.metadata.pop("webWidth"))
+    uv=np.asarray(mesh.metadata.pop("webUV"))
+    mat=trimesh.visual.material.PBRMaterial(name="Weave "+key, baseColorTexture=strap_swatch(key,width),
+                baseColorFactor=[255,255,255,255],metallicFactor=.045,roughnessFactor=.72)
+    return trimesh.visual.TextureVisuals(uv=uv,material=mat)
 
 
 def dressed(mesh,fit,view,neutral=None):

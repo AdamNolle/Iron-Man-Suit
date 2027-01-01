@@ -24,6 +24,7 @@ from geometry import BOTH, MARKS
 from mobility import advanced
 from reach import PHASES, Surfaces, Target, controls, norm, sweep, unit, wrist_elbows
 from stitches import Geometry
+from ribbon_tabs import slot_basis
 from visor_grip import joint, key_link, key_pose, point
 
 
@@ -310,15 +311,8 @@ def adjacent(reg, check):
 
 def flat_probe(eye):
     center = (eye.outermost + eye.innermost) * .5
-    normal = eye.axis()
-    rim = np.concatenate((eye.inner_rim, eye.outer_rim)) - center
-    rim -= np.outer(rim @ normal, normal)
-    _, _, axes = np.linalg.svd(rim)
-    tangential = axes[0] - (axes[0] @ normal) * normal
-    tangential = unit(tangential)
-    side = np.cross(normal, tangential)
     orientation = np.eye(4)
-    orientation[:3, :3] = np.column_stack((tangential, side, normal))
+    orientation[:3, :3] = slot_basis(eye)
     orientation[:3, 3] = center
     strip = solid(trimesh.creation.box((*RIBBON, 7.)).apply_transform(orientation))
     extents = []

@@ -9,7 +9,7 @@ shorter stepped fields and compact cooling details.
 
 SKIP = {
     "T09", "T15", "T16", "T18",
-    "K02", "K03", "K12", "K21", "K22", "K23",
+    "K02", "K03", "K12",
     "L04", "L05", "L07", "L09", "L13", "L14",
     "O11", "O13", "O14",
 }
@@ -120,26 +120,33 @@ def _knee(pen):
     c = pen.code
     classic = pen.mark != "46"
     if c == "K01":
+        for s in (-1,1):
+            pen.line([(s*39,51),(s*62,23),(s*68,7),(s*60,-15),
+                      (s*30,-54),(s*22,-65)],1.8,.48,"Side carrier reveal")
+            pen.line([(s*58,25),(s*61,7),(s*46,-22)],1.38,.32,"Knee return")
+            pen.bolt(s*73,4,3.1)
+    elif c == "K10":
         if classic:
-            _path(pen,[(.14,.25),(.24,.14),(.43,.08),(.62,.12),(.80,.25),(.83,.53)],1.65,.36,"Cup crown break")
-            _path(pen,[(.18,.70),(.34,.84),(.54,.89),(.72,.80)],1.4,.32,"Cup lower return")
-            _cell(pen,[(.36,.40),(.46,.34),(.58,.39),(.61,.48),(.53,.56),(.41,.54)],.34,"Patella field")
-        else:
-            _path(pen,[(.13,.27),(.25,.15),(.43,.09),(.64,.14),(.81,.29)],1.7,.39,"Floating cup shoulder")
-            _path(pen,[(.19,.67),(.34,.81),(.52,.86),(.70,.77)],1.42,.33,"Cup lower return")
-            _cell(pen,[(.35,.37),(.44,.32),(.57,.35),(.64,.44),(.59,.54),(.44,.56),(.37,.49)],.36,"Knee access inset")
-        return
-    if c == "K10":
-        _path(pen,[(.14,.75),(.24,.85),(.48,.90),(.72,.84),(.84,.72)],1.48,.34,"Knee chamfer land")
-        _path(pen,[(.21,.26),(.36,.20),(.61,.19),(.77,.29)],1.25,.30,"Knee crown edge")
-        return
-    if c == "K11":
+            for z in (37,44):
+                pen.line([(-41,z-12),(-30,z),(30,z),(41,z-12)],2.1,.46,"Top sill")
+        for s in (-1,1):
+            pen.line([(s*36,37),(s*49,12),(s*47,-9),(s*28,-38)],
+                     1.8,.41,"Knee frame relief")
+            pen.slots(s*48,9,9,3,pitch=4.1,angle=-s*29,width=1.9)
+    elif c == "K11":
+        levels=(-9.,-20.,-31.) if classic else (7.,-6.,-19.)
+        for i,z in enumerate(levels):
+            w=(30.-5.*i) if classic else (27.-3.*i)
+            pen.raised([(-w+4,z+4.),(-.56*w,z),(.56*w,z),(w-4,z+4.)],7.4,1.79,2.06,"Integral knee louver")
+            y=z-5.68
+            pen.line([(-w+3,y+4.),(-.56*w,y),(.56*w,y),(w-3,y+4.)],1.7,.40,"Blade shadow")
         if classic:
-            _path(pen,[(.14,.62),(.26,.77),(.48,.82),(.70,.76),(.84,.59)],1.4,.32,"Crown rim return")
-            _slots(pen,.50,.19,12,2,3.7,angle=0,width=1.45)
+            pen.line([(-33,13),(-26,23),(26,23),(33,13)],1.52,.4,"Knee upper return")
         else:
-            _path(pen,[(.16,.61),(.29,.73),(.50,.77),(.72,.70),(.83,.56)],1.45,.34,"Vented crown frame")
-            _path(pen,[(.23,.28),(.37,.22),(.61,.23),(.77,.31)],1.2,.29,"Crown header")
+            pen.line([(0,45),(0,21)],2.12,.45,"Knee peak")
+            for s in (-1,1):
+                pen.line([(s*12,39),(s*21,31),(s*24,19)],1.65,.38,"Shoulder dart")
+            pen.line([(-15,-33),(-10,-38),(10,-38),(15,-33)],2.1,.44,"Knee fluting")
 
 
 def _shin(pen):

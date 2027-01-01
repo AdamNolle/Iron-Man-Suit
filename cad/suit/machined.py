@@ -30,9 +30,9 @@ GROOVES = {"T08","L06","C31","B41","G46","G47","G57","G62","H01","H02","H03","H0
 RELIEF={"C14":1.3,"C15":3.15,"C33":1.65,"B13":1.35,"B30":1.45,"B43":1.40,
         "A04":1.3,"A05":1.3,"A06":1.3,"P18":.45,
         "G63":1.5,"G64":1.1,"G58":2.7,"B42":1.1,"P10":2.9,"P02":1.4,"P06":1.6,"H11":2.75,"H13":1.9,
-        "H07":1.7,"H24":1.45,"S11":2.4,"S12":1.6,"U11":2.45,"F11":2.3,
+        "H07":1.7,"H24":1.45,"S11":2.4,"S12":1.6,"U11":2.45,"K11":1.85,"F11":2.3,
         "F12":1.55,"T12":1.55,"T13":1.4,"T14":1.9,"T18":1.8,
-        "L11":2.7,"L13":1.3,"L09":1.1,"O02":1.7,"O04":2.15,
+        "L11":2.7,"L12":1.95,"L13":1.3,"L09":1.1,"O02":1.7,"O04":2.15,
         "D02":0.,"D22":1.2,"D24":1.2,"A21":1.3,"A22":1.3,"A23":1.3}
 
 
@@ -43,7 +43,7 @@ def style(p):
     groove=bool(code[:3] in GROOVES and shape.area>2200 and not accent)
     maxrise=RELIEF.get(code,0) if accent else 0.
     if p.mark=="46" and code in ("C15","F12"):maxrise=0.
-    # K11 remains a flat landing for the three removable K2 vent blades.
+    # K11 carries formed ribs. The backs of the reliefs remain flat.
     return dict(code=code,accent=accent,groove=groove,ports=[],vents=[],crown=maxrise)
 
 
@@ -69,11 +69,26 @@ def add_vents(p,feature):
 def height(uv,poly,feature,wall):
     # A shallow secondary line sits behind a convex rolled edge on the large
     # armor plates. Do not thin small trims by a full layer at a tilted edge.
-    d=sh.distance(poly.boundary,sh.points(uv))
-    wide=feature["groove"]
-    x,z=([0.,.72,1.8,3.6,4.05,4.9,5.35],[.42,.13,0,0,.27,.27,0]) if wide else (
-          [0.,.56,1.10],[.32,.08,0])
-    return np.interp(d,x,z)*min(1,max(.24,(wall-1.2)/.8))
+    points=sh.points(uv)
+    d=sh.distance(poly.boundary,points)
+    strength=min(1,max(.24,(wall-1.2)/.8))
+    if not feature["groove"]:
+        return np.interp(d,[0.,.56,1.10],[.32,.08,0])*strength
+    rollover=np.interp(d,[0.,.6,1.25],[.40,.14,0])
+    # The styling line tracks the plate silhouette. A full ring around
+    # every lace hole puffs up the land and distorts nearby reflections.
+    line=poly.exterior if feature["code"]=="H10" else panel_line(poly).boundary
+    run=sh.distance(line,points)
+    if feature["code"]=="H10":
+        rollover[run>1.25]*=.40
+    profile=np.interp(run,[3.35,3.98,4.93,5.56],[0.,.36,.36,0.])
+    return (rollover+profile*np.clip((d-1.2)/1.4,0,1))*strength
+
+
+def panel_line(poly):
+    # Keep window returns around large openings. Small lace bores receive
+    # only the local roll above, with a flat seat for the cord.
+    return Polygon(poly.exterior,[r for r in poly.interiors if Polygon(r).area>210])
 
 
 def pierced(shape,feature):
@@ -92,10 +107,17 @@ def cut_detail(shape,feature):
     paths=[]
     # Inner contours constrain the triangulator only, with no double surfaces.
     if feature["landings"]:feature["crown"]=0
-    offsets=[1.35,3.42,4.28,5.45] if feature["groove"] else (
+    offsets=[1.22,3.35,3.98,4.93,5.56] if feature["groove"] else (
             [.96,3.3,6.6,10.9] if feature["crown"] else [.96])
     for distance in offsets:
-        deep=shape.buffer(-distance,quad_segs=3,join_style="round").simplify(.16,preserve_topology=True)
+        if feature["groove"] and distance>2:
+            # Leave a widening return at each eye. These nested contours
+            # constrain both shoulders and the floor of the engraved channel.
+            shoulder=1.46+.37*(distance-3.35)
+            deep=panel_line(shape).buffer(-distance,quad_segs=4).intersection(
+                shape.buffer(-shoulder,quad_segs=3)).simplify(.105,preserve_topology=True)
+        else:
+            deep=shape.buffer(-distance,quad_segs=3,join_style="round").simplify(.16,preserve_topology=True)
         for island in sh.get_parts(deep):
             if island.area<5.0 or not shape.contains(island):continue
             for path in [island.exterior,*island.interiors]:
@@ -118,14 +140,23 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
     allowed=np.full(len(inner),wall)
     np.minimum.at(allowed,faces.ravel(),np.repeat(bare,3))
     from recess import cut_depth
-    relief=cut_depth(uv,feature)
+    wash=np.zeros(len(uv),dtype=np.float32)
+    relief=cut_depth(uv,feature,wash=wash)
     reverse=cut_depth(uv,feature,True)
-    depth=height(uv,poly,feature,wall)+relief
+    shaped=height(uv,poly,feature,wall)
+    if feature["groove"]:
+        d=sh.distance(poly.boundary,sh.points(uv))
+        in_reveal=(d>1.35)&(shaped>.05)
+        wash[in_reveal]=np.maximum(wash[in_reveal],1.27*shaped[in_reveal])
+    depth=shaped+relief
     depth=np.minimum(depth,np.maximum(0,(allowed-1.28)*.75))
     if feature["crown"]:
         # A narrow flat paint land beside each rim, planed shoulder and
         # a crowned field. Fade to zero again at each through-hole.
-        d=sh.distance(poly.boundary,sh.points(uv))
+        # Broad external pressings have no stacked trim landings. Let
+        # cord eyes pierce them without dimpling the surrounding surface.
+        edge=poly.exterior if feature["code"] in {"K11","L11","L12","U11"} else poly.boundary
+        d=sh.distance(edge,sh.points(uv))
         rise=np.interp(d,[0,.95,3.3,6.6,10.9,27],[0,0,.29,.67,.88,1])*feature["crown"]
         depth-=np.minimum(rise, .29*np.maximum(0,d-.92))
     # Blind cuts on the back of the mask preserve the optical openings.
@@ -145,7 +176,7 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
         reverse[close]*=.55
     if feature.get("reliefCuts"):
         # Report the usable depth after the local wall-thickness pass.
-        strength=relief.copy()
+        strength=np.maximum(relief,0.)
         changed=(depth!=reference)&(np.abs(reference)>1e-5)
         strength[changed]*=np.clip(depth[changed]/reference[changed],0,1)
         strength+=reverse
@@ -154,9 +185,12 @@ def facets(inner,outer,uv,faces,poly,feature,wall):
             inner+=delta*(reverse[:,None]/wall)
         feature["engravingPeak"]=round(float(np.max(strength)),3)
         feature["engravingNodes"]=int(np.count_nonzero(strength>.16))
+    # A wash is optional visual guidance. Shallow or absent pockets get
+    # little to no pigment where the wall allowance reduced a cut.
+    wash*=np.clip(np.maximum(0,1-(np.abs(reference-depth)/.34)),0,1)
     feature["depth"]=round(float(max(0,depth.max())),3)
     feature["raised"]=round(float(max(0,-depth.min())),3)
-    return outer-delta*(depth[:,None]/wall)
+    return outer-delta*(depth[:,None]/wall),wash
 
 
 class Surface:
@@ -209,6 +243,12 @@ def port_candidates(s,small=False):
         tangent=np.roll(anchors,-1,axis=0)-np.roll(anchors,1,axis=0)
         tangent/=np.maximum(.001,np.linalg.norm(tangent,axis=1)[:,None])
         seeds.append((anchors,tangent))
+    if s.feature["code"]=="K11":
+        # Flank the crown centerline above the louver ends on both marks.
+        classic=s.p.mark=="43"
+        x,z=(22.,9.) if classic else (17.,23.)
+        pts=np.array([(-x,z),(x,z)])
+        seeds=[(pts,np.tile([0.,1.],(len(pts),1)))]
     if not seeds:return
     uv,tangent=[np.vstack(v) for v in zip(*seeds)]
     pos,grad,inv=s.chart(uv)

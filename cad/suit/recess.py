@@ -55,8 +55,8 @@ class Pen:
         self.used = []
         self.reverse = False
 
-    def _carve(self, shape, depth, bevel, label, whole=False):
-        if not 0 < depth <= .68 or shape.is_empty:
+    def _carve(self, shape, depth, bevel, label, whole=False, *, rise=0.):
+        if (not rise and not 0 < depth <= .68) or shape.is_empty:
             return
         if whole and not self.work.contains(shape):
             return
@@ -67,7 +67,7 @@ class Pen:
             patch = _clean(obj)
             if patch is None or patch.area < 3.1 or not self.safe.contains(patch):
                 continue
-            bevel = max(.38, min(float(bevel), .96))
+            bevel = max(.38, min(float(bevel), 3. if rise else .96))
             inset = patch.buffer(-bevel, quad_segs=3, join_style="round")
             floors = []
             for item in _polygons(inset):
@@ -81,6 +81,8 @@ class Pen:
             self.commands.append(dict(label=label, reverse=self.reverse, depth=round(float(depth), 3),
                                       bevel=round(bevel, 4), rim=_record(patch),
                                       floor=[_record(f) for f in floors]))
+            if rise:
+                self.commands[-1]["height"] = round(float(rise), 3)
             self.used.append(patch)
             self.work = self.work.difference(patch.buffer(.92, quad_segs=2))
 
@@ -90,6 +92,13 @@ class Pen:
             return
         self._carve(path.buffer(width*.5, quad_segs=4, join_style="round"), depth,
                     min(.64, .28*width), label)
+
+    def raised(self, points, width, rise, bevel, label):
+        """Form one broad raised ridge. Reserve the same tie and wall margins as for a cut."""
+        if self.reverse or not 0 < rise <= 2.4 or not rise <= bevel <= min(3., width*.43):
+            raise ValueError("Bad ridge on " + self.code)
+        shape = LineString(points).buffer(width*.5, quad_segs=5, join_style="round")
+        self._carve(shape, 0., bevel, label, rise=rise)
 
     def cell(self, points, depth=.38, label="Stepped pocket"):
         shape = Polygon(points)
@@ -154,7 +163,8 @@ def constrain(feature, paths):
     return paths
 
 
-def cut_depth(uv, feature, reverse=False):
+def cut_depth(uv, feature, reverse=False, wash=None):
+    """Millimeters removed. Optional wash follows only the outside recess floors."""
     out = np.zeros(len(uv))
     for cut in feature.get("reliefCuts", []):
         if cut["reverse"] != reverse:
@@ -166,13 +176,25 @@ def cut_depth(uv, feature, reverse=False):
         if not len(ids):
             continue
         dist = sh.distance(patch.boundary, sh.points(uv[ids]))
-        out[ids] = np.maximum(out[ids], cut["depth"]*np.minimum(1., dist/cut["bevel"]))
+        fraction = np.minimum(1., dist/cut["bevel"])
+        if cut.get("height"):
+            # A formed shoulder adds stock. Its flat top is located by the
+            # constrained inner ring, just as the floor is for a blind cut.
+            out[ids] = -cut["height"] * fraction
+            continue
+        out[ids] = np.maximum(out[ids], cut["depth"]*fraction)
+        if wash is not None and not reverse:
+            # Put satin graphite in the blind hex and fin slots. The thin
+            # boundary lines and annular lands retain the underlying hue.
+            strength = {"Recessed rib": .89, "Blind hex": .93, "Annular seat": .49,
+                        "Panel line": .66, "Stepped pocket": .34}.get(cut["label"], .46)
+            wash[ids] = np.maximum(wash[ids], strength*fraction**2)
     return out
 
 def summary(feature):
     """Geometry-only provenance for the part inspector, with no wearer coordinates."""
     from collections import Counter
-    cuts = feature.get("reliefCuts", [])
+    cuts = [c for c in feature.get("reliefCuts", []) if not c.get("height")]
     if not cuts or not feature.get("engravingNodes"):
         return {}
     count = Counter(c["label"] for c in cuts)

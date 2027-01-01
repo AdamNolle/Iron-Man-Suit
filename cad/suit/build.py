@@ -78,12 +78,18 @@ PROCESS = {
 
 
 def drawing(mesh,finish):
-    # Split high-angle edges before exporting normals so narrow cut edges stay crisp.
-    poly=trimesh.graph.smooth_shade(mesh,angle=np.deg2rad(36),facet_minarea=None)
-    return style(poly,finish)
+    # The export keeps the actual triangle corners. Only the reflection
+    # normals are discontinuous at engravings, rolled edges and port bores.
+    from polish import polish
+    return style(polish(mesh),finish)
 
 
 def style(mesh,finish):
+    if "webUV" in mesh.metadata:
+        from garment import web_dressing
+        mesh.visual=web_dressing(mesh)
+        mesh.metadata.clear()
+        return mesh.apply_transform(VIEW)
     mesh.metadata.clear()
     mesh.apply_transform(VIEW)
     color=list(bytes.fromhex(COLORS[finish]))+[255]
@@ -259,7 +265,8 @@ def export(reg,out=OUT,*,prints=True,models=True):
             for p in catalog:
                 writer.writerow([p["id"],p["name"],p["mark"],p["side"],p["region"],p["finish"],
                                  "Print" if p["printable"] else "Garment or electronics",p.get("filament",""),p.get("file",""),PROCESS[p["mount"]],p.get("stockGroup","")])
-        save_json(out/"manifest.json",dict(version=1,units="mm",revision="C1",shapeId=shape_id(reg),parts=catalog,counts=dict(counts),
+        from ribbon_tabs import chart
+        save_json(out/"manifest.json",dict(ribbonTabs=chart(reg),version=1,units="mm",revision="C1",shapeId=shape_id(reg),parts=catalog,counts=dict(counts),
                   colors=COLORS,installation=PROCESS,poses=poses,presentation=rig.view(VIEW),opening=reg.fit.a["rear_open_degrees"],
                   visor=reg.fit.a["visor_open_degrees"]))
     return catalog

@@ -57,7 +57,31 @@ class DisplayForm:
                     depth=float(np.interp(z,[0,180,360,500,830],[110,91,124,128,193])),
                     cx=float(np.interp(z,[0,500,850],[151,129,113])),cy=19)
 
+    def _thigh(self,sign):
+        """Use the same synthetic leg stations that drive the shell and hip folds."""
+        from thigh import Thigh
+        proxy=Thigh(self,sign)
+        rings=56
+        h=np.r_[[-65,-57,-43,-25,-8],np.linspace(0,proxy.length,30),proxy.length+np.array([24,43,59,68])]
+        _,rx,ry,cx,cy=proxy.section(h)
+        end=np.maximum(-h,h-proxy.length)
+        scale=np.sqrt(np.clip(1-(np.maximum(end,0)/69.)**2,.024,1))
+        phi=np.arange(rings)*2*np.pi/rings
+        xyz=np.vstack([np.c_[sign*(x+w*t*np.cos(phi)),y+d*t*np.sin(phi),np.full(rings,zi+proxy.z0)]
+                       for x,y,w,d,zi,t in zip(cx,cy,rx,ry,h,scale)])
+        rows=np.arange(len(h)*rings).reshape(len(h),rings)
+        f=rows[:-1].ravel()
+        g=np.roll(rows[:-1],-1,axis=1).ravel()
+        faces=np.vstack((np.c_[f,g,g+rings],np.c_[f,g+rings,f+rings]))
+        for row in (rows[0,::-1],rows[-1]):
+            faces=np.vstack((faces,np.c_[np.full(rings-2,row[0]),row[1:-1],row[2:]]))
+        mesh=trimesh.Trimesh(xyz,faces,process=False)
+        if mesh.volume<0:mesh.invert()
+        return mesh
+
     def mesh(self):
+        if hasattr(self,"_proxy"):
+            return self._proxy.copy()
         shapes=[]
         def append(center,radii,matrix=None):
             piece=trimesh.creation.icosphere(subdivisions=3)
@@ -66,7 +90,7 @@ class DisplayForm:
             if matrix is not None:piece.apply_transform(matrix)
             shapes.append(piece)
         append([0,self.head_y,1707],[93,109,110])
-        append([0,32,1545],[68,73,135])
+        append([0,16,1545],[64,63,135])
         append([0,0,1320],[187,119,236])
         append([0,0,1160],[146,95,229])
         append([0,18,959],[201,135,158])
@@ -91,10 +115,15 @@ class DisplayForm:
                 field[:3,:3]=trimesh.geometry.align_vectors([0,0,1.],axis)[:3,:3]
                 field[:3,3]=(tip+base)/2
                 append([0,0,0],[diameter*.55,10.5,np.linalg.norm(vec)/2],hand@field)
-            append([sign*122,19,748],[87,101,292])
+            shapes.append(self._thigh(sign))
             append([sign*138,19,319],[57,61,249])
             append([sign*150,19,105],[46,48,114])
-        return trimesh.util.concatenate(shapes)
+        # One continuous undersuit. Resolve the intersections at the neck,
+        # hips, knees and glove roots before unwrapping the stretch layer.
+        self._proxy=trimesh.boolean.union(shapes,engine="manifold")
+        if not self._proxy.is_volume:
+            raise ValueError("Synthetic garment lost its closed outer surface")
+        return self._proxy.copy()
 
 
 def main():
@@ -128,10 +157,11 @@ def main():
     light_armor(scene,reg)
     # Balance by the number of indexed bytes. A single high-detail GLB can
     # exceed the per-file limit even though the entire Pages site fits.
-    buckets=[trimesh.Scene() for _ in range(4)]
-    sizes=[0]*len(buckets)
     def geometry_cost(mesh):
         return len(mesh.vertices)*32+len(mesh.faces)*12
+    total=sum(geometry_cost(m) for m in scene.geometry.values())
+    buckets=[trimesh.Scene() for _ in range(max(4,math.ceil(total/40_000_000)))]
+    sizes=[0]*len(buckets)
     for key,mesh in sorted(scene.geometry.items(),key=lambda item:(-geometry_cost(item[1]),item[0])):
         i=int(np.argmin(sizes))
         buckets[i].add_geometry(mesh,node_name=key,geom_name=key)
@@ -151,7 +181,8 @@ def main():
     preview=ROOT/"build"/"studio"/"demo"/"swatch.json"
     preview.parent.mkdir(parents=True,exist_ok=True)
     preview.write_text(json.dumps(routes,ensure_ascii=False,separators=(",",":")),encoding="utf8")
-    data=dict(parts=items,meshFiles=files,shapeId=routes["shapeId"],belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
+    from ribbon_tabs import chart
+    data=dict(ribbonTabs=chart(reg),parts=items,meshFiles=files,shapeId=routes["shapeId"],belt=stills(reg),poses=poses,presentation=rig.view(VIEW),colors=COLORS,installation=PROCESS,assets=[],demo=True,revision="C1")
     (DEST/"catalog.json").write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf8")
     print(len(items),"mannequin items")
 

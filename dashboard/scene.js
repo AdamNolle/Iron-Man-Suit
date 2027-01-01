@@ -47,7 +47,7 @@ export async function loadScene(host,data,callbacks) {
     if(!obj.isMesh)return;
     const part=lookup.get(obj.name);
     if(!part) throw Error("Unknown item in assembly "+obj.name);
-    obj.material=finish(part,data.colors);
+    if(part.mount!=="web-end"||!obj.material.map)obj.material=finish(part,data.colors);
     obj.userData.paint=obj.material;
     obj.userData.base=obj.material.emissive.getHex();
     obj.userData.part=part;
@@ -63,6 +63,22 @@ export async function loadScene(host,data,callbacks) {
     }
     pieces.set(part.id,obj);
   });
+  // Dorsal ribbon is fitted through both slots and follows its finger plate.
+  // Keep it out of isolated print inspection and the selectable part count.
+  const ribbons=data.ribbonTabs;
+  const web=new T.MeshStandardMaterial({color:0x731929,roughness:.72,metalness:.04});
+  for(const [key,row] of Object.entries(ribbons?.bridges??{})){
+    const owner=pieces.get(key);
+    if(owner?.userData.part.mount!=="digit")throw Error("Unknown finger tab "+key);
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(row.verticesMm.flatMap(([x,y,z])=>[.001*x,.001*z,-.001*y]),3));
+    geo.setIndex(ribbons.triangles.flat());
+    geo.computeVertexNormals();
+    const tab=new T.Mesh(geo,web);
+    tab.name="Ribbon "+key;
+    owner.add(tab);
+    owner.userData.ribbon=tab;
+  }
   forms.scene.traverse(obj=>{
     if(!obj.isMesh)return;
     if(obj.name.startsWith("Cloth_")){
@@ -263,6 +279,7 @@ export async function loadScene(host,data,callbacks) {
       obj.userData.light?.value.set(shaded&&mark==="43"?1:0,shaded&&mark==="46"?1:0);
       visible.push(obj);
       const ghost=(view==="ghost" && !chosen && !isolated);
+      if(obj.userData.ribbon)obj.userData.ribbon.visible=!ghost&&!isolated;
       obj.material.opacity=ghost?.15:1;
       obj.material.transparent=ghost;
       obj.material.depthWrite=!ghost;
